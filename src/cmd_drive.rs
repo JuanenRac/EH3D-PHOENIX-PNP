@@ -143,6 +143,19 @@ pub fn driver_check(mut args: Vec<String>) -> Result<(), String> {
             ]
         )
     );
+    if let (Some(x), Some(y)) = (p.park_x, p.park_y) {
+        let park: [&str; 8] = [
+            "park place after a job: X {x}, Y {y}",
+            "posición de reposo tras un trabajo: X {x}, Y {y}",
+            "Parkposition nach einem Auftrag: X {x}, Y {y}",
+            "position de repos après un travail : X {x}, Y {y}",
+            "posizione di riposo dopo un lavoro: X {x}, Y {y}",
+            "ジョブ後の待機位置：X {x}、Y {y}",
+            "作业结束后的停靠位置：X {x}，Y {y}",
+            "posição de repouso após um trabalho: X {x}, Y {y}",
+        ];
+        println!("{}", say(lang, &park, &[("x", show(x)), ("y", show(y))]));
+    }
     let r = Rules::from_profile(&p);
     r.check()?;
     let limits: [&str; 8] = [
@@ -319,9 +332,35 @@ fn run_on<L: Link>(
     s.connect().map_err(|f| session_text(&f, lang))?;
     s.home().map_err(|f| session_text(&f, lang))?;
     let report = s.run_placements(placements);
+    let parked = match report.failed {
+        None => s.park(),
+        Some(_) => Ok(()),
+    };
     let _ = s.close();
     match report.failed {
-        None => Ok(report.placed),
+        None => match parked {
+            Ok(()) => Ok(report.placed),
+            Err(f) => {
+                let row: [&str; 8] = [
+                    "{placed} parts were placed and the head did not reach its park place: {why}",
+                    "se colocaron {placed} piezas y el cabezal no llegó a su posición de reposo: {why}",
+                    "{placed} Teile wurden bestückt und der Kopf erreichte seine Parkposition nicht: {why}",
+                    "{placed} composants ont été posés et la tête n'a pas atteint sa position de repos : {why}",
+                    "{placed} componenti sono stati posati e la testa non ha raggiunto la posizione di riposo: {why}",
+                    "{placed} 個を実装しましたが、ヘッドは待機位置に到達しませんでした：{why}",
+                    "已贴装 {placed} 个元件，但贴装头未到达停靠位置：{why}",
+                    "foram colocados {placed} componentes e a cabeça não chegou à posição de repouso: {why}",
+                ];
+                fail(say(
+                    lang,
+                    &row,
+                    &[
+                        ("placed", report.placed.to_string()),
+                        ("why", session_text(&f, lang)),
+                    ],
+                ))
+            }
+        },
         Some((reference, f)) => {
             let row: [&str; 8] = [
                 "stopped at {reference} after {placed} parts: {why}",

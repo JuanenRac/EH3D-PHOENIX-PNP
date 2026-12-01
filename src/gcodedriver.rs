@@ -23,7 +23,7 @@ pub const MAX_LINE: usize = 200;
 pub const MAX_PROFILE_BYTES: usize = 65_536;
 
 /// Every key of a profile file, in the order of the examples.
-pub const KEYS: [&str; 63] = [
+pub const KEYS: [&str; 65] = [
     "schema_version",
     "dialect",
     "transport",
@@ -87,6 +87,8 @@ pub const KEYS: [&str; 63] = [
     "tolerate_unknown_echo",
     "stop_on_unknown_command",
     "refuse_turn_without_axis",
+    "park_x_mm",
+    "park_y_mm",
 ];
 
 /// The keys that may be written more than once.
@@ -411,6 +413,9 @@ pub struct DriverProfile {
     pub stop_on_unknown_command: bool,
     /// A machine with no axis to turn the nozzle refuses a part that must be turned; with `no` the part is placed as it lies in its feeder.
     pub refuse_turn_without_axis: bool,
+    /// Where the head rests after a job, X and Y; both or neither. With none (the default) the head stays where the last placement left it.
+    pub park_x: Option<f64>,
+    pub park_y: Option<f64>,
 }
 
 /// Why a step cannot be written by a profile.
@@ -671,6 +676,8 @@ impl Default for DriverProfile {
             tolerate_unknown_echo: true,
             stop_on_unknown_command: true,
             refuse_turn_without_axis: true,
+            park_x: None,
+            park_y: None,
         }
     }
 }
@@ -991,6 +998,8 @@ impl DriverProfile {
                 self.refuse_turn_without_axis =
                     yes_no(v).ok_or_else(|| err(Fault::BadValue("yes or no".into())))?
             }
+            "park_x_mm" => self.park_x = Some(number(-5000.0, 5000.0)?),
+            "park_y_mm" => self.park_y = Some(number(-5000.0, 5000.0)?),
             _ => return Err(err(Fault::UnknownKey)),
         }
         Ok(())
@@ -1033,6 +1042,22 @@ impl DriverProfile {
                 "z_travel_mm",
                 "the height of travel may not be under the height of a pick or a place",
             ));
+        }
+        if self.park_x.is_some() != self.park_y.is_some() {
+            let key = if self.park_x.is_some() {
+                "park_x_mm"
+            } else {
+                "park_y_mm"
+            };
+            return Err(order(key, "a park place needs park_x_mm and park_y_mm"));
+        }
+        for (key, at, lo, hi) in [
+            ("park_x_mm", self.park_x, self.limit_x_min, self.limit_x),
+            ("park_y_mm", self.park_y, self.limit_y_min, self.limit_y),
+        ] {
+            if at.is_some_and(|v| !(lo..=hi).contains(&v)) {
+                return Err(order(key, "the park place is outside the limits"));
+            }
         }
         if !(self.careful_events < self.slow_events && self.slow_events < self.hold_events) {
             return Err(order(
@@ -1218,6 +1243,26 @@ impl DriverProfile {
             Op::Wait => vec![self.wait.clone()],
             Op::Query => vec![self.position_request.clone()],
         })
+    }
+
+    /// The steps that take the head to its park place after a job: first up to the height of travel, then over the place in X and Y. Empty when the profile names no park place.
+    pub fn park_ops(&self) -> Vec<Op> {
+        let (Some(x), Some(y)) = (self.park_x, self.park_y) else {
+            return Vec::new();
+        };
+        let lift = Target {
+            z: Some(self.z_travel),
+            ..Target::default()
+        };
+        let over = Target {
+            x: Some(x),
+            y: Some(y),
+            ..Target::default()
+        };
+        vec![
+            Op::Move(lift, self.feed_z),
+            Op::Move(over, self.feed_travel),
+        ]
     }
 
     /// The steps that pick a part at its feeder and put it on the board: up, over the feeder, down, the pump on, up, over the place with the turn, down, the pump off and the blow,

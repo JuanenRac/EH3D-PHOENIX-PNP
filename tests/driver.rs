@@ -91,13 +91,14 @@ fn every_key_is_documented_in_the_examples_and_is_a_name_in_lower_case_once() {
                 .all(|c| c.is_ascii_lowercase() || c.is_ascii_digit() || c == '_'),
             "{k}"
         );
-        // the sensitivities are only a comment in the examples: giving one makes the homing go without switches
+        // the sensitivities and the park place are only a comment in the examples: giving them changes what the machine does
         let line = |t: &str| {
             t.lines().any(|l| {
                 let l = l.trim_start();
                 l.starts_with(&format!("{k} ="))
                     || (k.starts_with("homing_sensitivity_x")
-                        || k.starts_with("homing_sensitivity_y"))
+                        || k.starts_with("homing_sensitivity_y")
+                        || k.starts_with("park_"))
                         && l.starts_with(&format!("# {k} ="))
             })
         };
@@ -1416,4 +1417,63 @@ fn every_reason_of_a_failure_is_said_in_the_eight_languages() {
     let e = s.move_to(&x_to(9999.0), 1000.0).unwrap_err();
     assert_eq!(e.detail, e.localized(Lang::En));
     assert!(e.localized(Lang::Es).contains("fuera de"), "{e:?}");
+}
+
+#[test]
+fn the_park_place_is_where_the_head_rests() {
+    // with no park place (the default and the examples) nothing is added after the last placement
+    let plain = marlin();
+    assert_eq!((plain.park_x, plain.park_y), (None, None));
+    assert!(plain.park_ops().is_empty());
+    let one = [placement("R1", (-20.0, 10.0), (30.0, 40.0), 0.0)];
+    let before = eh3d_phoenix_pnp::toolpath::script(&plain, &one).unwrap();
+
+    let p = DriverProfile::parse(&format!("{MARLIN}\npark_x_mm = 5\npark_y_mm = 6\n")).unwrap();
+    let ops = p.park_ops();
+    assert_eq!(ops.len(), 2);
+    // up first with nothing else moving, then over the place
+    let Op::Move(lift, _) = &ops[0] else {
+        panic!("{ops:?}")
+    };
+    assert_eq!((lift.x, lift.y, lift.z), (None, None, Some(p.z_travel)));
+    let Op::Move(over, _) = &ops[1] else {
+        panic!("{ops:?}")
+    };
+    assert_eq!((over.x, over.y, over.z), (Some(5.0), Some(6.0), None));
+    // the lines of the job, and so their fingerprint, hold the two moves before the motors are released
+    let after = eh3d_phoenix_pnp::toolpath::script(&p, &one).unwrap();
+    assert_eq!(after.len(), before.len() + 4);
+    let released = after.len() - p.disable.len();
+    assert_eq!(
+        after[released - 2],
+        p.move_line(over, p.feed_travel).unwrap()
+    );
+    assert_eq!(after[released - 4], p.move_line(lift, p.feed_z).unwrap());
+
+    let mut s = ready(&p, Faults::default());
+    assert!(s.run_placements(&one).failed.is_none());
+    s.park().unwrap();
+    let at = s.position().unwrap();
+    assert!((at.x - 5.0).abs() < 0.001 && (at.y - 6.0).abs() < 0.001);
+    assert!((at.z - p.z_travel).abs() < 0.001);
+
+    // a machine held by the rules does not go to park, and nothing is left switched on
+    let mut s = ready(&p, Faults::default());
+    for _ in 0..p.hold_events {
+        s.event(eh3d_phoenix_pnp::safety::Event::PositionMismatch);
+    }
+    assert_eq!(s.park().unwrap_err().kind, Kind::Held);
+    assert!(s.is_halted());
+
+    // one axis alone and a place outside the limits are refused
+    assert_eq!(error_of("park_x_mm = 5\n").key, "park_x_mm");
+    assert_eq!(error_of("park_y_mm = 5\n").key, "park_y_mm");
+    assert_eq!(
+        error_of("park_x_mm = 900\npark_y_mm = 5\n").key,
+        "park_x_mm"
+    );
+    assert_eq!(
+        error_of("park_x_mm = 5\npark_y_mm = 900\n").key,
+        "park_y_mm"
+    );
 }

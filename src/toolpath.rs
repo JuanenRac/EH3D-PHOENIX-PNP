@@ -126,7 +126,7 @@ pub fn plan_job(
     })
 }
 
-/// The lines of the whole job in order: connect, absolute mode, homing, each placement, switch off. A step the profile cannot write is an error and stops it here.
+/// The lines of the whole job in order: connect, absolute mode, homing, each placement, the park place (when the profile names one), switch off. A step the profile cannot write is an error and stops it here.
 pub fn script(profile: &DriverProfile, placements: &[Placement]) -> Result<Vec<String>, String> {
     script_in(profile, placements, Lang::En)
 }
@@ -148,6 +148,9 @@ pub fn script_in(
         for op in ops {
             out.extend(profile.lines(&op)?);
         }
+    }
+    for op in profile.park_ops() {
+        out.extend(profile.lines(&op)?);
     }
     out.extend(profile.disable.clone());
     Ok(out)

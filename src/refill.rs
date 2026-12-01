@@ -180,14 +180,79 @@ pub fn refill(feeders_text: &str, refills: &[Refill]) -> Result<Refilled, PnpErr
             kept_place: is_strip && r.start.is_none(),
         });
     }
+    Ok(Refilled {
+        lines,
+        csv: written(&records, delim),
+    })
+}
+
+/// A table of records as text with its delimiter.
+fn written(records: &[Vec<String>], delim: char) -> String {
     let sep = delim.to_string();
     let mut csv = String::new();
-    for r in &records {
+    for r in records {
         let cells: Vec<String> = r.iter().map(|c| csv_cell(c, delim)).collect();
         csv.push_str(&cells.join(&sep));
         csv.push('\n');
     }
-    Ok(Refilled { lines, csv })
+    csv
+}
+
+/// What became of a feeder that got parts back.
+#[derive(Debug, Clone, PartialEq)]
+pub struct Returned {
+    pub id: String,
+    pub before: u32,
+    pub after: u32,
+    /// The table of feeders with the new count.
+    pub csv: String,
+}
+
+/// The table of feeders with `parts` given back to the feeder `id`: a part that was taken and not placed returns to its reel and the count keeps being right. Only a tape, a tube or a bulk
+/// feeder takes parts back, because each of them picks at one place; the next place of a strip or of a tray follows its count, and this does not move it.
+pub fn give_back(feeders_text: &str, id: &str, parts: u32) -> Result<Returned, PnpError> {
+    if !(1..=MAX_COUNT).contains(&parts) {
+        return Err(bad(format!(
+            "{parts} is not a count of parts from 1 to {MAX_COUNT}"
+        )));
+    }
+    let specs = from_csv(feeders_text)?;
+    let text = feeders_text.trim_start_matches('\u{feff}');
+    let head_line = text.lines().find(|l| !l.trim().is_empty()).unwrap_or("");
+    let delim = detect_delimiter(head_line);
+    let mut records = read_records(text, delim).map_err(bad)?;
+    let header: Vec<String> = records[0].iter().map(|h| h.to_ascii_lowercase()).collect();
+    let Some(c_count) = header.iter().position(|h| h == "count") else {
+        return Err(bad("the table of feeders has no column count"));
+    };
+    let Some(i) = specs.iter().position(|s| s.base.id == id) else {
+        return Err(bad(format!(
+            "the feeder {id} is not in the table of feeders"
+        )));
+    };
+    let spec = &specs[i];
+    if !matches!(
+        spec.kind,
+        FeederKind::Tape | FeederKind::Tube | FeederKind::Bulk
+    ) {
+        return Err(bad(format!(
+            "the feeder {id} is a {}: only a tape, a tube or a bulk feeder takes a part back",
+            spec.kind.name()
+        )));
+    }
+    let before = spec.base.count;
+    let Some(after) = before.checked_add(parts).filter(|n| *n <= MAX_COUNT) else {
+        return Err(bad(format!(
+            "the feeder {id} would hold more than {MAX_COUNT} parts"
+        )));
+    };
+    records[i + 1][c_count] = after.to_string();
+    Ok(Returned {
+        id: id.to_string(),
+        before,
+        after,
+        csv: written(&records, delim),
+    })
 }
 
 impl Refilled {

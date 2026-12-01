@@ -148,3 +148,9 @@ fn the_readmes_count_the_tests_that_exist() {
     }
     assert!(read("README.md").contains(&format!("{total} tests")));
 }
+
+#[test]
+fn the_documentation_of_the_library_is_built() {
+    let workflow = include_str!("../.github/workflows/rust.yml");
+    assert!(workflow.contains("run: cargo doc --no-deps --lib"));
+}

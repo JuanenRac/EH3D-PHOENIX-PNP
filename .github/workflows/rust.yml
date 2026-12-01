@@ -90,6 +90,10 @@ jobs:
       - name: Tests
         run: cargo test --all-targets
         working-directory: EH3D-PHOENIX-PNP
+      - name: Documentation of the library
+        if: runner.os == 'Linux'
+        run: cargo doc --no-deps --lib
+        working-directory: EH3D-PHOENIX-PNP
       # the tests of the window draw it with no screen
       - name: Tests of the window
         run: cargo test --all-targets --features gui

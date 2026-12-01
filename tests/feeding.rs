@@ -579,3 +579,68 @@ fn a_tube_is_chosen_and_emptied_like_a_tape() {
     assert_eq!((f[0].base.x, f[0].tape_rotation), (10_000.0, 90.0));
     assert_eq!(f[0].kind, FeederKind::Tube);
 }
+
+#[test]
+fn a_part_given_back_to_the_reel_keeps_the_count() {
+    use eh3d_phoenix_pnp::refill::{give_back, MAX_COUNT};
+
+    let table = "id,value,package,x,y,count,priority,kind,cols,rows,pitch_x,pitch_y,pitch,rotation,enabled,warn_below,slot\n\
+F1,10k,R_0603,-20,10,100,high,tape,,,,,,90,yes,10,A1\n\
+F2,IC,QFN,0,0,5,,tray,3,2,10,12,,0,,,\n\
+F3,LED,L,5,5,10,low,strip,,,,,2,0,no,,\n";
+    let r = give_back(table, "F1", 1).unwrap();
+    assert_eq!((r.before, r.after), (100, 101));
+    let after = from_csv(&r.csv).unwrap();
+    let before = from_csv(table).unwrap();
+    assert_eq!(after[0].base.count, 101);
+    // nothing else in the table changes
+    let mut same = before.clone();
+    same[0].base.count = 101;
+    assert_eq!(after, same);
+    assert_eq!(give_back(&r.csv, "F1", 4).unwrap().after, 105);
+    // the next place of a strip and of a tray follows the count, so they take nothing back
+    for id in ["F2", "F3"] {
+        let e = give_back(table, id, 1).unwrap_err();
+        assert_eq!(e.code, Code::FeederBadRow, "{id}");
+        assert!(e.detail.contains("takes a part back"), "{}", e.detail);
+    }
+    assert!(give_back(table, "F9", 1).is_err());
+    assert!(give_back(table, "F1", 0).is_err());
+    assert!(give_back(table, "F1", MAX_COUNT).is_err());
+
+    let dir = std::env::temp_dir().join(format!("phoenix_pnp_return_{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&dir);
+    std::fs::create_dir_all(&dir).unwrap();
+    let (feeders, out) = (dir.join("f.csv"), dir.join("after.csv"));
+    std::fs::write(&feeders, table).unwrap();
+    let run = |extra: &[&str]| {
+        std::process::Command::new(env!("CARGO_BIN_EXE_phoenix-pnp"))
+            .arg("feeder-return")
+            .arg(&feeders)
+            .args(extra)
+            .output()
+            .unwrap()
+    };
+    let o = run(&["F1", "--parts", "2", "--out", out.to_str().unwrap()]);
+    assert!(o.status.success(), "{}", String::from_utf8_lossy(&o.stderr));
+    assert!(String::from_utf8_lossy(&o.stdout).contains("F1: 100 -> 102 parts (2 given back)"));
+    assert_eq!(
+        from_csv(&std::fs::read_to_string(&out).unwrap()).unwrap()[0]
+            .base
+            .count,
+        102
+    );
+    // never over a file that exists, and the table that was read stays as it was
+    assert!(!run(&["F1", "--out", out.to_str().unwrap()])
+        .status
+        .success());
+    assert!(!run(&["F1", "--out", feeders.to_str().unwrap()])
+        .status
+        .success());
+    assert_eq!(std::fs::read_to_string(&feeders).unwrap(), table);
+    assert!(!run(&["F1", "--parts", "many"]).status.success());
+    assert!(!run(&[]).status.success());
+    let o = run(&["F1", "--lang", "es"]);
+    assert!(String::from_utf8_lossy(&o.stdout).contains("(1 devueltas)"));
+    let _ = std::fs::remove_dir_all(&dir);
+}
