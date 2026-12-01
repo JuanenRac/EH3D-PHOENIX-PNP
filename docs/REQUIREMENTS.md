@@ -2,7 +2,7 @@
 
 This register is the single source of the state of each capability: `STATUS.md`, the README files and the capability matrix of the documentation hub cite it and never state a state that it does not. A state is one of `planned`, `prototype`, `implemented` and `validated`. `validated` means that a person has run the capability on a real machine and the evidence of the manifest says `bench` or `field`; nothing here is validated, because nothing of this program has moved a real machine.
 
-The register has 200 requirements: 145 implemented, 34 prototype, 21 planned and 0 validated. By progress: 145 done, 34 partial, 15 pending and 6 blocked. High coverage is not proof of correctness, so each row says how it is checked: the test that names it, and what it shows.
+The register has 200 requirements: 146 implemented, 36 prototype, 18 planned and 0 validated. By progress: 146 done, 36 partial, 12 pending and 6 blocked. High coverage is not proof of correctness, so each row says how it is checked: the test that names it, and what it shows.
 
 ## How to read the register
 
@@ -37,7 +37,7 @@ The check is `tests/reqs.rs`: it reads this table, finds each test and fails whe
 |---|---|---|---|---|---|---|
 | PPNP-012 | With several feeders of the same part the one of higher priority is used first, and at a tie the nearest. | implemented | done | host-test | `feeding::the_feeder_of_higher_priority_is_used_up_first_and_then_the_other` | - |
 | PPNP-013 | A feeder that fails too often in a window of picks is switched off and the job goes on with the others. | implemented | done | simulator | `vacuum::with_the_policy_defer_the_parts_that_never_pick_or_let_go_are_put_aside_with_their_code` | The window and the limit are settings; the failures are simulated. |
-| PPNP-014 | A part can be given back to the reel without losing the count, and a feeder can be skipped once. | planned | pending | none | `planned:feeding::a_part_given_back_to_the_reel_keeps_the_count` | Only the count of a feeder that is refilled is handled today. |
+| PPNP-014 | A part can be given back to the reel without losing the count, and a feeder can be skipped once. | prototype | partial | host-test | `feeding::a_part_given_back_to_the_reel_keeps_the_count` | A part is given back to a tape, tube or bulk feeder with `feeder-return`; a strip and a tray are refused. Skipping a feeder once is not written (a feeder is switched off in the table). |
 | PPNP-015 | A tray is emptied cell by cell in the order it says, also turned. | implemented | done | host-test | `feeding::a_strip_and_a_tray_say_where_each_next_part_is` | - |
 | PPNP-016 | A strip feeder gives the place of each next part by its pitch; the cover-sliding kind is not written. | prototype | partial | host-test | `feeding::a_turned_strip_and_a_turned_tray_turn_their_lines` | The strip is done; the blinds kind is not. |
 | PPNP-017 | The families of feeders (tape, tray, strip, tube, bulk) are data with a pick place for each part. | prototype | partial | host-test | `feeding::a_tube_and_a_bulk_feeder_have_one_pick_place_whatever_is_taken` | Push-pull, drag, lever and vibratory feeders are not modelled. |
@@ -110,7 +110,7 @@ The check is `tests/reqs.rs`: it reads this table, finds each test and fails whe
 | PPNP-064 | A pause is written as a dwell for the controller and not waited for in the host. | implemented | done | simulator | `driver::a_placement_goes_up_over_the_feeder_down_pump_on_up_over_the_place_down_pump_off_blow_up` | - |
 | PPNP-065 | The feed and the acceleration are sent only when they change. | planned | pending | none | `planned:driver::a_feed_that_did_not_change_is_not_sent_again` | - |
 | PPNP-066 | An axis does not move while a signal (a door, the nozzles lifted, a valve) is not as a rule of the profile requires, and an unknown signal refuses the move. | implemented | done | simulator | `interlock::a_move_in_x_and_y_is_refused_while_the_blow_valve_is_on_and_the_session_stops` | Signals are the actuators and the sensors that a program reports; no sensor of a real machine has been read. |
-| PPNP-067 | A park place, a discard place and the places of a nozzle changer are named in the settings. | planned | pending | none | `planned:driver::the_park_place_is_where_the_head_rests` | - |
+| PPNP-067 | A park place, a discard place and the places of a nozzle changer are named in the settings. | prototype | partial | simulator | `driver::the_park_place_is_where_the_head_rests` | The park place is a setting of the driver profile (none by default). There are no discard place and no places of a nozzle changer, because nothing discards a part or changes a tip. |
 | PPNP-068 | A nozzle changer takes tips in and out in an order, with a manual change that stops the job once. | prototype | partial | simulator | `sim::a_pick_and_a_place_take_their_time_and_a_tip_change_takes_its_own` | Tip changes are planned and timed; the sequence of a changer is not. |
 
 ## The window and the way a person works
@@ -178,7 +178,7 @@ The check is `tests/reqs.rs`: it reads this table, finds each test and fails whe
 | PPNP-107 | The vision is tried on pictures made by the program, with noise on a fixed seed. | implemented | done | simulator | `vision::a_noise_that_crosses_the_threshold_is_taken_out_by_the_filter_and_otsu` | - |
 | PPNP-108 | The driver is tried against a simulated controller with the answers that confuse a pattern. | implemented | done | simulator | `driver::the_cases_of_the_firmware_that_confuse_a_pattern_are_each_read_right` | The answers of the examples are written by hand, not captured. |
 | PPNP-109 | No two files of the repository have names that differ only in case or that Windows cannot hold. | implemented | done | host-test | `names::no_two_files_have_names_that_differ_only_in_case` | - |
-| PPNP-110 | The documentation of the library is built by the CI. | planned | pending | none | `planned:readme::the_documentation_of_the_library_is_built` | - |
+| PPNP-110 | The documentation of the library is built by the CI. | implemented | done | host-test | `readme::the_documentation_of_the_library_is_built` | - |
 | PPNP-111 | A test checks that every word has its row in the eight languages. | implemented | done | host-test | `gui::every_word_has_a_row_and_every_row_has_eight_filled_columns` | - |
 | PPNP-112 | The files of the examples are the program's own, and a file of another program says its source. | prototype | partial | host-test | `kicadmod::the_row_has_the_body_the_tape_and_the_height_of_the_package_or_the_person` | The examples are written for this program; the licence of a file of another program is not recorded. |
 

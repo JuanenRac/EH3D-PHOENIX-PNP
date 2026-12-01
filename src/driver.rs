@@ -938,6 +938,19 @@ impl<L: Link> Session<L> {
         }
     }
 
+    /// Takes the head to the park place of the profile, if it names one. A step that fails stops the session with the lines of `safe_stop`.
+    pub fn park(&mut self) -> Result<(), Failure> {
+        for op in self.profile.park_ops() {
+            if let Err(f) = self.run_op(&op) {
+                if self.state == State::Ready {
+                    self.halt(&f.detail);
+                }
+                return Err(f);
+            }
+        }
+        Ok(())
+    }
+
     /// Ends the session the proper way: the motors are released.
     pub fn close(&mut self) -> Result<(), Failure> {
         if self.state == State::Halted {

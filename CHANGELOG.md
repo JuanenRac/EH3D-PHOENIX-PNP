@@ -4,6 +4,11 @@ All notable changes to this project are documented here.
 
 ## [Unreleased]
 
+- **Parts given back to their reel:** `phoenix-pnp feeder-return FEEDERS ID [--parts N] [--out F] [--revision TOKEN]` adds back to the count of a tape, tube or bulk feeder the parts that were taken and not placed. A strip and a tray are refused, because their next place follows the count. The report is in the eight languages.
+- **A park place for the head:** a driver profile takes `park_x_mm` and `park_y_mm` (both or neither; none by default, so nothing moves differently). After the last placement the head goes up to the height of travel and then over the place before the motors are released; `driver-check` says it, the lines and the fingerprint of the job hold the two moves, a park place outside the limits is refused and a move to park that fails stops the machine safely. Tried against the simulated controller only.
+- **The documentation of the library is built by the CI.**
+- **3 more tests**, for the above.
+
 ## [0.1.7] - A shorter wait for a node and safer hooks (simulator only)
 
 - **Third-party notices in every package (`docs/THIRD_PARTY_NOTICES`):** the packages of the releases now carry the copyright notices and licence texts of the Rust crates and of the data the program is built with, and the CI fails when a new dependency or licence is not in the file.

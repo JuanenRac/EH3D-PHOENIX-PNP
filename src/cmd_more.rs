@@ -315,6 +315,70 @@ pub fn feeder_refill(mut args: Vec<String>) -> Result<(), String> {
     Ok(())
 }
 
+/// `feeder-return FEEDERS ID [--parts N] [--out F] [--revision TOKEN]`: the table of feeders after parts that were taken and not placed went back to their reel. N is 1 when it is not
+/// given. The report goes to the screen, or the table to `--out` (never over a file that exists, unless `--revision` holds it to the file as it was). Only a tape, a tube or a bulk feeder
+/// takes parts back.
+pub fn feeder_return(mut args: Vec<String>) -> Result<(), String> {
+    let (lang, cfg) = language_and_config(&mut args)?;
+    let out = flag(&mut args, "--out")?;
+    let held_to = flag(&mut args, "--revision")?;
+    let parts = match flag(&mut args, "--parts")? {
+        Some(v) => v
+            .parse::<u32>()
+            .map_err(|_| format!("--parts '{v}' is not a whole number of parts"))?,
+        None => 1,
+    };
+    finish(&args, 2)?;
+    let (feeders, id) = match (args.first(), args.get(1)) {
+        (Some(a), Some(b)) => (a.clone(), b.clone()),
+        _ => return Err("feeder-return needs a table of feeders and the id of a feeder".into()),
+    };
+    if held_to.is_some() && out.is_none() {
+        return Err("--revision needs --out: it holds the file that is replaced".into());
+    }
+    let l = |e: PnpError| e.localized(lang);
+    let result =
+        refill::give_back(&read_text(&feeders, cfg.max_file_bytes)?, &id, parts).map_err(l)?;
+    let row: [&str; 8] = [
+        "{id}: {before} -> {after} parts ({n} given back)",
+        "{id}: {before} -> {after} piezas ({n} devueltas)",
+        "{id}: {before} -> {after} Teile ({n} zurückgegeben)",
+        "{id} : {before} -> {after} composants ({n} rendus)",
+        "{id}: {before} -> {after} componenti ({n} restituiti)",
+        "{id}：部品数 {before} -> {after}（{n} 個を戻しました）",
+        "{id}：元件数 {before} -> {after}（退回 {n} 个）",
+        "{id}: {before} -> {after} componentes ({n} devolvidos)",
+    ];
+    println!(
+        "{}",
+        eh3d_phoenix_pnp::msg8::say(
+            lang,
+            &row,
+            &[
+                ("id", result.id.clone()),
+                ("before", result.before.to_string()),
+                ("after", result.after.to_string()),
+                ("n", parts.to_string()),
+            ]
+        )
+    );
+    if let Some(o) = &out {
+        match &held_to {
+            Some(token) => {
+                let new =
+                    revision::replace(o, token, &result.csv, cfg.max_file_bytes).map_err(l)?;
+                println!("written to {o} (revision {new})");
+            }
+            None => {
+                refuse_same_file(std::slice::from_ref(&feeders), o)?;
+                report::write_new(o, &result.csv).map_err(l)?;
+                println!("written to {o}");
+            }
+        }
+    }
+    Ok(())
+}
+
 /// `job-diff FIRST SECOND [--out F]`: what differs between two files of `job-export`, part by part and in the plan as a whole. The report goes to the screen, or the differences as a table to
 /// `--out` (never over a file that exists, and never over a file that was read). The exit code is 2 when the jobs differ.
 pub fn job_diff(mut args: Vec<String>) -> Result<(), String> {
