@@ -98,7 +98,8 @@ fn every_key_is_documented_in_the_examples_and_is_a_name_in_lower_case_once() {
                 l.starts_with(&format!("{k} ="))
                     || (k.starts_with("homing_sensitivity_x")
                         || k.starts_with("homing_sensitivity_y")
-                        || k.starts_with("park_"))
+                        || k.starts_with("park_")
+                        || k.starts_with("nozzle_"))
                         && l.starts_with(&format!("# {k} ="))
             })
         };
@@ -365,10 +366,157 @@ fn a_placement_of_a_nozzle_the_profile_does_not_have_is_refused() {
         .placement_ops(&pl)
         .unwrap_err()
         .contains("nozzle 2"));
-    let two = DriverProfile::parse(&MARLIN.replace("nozzles = 1", "nozzles = 2")).unwrap();
+    let two = DriverProfile::parse(&format!(
+        "{}\nnozzle_select = T{{index}}\n",
+        MARLIN.replace("nozzles = 1", "nozzles = 2")
+    ))
+    .unwrap();
     assert!(two.placement_ops(&pl).is_ok());
     pl.nozzle = 2;
     assert!(two.placement_ops(&pl).is_err());
+}
+
+fn two_nozzles(extra: &str) -> DriverProfile {
+    DriverProfile::parse(&format!(
+        "{}\n{extra}\n",
+        MARLIN.replace("nozzles = 1", "nozzles = 2")
+    ))
+    .unwrap()
+}
+
+fn lines_of(p: &DriverProfile, pl: &Placement) -> Vec<String> {
+    p.placement_ops(pl)
+        .unwrap()
+        .iter()
+        .flat_map(|o| p.lines(o).unwrap())
+        .collect()
+}
+
+#[test]
+fn a_head_with_two_nozzles_and_no_select_line_refuses_the_second_nozzle() {
+    let p = two_nozzles("");
+    let mut pl = placement("R1", (0.0, 0.0), (1.0, 1.0), 0.0);
+    // the first nozzle is the one that works when nothing is said, and the lines are the ones of a head with one nozzle
+    assert_eq!(lines_of(&p, &pl), lines_of(&marlin(), &pl));
+    pl.nozzle = 1;
+    let fault = p.placement_ops_checked(&pl).unwrap_err();
+    assert_eq!(
+        fault,
+        LineFault::NozzleNotSelected {
+            reference: "R1".into(),
+            nozzle: 2
+        }
+    );
+    for lang in Lang::ALL {
+        let text = fault.localized(lang);
+        assert!(text.contains("R1") && !text.contains('{'), "{text}");
+    }
+    assert!(eh3d_phoenix_pnp::toolpath::script(&p, &[pl]).is_err());
+}
+
+#[test]
+fn the_select_line_comes_with_the_head_up_and_before_the_pick() {
+    let p = two_nozzles("nozzle_select = T{index}");
+    let mut pl = placement("R1", (-20.0, 10.0), (30.0, 40.0), 0.0);
+    pl.nozzle = 1;
+    let text = lines_of(&p, &pl);
+    let at = |needle: &str| text.iter().position(|l| l == needle).unwrap();
+    assert_eq!(text.iter().filter(|l| l.as_str() == "T1").count(), 1);
+    assert_eq!(text[at("T1") + 1], "M400");
+    // the first thing is the lift, then the choice, and only then the move over the feeder
+    assert!(text[0].contains("Z10.000"), "{text:?}");
+    assert_eq!(at("T1"), 2);
+    assert!(at("T1") < at("M42 P5 S255"));
+    // the first nozzle is chosen too, so that the one before it is not left working
+    pl.nozzle = 0;
+    assert!(lines_of(&p, &pl).iter().any(|l| l == "T0"));
+    // the template can count from 1
+    let from_one = two_nozzles("nozzle_select = SELECT_NOZZLE N={nozzle}");
+    pl.nozzle = 1;
+    assert!(lines_of(&from_one, &pl)
+        .iter()
+        .any(|l| l == "SELECT_NOZZLE N=2"));
+    // a head with one nozzle never writes it
+    let one = DriverProfile::parse(&format!("{MARLIN}\nnozzle_select = T{{index}}\n")).unwrap();
+    pl.nozzle = 0;
+    assert!(!lines_of(&one, &pl).iter().any(|l| l == "T0"));
+}
+
+#[test]
+fn the_offset_of_a_nozzle_is_taken_off_the_place_of_the_head() {
+    let p = two_nozzles("nozzle_select = T{index}\nnozzle_offset = 2 | 24.5 | -1.5");
+    assert_eq!(p.nozzle_offset(0), (0.0, 0.0));
+    assert_eq!(p.nozzle_offset(1), (24.5, -1.5));
+    let mut pl = placement("R1", (50.0, 10.0), (100.0, 40.0), 0.0);
+    pl.nozzle = 1;
+    let text = lines_of(&p, &pl);
+    // over the feeder: X 50 - 24.5, Y 10 + 1.5; over the place: X 100 - 24.5, Y 40 + 1.5
+    assert!(text.iter().any(|l| l.starts_with("G1 X25.500 Y11.500")));
+    assert!(text.iter().any(|l| l.starts_with("G1 X75.500 Y41.500")));
+    // the first nozzle has no offset
+    pl.nozzle = 0;
+    assert!(lines_of(&p, &pl)
+        .iter()
+        .any(|l| l.starts_with("G1 X100.000 Y40.000")));
+}
+
+#[test]
+fn an_offset_that_takes_the_head_outside_the_limits_is_refused_and_nothing_is_clamped() {
+    let p = two_nozzles("nozzle_select = T{index}\nnozzle_offset = 2 | 60 | 0");
+    // the feeders of the example sit at X -20 and the least place of X is -50: -20 - 60 is outside
+    let mut pl = placement("R1", (-20.0, 10.0), (30.0, 40.0), 0.0);
+    pl.nozzle = 1;
+    assert!(matches!(
+        p.placement_ops_checked(&pl),
+        Err(LineFault::Outside { .. })
+    ));
+}
+
+#[test]
+fn the_lines_of_a_job_with_two_nozzles_run_on_the_simulated_controller() {
+    let p = two_nozzles("nozzle_select = T{index}\nnozzle_offset = 2 | 24.5 | 0");
+    let mut s = ready(&p, Faults::default());
+    let mut pl = placement("R1", (50.0, 10.0), (100.0, 40.0), 0.0);
+    pl.nozzle = 1;
+    let report = s.run_placements(&[pl]);
+    assert!(report.failed.is_none(), "{report:?}");
+    assert_eq!(report.placed, 1);
+}
+
+#[test]
+fn the_keys_of_the_nozzle_are_checked() {
+    let two = |extra: &str| {
+        DriverProfile::parse(&format!(
+            "{}\n{extra}\n",
+            MARLIN.replace("nozzles = 1", "nozzles = 2")
+        ))
+    };
+    // the line needs the number of the nozzle
+    let e = two("nozzle_select = T1").unwrap_err();
+    assert_eq!(
+        (e.key.as_str(), matches!(e.fault, Fault::BadValue(_))),
+        ("nozzle_select", true)
+    );
+    assert!(two("nozzle_select = T0; M104 S0").is_err());
+    // the offset: three cells, a nozzle from 1 to 6, numbers in range, once per nozzle
+    for bad in [
+        "nozzle_offset = 2 | 1",
+        "nozzle_offset = x | 1 | 1",
+        "nozzle_offset = 0 | 1 | 1",
+        "nozzle_offset = 7 | 1 | 1",
+        "nozzle_offset = 2 | nan | 1",
+        "nozzle_offset = 2 | 1 | inf",
+        "nozzle_offset = 2 | 501 | 1",
+        "nozzle_offset = 2 | 1 | 1\nnozzle_offset = 2 | 2 | 2",
+    ] {
+        assert!(two(bad).is_err(), "{bad}");
+    }
+    // an offset for a nozzle that the profile does not have
+    let e = two("nozzle_offset = 3 | 1 | 1").unwrap_err();
+    assert!(matches!(e.fault, Fault::Order(_)), "{e:?}");
+    // more than one offset is a list
+    let ok = two("nozzle_offset = 1 | 0 | 0\nnozzle_offset = 2 | 5 | 6").unwrap();
+    assert_eq!(ok.nozzle_offsets, vec![(1, 0.0, 0.0), (2, 5.0, 6.0)]);
 }
 
 // ---- how it reads a controller
@@ -1396,6 +1544,10 @@ fn every_reason_of_a_failure_is_said_in_the_eight_languages() {
         Why::Profile(LineFault::Unturnable {
             reference: "R1".into(),
             degrees: 90.0,
+        }),
+        Why::Profile(LineFault::NozzleNotSelected {
+            reference: "R1".into(),
+            nozzle: 2,
         }),
     ];
     for why in &reasons {

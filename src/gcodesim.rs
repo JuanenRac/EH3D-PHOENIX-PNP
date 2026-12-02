@@ -68,6 +68,8 @@ pub struct GcodeSim {
     halted: bool,
     homed: bool,
     sensitivity: [Option<i64>; 2],
+    /// The tool that `T<n>` chose (Marlin); 0 at the start.
+    tool: usize,
     seed: u64,
     /// Every line received, in order.
     pub log: Vec<String>,
@@ -111,6 +113,7 @@ impl GcodeSim {
             halted: false,
             homed: false,
             sensitivity: [None, None],
+            tool: 0,
             seed,
             log: Vec::new(),
         }
@@ -119,6 +122,11 @@ impl GcodeSim {
     /// The sensitivity for homing without switches that the controller was given for X (0) or Y (1): `M914` in Marlin, `SET_TMC_FIELD` in Klipper.
     pub fn sensitivity(&self, axis: usize) -> Option<i64> {
         self.sensitivity.get(axis).copied().flatten()
+    }
+
+    /// The tool that the last `T<n>` line chose (Marlin); 0 when none was sent.
+    pub fn tool(&self) -> usize {
+        self.tool
     }
 
     /// The value of a pin that `M42` set.
@@ -383,6 +391,19 @@ impl GcodeSim {
                         (self.done(vec![]), 0.0)
                     }
                     _ => (vec![self.error_text("SET_PIN needs PIN= and VALUE=")], 0.0),
+                }
+            }
+            tool if !self.klipper
+                && tool.len() > 1
+                && tool.starts_with('T')
+                && tool[1..].chars().all(|c| c.is_ascii_digit()) =>
+            {
+                match tool[1..].parse::<usize>() {
+                    Ok(n) if n < 6 => {
+                        self.tool = n;
+                        (self.done(vec![]), 0.0)
+                    }
+                    _ => (vec![self.error_text("T needs a tool from 0 to 5")], 0.0),
                 }
             }
             "M106" | "M107" => {
