@@ -2,11 +2,12 @@
 //! token, silence, the hold that keeps a machine still, faults drawn from a fixed seed, and the interlock of the axes that reads whether the head is clear.
 
 use eh3d_phoenix_pnp::driver::{Kind, Session};
+use eh3d_phoenix_pnp::error::Lang;
 use eh3d_phoenix_pnp::gcodedriver::{DriverProfile, Target};
 use eh3d_phoenix_pnp::gcodesim::{Faults, GcodeSim, SimLink};
 use eh3d_phoenix_pnp::nodelink::{
     beat_period_ms, one_lost_question_is_enough, xy_clear_signal, ChainStatus, Feeders, Head,
-    HeadStatus, Hold, LinkError, NodeLink, NodeTimes, ScNodeLink, XY_CLEAR,
+    HeadStatus, Hold, LinkError, NodeLink, NodeTimes, ScNodeLink, StopHandle, XY_CLEAR,
 };
 use eh3d_phoenix_pnp::nodesim::{Inject, Injection, SimFeeders, SimHead};
 use eh3d_phoenix_pnp::slotbank::Seen;
@@ -844,5 +845,303 @@ fn half_a_second_for_a_question_is_the_default_and_the_settings_accept_it() {
         "node_order_timeout_s = 0.2",
     ] {
         assert!(MachineConfig::parse(bad).is_err(), "{bad}");
+    }
+}
+
+// ---- a stop asked for in the middle of an order
+
+/// A link whose orders wait, up to ten seconds, until the node has been asked to stop, and then end as the node says: stopped.
+struct WaitsForStop {
+    node: SimHead,
+}
+
+impl NodeLink for WaitsForStop {
+    fn call(&mut self, method: &str, path: &str, auth: bool) -> Result<String, LinkError> {
+        if method == "POST" && path != "/api/stop" {
+            let before = self.node.stops();
+            let start = Instant::now();
+            while self.node.stops() == before && start.elapsed().as_secs() < 10 {
+                std::thread::sleep(Duration::from_millis(5));
+            }
+            if self.node.stops() > before {
+                return Err(LinkError::Refused {
+                    status: 409,
+                    why: Some("stopped".to_string()),
+                });
+            }
+        }
+        self.node.call(method, path, auth)
+    }
+}
+
+/// The same for the feeder node.
+struct FeedersWaitForStop {
+    node: SimFeeders,
+}
+
+impl NodeLink for FeedersWaitForStop {
+    fn call(&mut self, method: &str, path: &str, auth: bool) -> Result<String, LinkError> {
+        if method == "POST" && path.starts_with("/api/feeder/advance") {
+            let before = self.node.stops();
+            let start = Instant::now();
+            while self.node.stops() == before && start.elapsed().as_secs() < 10 {
+                std::thread::sleep(Duration::from_millis(5));
+            }
+            if self.node.stops() > before {
+                return Err(LinkError::Refused {
+                    status: 409,
+                    why: Some("stopped".to_string()),
+                });
+            }
+        }
+        self.node.call(method, path, auth)
+    }
+}
+
+/// A link on which somebody asks for the stop while an order is waited for, and which has no second link.
+struct AsksDuringOrder {
+    node: SimHead,
+    handle: StopHandle,
+}
+
+impl NodeLink for AsksDuringOrder {
+    fn call(&mut self, method: &str, path: &str, auth: bool) -> Result<String, LinkError> {
+        if method == "POST" && path != "/api/stop" {
+            self.handle.request();
+        }
+        self.node.call(method, path, auth)
+    }
+}
+
+/// A link that loses the first stops that are asked.
+struct LosesStops {
+    node: SimHead,
+    lose: u32,
+}
+
+impl NodeLink for LosesStops {
+    fn call(&mut self, method: &str, path: &str, auth: bool) -> Result<String, LinkError> {
+        if path == "/api/stop" && self.lose > 0 {
+            self.lose -= 1;
+            return Err(LinkError::Silent);
+        }
+        self.node.call(method, path, auth)
+    }
+}
+
+#[test]
+fn a_stop_asked_for_in_the_middle_of_an_order_reaches_the_head_at_once_and_holds_it() {
+    let sim = SimHead::new(2, "t");
+    // a watch of thirty seconds: the second link asks every ten, so only the wake-up of the request can bring the stop in time
+    sim.set_link_lost_ms(30_000);
+    let handle = StopHandle::new();
+    let mut head = Head::new(WaitsForStop { node: sim.clone() }, 3)
+        .keep_alive(Box::new(sim.clone()))
+        .with_stop(handle.clone());
+    head.refresh().unwrap();
+    assert_eq!(head.watch_ms(), Some(30_000));
+    let asker = handle.clone();
+    let thread = std::thread::spawn(move || {
+        std::thread::sleep(Duration::from_millis(100));
+        asker.request();
+    });
+    let start = Instant::now();
+    let err = head.pick(1).unwrap_err();
+    thread.join().unwrap();
+    assert_eq!(err.why(), Some("stopped"), "{err}");
+    assert!(
+        start.elapsed() < Duration::from_secs(5),
+        "{:?}",
+        start.elapsed()
+    );
+    assert_eq!(sim.stops(), 1);
+    assert_eq!((handle.delivered(), handle.failed()), (1, 0));
+    assert!(!handle.is_requested());
+    assert_eq!(head.guard().held(), Some(Hold::Stopped));
+    // nothing that moves is asked of it now, and the interlock does not take it for clear
+    let before = sim.requests();
+    assert_eq!(head.pick(1), Err(LinkError::Held(Hold::Stopped)));
+    assert_eq!(sim.requests(), before);
+    assert!(!head.xy_clear());
+    // a person acknowledges and the hold goes
+    assert!(head.acknowledge());
+    assert_eq!(head.guard().held(), None);
+}
+
+#[test]
+fn a_stop_asked_for_in_the_middle_of_an_advance_holds_the_node_and_leaves_the_tape_unsure() {
+    let sim = SimFeeders::new(4, Some(100), "t");
+    sim.set_server_lost_ms(30_000);
+    let handle = StopHandle::new();
+    let mut feeders = Feeders::new(FeedersWaitForStop { node: sim.clone() }, 3)
+        .keep_alive(Box::new(sim.clone()))
+        .with_stop(handle.clone());
+    feeders.refresh().unwrap();
+    assert_eq!(feeders.watch_ms(), Some(30_000));
+    let asker = handle.clone();
+    let thread = std::thread::spawn(move || {
+        std::thread::sleep(Duration::from_millis(100));
+        asker.request();
+    });
+    let err = feeders.advance(2, 1).unwrap_err();
+    thread.join().unwrap();
+    assert_eq!(err.why(), Some("stopped"), "{err}");
+    assert_eq!(sim.stops(), 1);
+    assert_eq!((handle.delivered(), handle.failed()), (1, 0));
+    assert_eq!(feeders.guard().held(), Some(Hold::Stopped));
+    assert_eq!(feeders.unsure(), vec![2]);
+    // no other feeder is advanced while the node is held
+    assert_eq!(feeders.advance(3, 1), Err(LinkError::Held(Hold::Stopped)));
+    assert!(feeders.acknowledge());
+    // and the tape of the one that was stopped waits for a person to look at it
+    assert_eq!(feeders.advance(2, 1), Err(LinkError::Unsure(2)));
+    feeders.ack(2).unwrap();
+    assert!(feeders.unsure().is_empty());
+}
+
+#[test]
+fn without_a_second_link_the_stop_is_sent_as_soon_as_the_order_is_over() {
+    let sim = SimHead::new(2, "t");
+    let handle = StopHandle::new();
+    let mut head = Head::new(
+        AsksDuringOrder {
+            node: sim.clone(),
+            handle: handle.clone(),
+        },
+        3,
+    )
+    .with_stop(handle.clone());
+    // the order itself ends well: nobody could stop it half way
+    assert!(head.pick(1).is_ok());
+    assert_eq!(sim.stops(), 1);
+    assert_eq!((handle.delivered(), handle.failed()), (1, 0));
+    assert!(!handle.is_requested());
+    assert_eq!(head.guard().held(), Some(Hold::Stopped));
+    assert_eq!(head.pick(1), Err(LinkError::Held(Hold::Stopped)));
+}
+
+#[test]
+fn a_stop_asked_for_before_an_order_comes_before_it_and_the_order_is_not_sent() {
+    let sim = SimHead::new(2, "t");
+    let handle = StopHandle::new();
+    let mut head = Head::new(sim.clone(), 3).with_stop(handle.clone());
+    let before = sim.requests();
+    handle.request();
+    assert_eq!(head.pick(1), Err(LinkError::Held(Hold::Stopped)));
+    // the only thing that was asked of the node is the stop
+    assert_eq!(sim.requests(), before + 1);
+    assert_eq!(sim.stops(), 1);
+    assert!(!handle.is_requested());
+    // a head that is held for another reason is stopped all the same
+    let other = SimHead::new(2, "t");
+    let handle = StopHandle::new();
+    let mut held = Head::new(other.clone(), 3).with_stop(handle.clone());
+    other.set_safe(true);
+    assert_eq!(held.pick(1).unwrap_err().why(), Some("safe_state"));
+    assert_eq!(held.guard().held(), Some(Hold::Safe));
+    handle.request();
+    assert_eq!(held.pick(1), Err(LinkError::Held(Hold::Safe)));
+    assert_eq!(other.stops(), 1);
+}
+
+#[test]
+fn a_stop_that_does_not_arrive_is_asked_again_before_anything_else_and_cannot_be_acknowledged() {
+    let sim = SimHead::new(2, "t");
+    let handle = StopHandle::new();
+    let mut head = Head::new(
+        LosesStops {
+            node: sim.clone(),
+            lose: 1,
+        },
+        3,
+    )
+    .with_stop(handle.clone());
+    handle.request();
+    assert_eq!(head.pick(1), Err(LinkError::Held(Hold::Stopped)));
+    assert_eq!((handle.delivered(), handle.failed()), (0, 1));
+    assert!(handle.is_requested());
+    assert_eq!(sim.stops(), 0);
+    // the head is held and a person cannot let it go while the stop has not arrived
+    assert!(!head.acknowledge());
+    assert_eq!(head.guard().held(), Some(Hold::Stopped));
+    // the next order finds the request and sends the stop first
+    assert_eq!(head.pick(1), Err(LinkError::Held(Hold::Stopped)));
+    assert_eq!((handle.delivered(), handle.failed()), (1, 1));
+    assert!(!handle.is_requested());
+    assert_eq!(sim.stops(), 1);
+    assert!(head.acknowledge());
+    assert_eq!(head.guard().held(), None);
+}
+
+#[test]
+fn a_stop_that_the_second_link_loses_is_tried_again_at_its_next_question() {
+    let sim = SimHead::new(2, "t");
+    // a watch of 600 ms: the second link asks every 200 ms
+    sim.set_link_lost_ms(600);
+    let handle = StopHandle::new();
+    let mut head = Head::new(WaitsForStop { node: sim.clone() }, 3)
+        .keep_alive(Box::new(LosesStops {
+            node: sim.clone(),
+            lose: 1,
+        }))
+        .with_stop(handle.clone());
+    head.refresh().unwrap();
+    let asker = handle.clone();
+    let thread = std::thread::spawn(move || {
+        std::thread::sleep(Duration::from_millis(100));
+        asker.request();
+    });
+    let err = head.pick(1).unwrap_err();
+    thread.join().unwrap();
+    assert_eq!(err.why(), Some("stopped"), "{err}");
+    // the first try was lost, the second one arrived
+    assert_eq!(sim.stops(), 1);
+    assert_eq!((handle.delivered(), handle.failed()), (1, 1));
+    assert!(!handle.is_requested());
+    assert_eq!(head.guard().held(), Some(Hold::Stopped));
+}
+
+#[test]
+fn a_plain_stop_clears_the_request_and_holds_nothing() {
+    let sim = SimHead::new(2, "t");
+    let handle = StopHandle::new();
+    let mut head = Head::new(sim.clone(), 3).with_stop(handle.clone());
+    handle.request();
+    head.stop().unwrap();
+    assert!(!handle.is_requested());
+    assert_eq!(sim.stops(), 1);
+    assert!(head.pick(1).is_ok());
+    assert_eq!(head.guard().held(), None);
+}
+
+#[test]
+fn the_copies_of_a_handle_share_the_request_and_the_hold_is_said_in_eight_languages() {
+    let a = StopHandle::new();
+    let b = a.clone();
+    assert!(!a.is_requested() && !b.is_requested());
+    b.request();
+    assert!(a.is_requested());
+    assert_eq!((a.delivered(), a.failed()), (0, 0));
+    let words: Vec<&str> = Lang::ALL
+        .iter()
+        .map(|l| Hold::Stopped.localized(*l))
+        .collect();
+    assert_eq!(
+        words,
+        vec![
+            "stopped",
+            "parado",
+            "gestoppt",
+            "arrêté",
+            "fermato",
+            "停止",
+            "已停止",
+            "parado"
+        ]
+    );
+    assert_eq!(Hold::Stopped.name(), "stopped");
+    for lang in Lang::ALL {
+        let said = LinkError::Held(Hold::Stopped).localized(lang);
+        assert!(said.contains(Hold::Stopped.localized(lang)), "{said}");
     }
 }
