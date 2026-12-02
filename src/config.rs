@@ -21,7 +21,7 @@ pub const MAX_CONFIG_BYTES: usize = 262_144;
 const MAX_LINE_CHARS: usize = 4096;
 
 /// Every key that the file knows, in the order of the example `examples/machine.cfg`.
-pub const KEYS: [&str; 272] = [
+pub const KEYS: [&str; 273] = [
     "schema_version",
     "language",
     "max_file_bytes",
@@ -71,6 +71,7 @@ pub const KEYS: [&str; 272] = [
     "default_through_board_mm",
     "board_thickness_mm",
     "z_clearance_mm",
+    "z_check_uses_positions",
     "default_bin",
     "default_tip",
     "default_rank",
@@ -524,6 +525,9 @@ pub struct MachineConfig {
     pub board_thickness_mm: f64,
     /// driver-run, toolpath-hash: the margin in millimetres that the head keeps above the highest part when it travels.
     pub z_clearance_mm: f64,
+    /// driver-run, toolpath-hash: when `yes`, the check of the head against the parts already placed looks at where they stand and only refuses a part whose path from its feeder to its place
+    /// passes near one of them (`no` by default: the highest part placed so far counts wherever it stands). Used only for a head with one nozzle and for parts whose body size is known.
+    pub z_check_uses_positions: bool,
     pub default_bin: u8,
     pub default_tip: String,
     pub default_rank: i32,
@@ -945,6 +949,7 @@ impl Default for MachineConfig {
             default_through_board_mm: 0.0,
             board_thickness_mm: 1.6,
             z_clearance_mm: 1.0,
+            z_check_uses_positions: false,
             default_bin: 0,
             default_tip: String::new(),
             default_rank: 0,
@@ -1486,6 +1491,7 @@ impl MachineConfig {
             "default_through_board_mm" => self.default_through_board_mm = n(0.0, 20.0)?,
             "board_thickness_mm" => self.board_thickness_mm = n(0.1, 20.0)?,
             "z_clearance_mm" => self.z_clearance_mm = n(0.0, 50.0)?,
+            "z_check_uses_positions" => self.z_check_uses_positions = flag(line, key, v)?,
             "default_bin" => self.default_bin = int(line, key, v, 0, 4)? as u8,
             "default_tip" => {
                 if v.chars().count() > 64 || v.chars().any(char::is_control) {

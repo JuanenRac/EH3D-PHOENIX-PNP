@@ -3,7 +3,9 @@
 
 use eh3d_phoenix_pnp::config::MachineConfig;
 use eh3d_phoenix_pnp::error::{Code, Lang};
-use eh3d_phoenix_pnp::toolpath::{check_heights, fingerprint, is_fingerprint, matches, text};
+use eh3d_phoenix_pnp::toolpath::{
+    check_heights, check_heights_at, fingerprint, is_fingerprint, matches, text, PlacedPart,
+};
 use std::path::{Path, PathBuf};
 use std::process::{Command, Output};
 
@@ -412,4 +414,263 @@ fn the_example_board_still_passes_with_the_settings_of_the_example() {
     ]);
     assert_eq!(o.status.code(), Some(0), "{}", out(&o));
     assert!(out(&o).contains("lines_sha256"), "{}", out(&o));
+}
+
+/// A part for the check that looks at the places: its height, where it is picked, where it is put down and the two sides of its body.
+fn at(
+    reference: &str,
+    height: f64,
+    pick: (f64, f64),
+    place: (f64, f64),
+    body: Option<(f64, f64)>,
+) -> PlacedPart {
+    PlacedPart {
+        reference: reference.to_string(),
+        height_mm: height,
+        pick,
+        at: place,
+        body,
+    }
+}
+
+const SMALL: Option<(f64, f64)> = Some((2.0, 1.0));
+
+#[test]
+fn a_tall_part_far_from_the_path_is_no_longer_in_the_way_when_the_places_are_used() {
+    let tall_a = at("A", 5.0, (-20.0, 0.0), (0.0, 0.0), SMALL);
+    let tall_b = at("B", 5.0, (100.0, 100.0), (100.0, 50.0), SMALL);
+    let both = [tall_a, tall_b];
+    // the careful check takes the tall part wherever it stands
+    let e = check_heights_at(10.0, 1.6, 1.0, &both, false).unwrap_err();
+    assert_eq!(e.code, Code::ZHeadWouldHit);
+    // the same job, with the places: the path of B is a hundred millimetres from A
+    assert!(check_heights_at(10.0, 1.6, 1.0, &both, true).is_ok());
+}
+
+#[test]
+fn a_path_that_passes_over_a_placed_part_is_still_refused_when_the_places_are_used() {
+    let a = at("A", 5.0, (-20.0, 0.0), (0.0, 0.0), SMALL);
+    // B is carried from X -50 to X 50 along the line where A stands
+    let b = at("B", 5.0, (-50.0, 0.0), (50.0, 0.0), SMALL);
+    let e = check_heights_at(10.0, 1.6, 1.0, &[a.clone(), b], true).unwrap_err();
+    assert_eq!(e.code, Code::ZHeadWouldHit);
+    assert!(e.detail.starts_with("B: "), "{}", e.detail);
+    assert!(e.detail.contains("A placed before it"), "{}", e.detail);
+    // a path that ends next to A is refused as well
+    let next_to = at("C", 5.0, (-50.0, 40.0), (3.0, 0.0), SMALL);
+    assert_eq!(
+        check_heights_at(10.0, 1.6, 1.0, &[a, next_to], true)
+            .unwrap_err()
+            .code,
+        Code::ZHeadWouldHit
+    );
+}
+
+#[test]
+fn a_part_whose_size_is_not_known_always_counts_even_when_the_places_are_used() {
+    let far = (100.0, 100.0);
+    let known = at("A", 5.0, (-20.0, 0.0), (0.0, 0.0), SMALL);
+    let unknown = at("A", 5.0, (-20.0, 0.0), (0.0, 0.0), None);
+    let carried = at("B", 5.0, far, (100.0, 50.0), SMALL);
+    let carried_unknown = at("B", 5.0, far, (100.0, 50.0), None);
+    for (placed, next) in [
+        (&unknown, &carried),
+        (&known, &carried_unknown),
+        (&unknown, &carried_unknown),
+    ] {
+        let e =
+            check_heights_at(10.0, 1.6, 1.0, &[placed.clone(), next.clone()], true).unwrap_err();
+        assert_eq!(e.code, Code::ZHeadWouldHit);
+    }
+    assert!(check_heights_at(10.0, 1.6, 1.0, &[known, carried], true).is_ok());
+}
+
+#[test]
+fn the_reach_is_the_two_diagonals_and_the_margin_and_touching_it_is_refused() {
+    // two bodies of 3 by 4 have a diagonal of 5 each, and 5 + 5 + the margin 1 = 11
+    let body = Some((4.0, 3.0));
+    let placed = at("A", 5.0, (0.0, 0.0), (0.0, 0.0), body);
+    let near = at("B", 5.0, (11.0, 0.0), (11.0, 0.0), body);
+    let beyond = at("B", 5.0, (11.01, 0.0), (11.01, 0.0), body);
+    assert_eq!(
+        check_heights_at(10.0, 1.6, 1.0, &[placed.clone(), near], true)
+            .unwrap_err()
+            .code,
+        Code::ZHeadWouldHit
+    );
+    assert!(check_heights_at(10.0, 1.6, 1.0, &[placed.clone(), beyond.clone()], true).is_ok());
+    // a larger margin pushes the reach out
+    assert_eq!(
+        check_heights_at(10.0, 1.6, 1.1, &[placed, beyond], true)
+            .unwrap_err()
+            .code,
+        Code::ZHeadWouldHit
+    );
+}
+
+#[test]
+fn only_the_parts_in_the_way_count_not_the_highest_one_wherever_it_stands() {
+    // A is the tallest and far away, C is lower but stands on the path of B: the refusal names C
+    let far = at("A", 5.0, (-20.0, 0.0), (200.0, 200.0), SMALL);
+    let low = at("C", 4.0, (-20.0, 0.0), (10.0, 0.0), SMALL);
+    let carried = at("B", 5.0, (-50.0, 0.0), (50.0, 0.0), SMALL);
+    let e = check_heights_at(10.0, 1.6, 1.0, &[far, low, carried], true).unwrap_err();
+    assert_eq!(e.code, Code::ZHeadWouldHit);
+    assert!(e.detail.contains("C placed before it"), "{}", e.detail);
+    assert!(e.detail.contains("stands up to 6.6 mm"), "{}", e.detail);
+}
+
+#[test]
+fn a_path_that_is_one_point_and_a_place_that_is_not_a_number_are_judged_carefully() {
+    let a = at("A", 5.0, (0.0, 0.0), (0.0, 0.0), SMALL);
+    // picked and put down at the same point, on top of A
+    let same = at("B", 5.0, (1.0, 0.0), (1.0, 0.0), SMALL);
+    assert_eq!(
+        check_heights_at(10.0, 1.6, 1.0, &[a.clone(), same], true)
+            .unwrap_err()
+            .code,
+        Code::ZHeadWouldHit
+    );
+    // the same one point, far from A
+    let apart = at("B", 5.0, (80.0, 0.0), (80.0, 0.0), SMALL);
+    assert!(check_heights_at(10.0, 1.6, 1.0, &[a.clone(), apart], true).is_ok());
+    // a place that is not a number clears nothing
+    let lost = at("B", 5.0, (80.0, 0.0), (f64::NAN, 0.0), SMALL);
+    assert_eq!(
+        check_heights_at(10.0, 1.6, 1.0, &[a, lost], true)
+            .unwrap_err()
+            .code,
+        Code::ZHeadWouldHit
+    );
+}
+
+#[test]
+fn the_places_never_loosen_the_check_of_a_part_that_does_not_fit_alone_or_of_a_low_one() {
+    let tall = at("U1", 9.0, (0.0, 0.0), (100.0, 100.0), SMALL);
+    assert_eq!(
+        check_heights_at(10.0, 1.6, 1.0, &[tall], true)
+            .unwrap_err()
+            .code,
+        Code::ZPartTooTall
+    );
+    // with the places off, the answer is the one of the careful check, part by part
+    let plain = [("A".to_string(), 5.0), ("B".to_string(), 5.0)];
+    let placed = [
+        at("A", 5.0, (0.0, 0.0), (0.0, 0.0), SMALL),
+        at("B", 5.0, (0.0, 0.0), (0.0, 0.0), SMALL),
+    ];
+    let careful = check_heights(10.0, 1.6, 1.0, &plain).unwrap_err();
+    let same = check_heights_at(10.0, 1.6, 1.0, &placed, false).unwrap_err();
+    assert_eq!(careful.code, same.code);
+    assert_eq!(careful.detail, same.detail);
+}
+
+#[test]
+fn the_check_by_places_is_a_setting_that_is_off_by_default() {
+    assert!(!MachineConfig::parse("").unwrap().z_check_uses_positions);
+    assert!(
+        MachineConfig::parse("z_check_uses_positions = yes\n")
+            .unwrap()
+            .z_check_uses_positions
+    );
+    assert!(
+        !MachineConfig::parse("z_check_uses_positions = off\n")
+            .unwrap()
+            .z_check_uses_positions
+    );
+    assert!(MachineConfig::parse("z_check_uses_positions = maybe\n").is_err());
+    assert!(eh3d_phoenix_pnp::config::KEYS.contains(&"z_check_uses_positions"));
+    // the example file says the same as the default
+    let example = std::fs::read_to_string(root().join("examples/machine.cfg")).unwrap();
+    assert!(example.contains("z_check_uses_positions = no"));
+    assert!(
+        !MachineConfig::parse(&example)
+            .unwrap()
+            .z_check_uses_positions
+    );
+}
+
+/// Two tall parts that stand a hundred millimetres apart, each with its own feeder, on a board made for the test. Returns the output of `toolpath-hash` with the given settings, the table
+/// of packages and the text of the profile; the folder is removed.
+fn two_tall_parts(name: &str, settings: &str, packages: &str, profile: &str) -> Output {
+    let dir = temp(name);
+    let board = dir.join("board.pos");
+    std::fs::write(
+        &board,
+        "# Ref Val Package PosX PosY Rot Side\nA1 X PA 50.000 0.000 0.0000 top\nB1 Y PB 50.000 100.000 0.0000 top\n",
+    )
+    .unwrap();
+    let feeders = dir.join("feeders.csv");
+    std::fs::write(
+        &feeders,
+        "id,value,package,x,y,count\nF1,X,PA,-20,100,10\nF2,Y,PB,-20,90,10\n",
+    )
+    .unwrap();
+    let table = dir.join("packages.csv");
+    std::fs::write(&table, packages).unwrap();
+    let cfg = dir.join("machine.cfg");
+    std::fs::write(&cfg, settings).unwrap();
+    let prof = dir.join("profile.cfg");
+    std::fs::write(&prof, profile).unwrap();
+    let o = run(&[
+        "toolpath-hash",
+        p(&board),
+        p(&feeders),
+        p(&prof),
+        "--config",
+        p(&cfg),
+        "--packages",
+        p(&table),
+    ]);
+    let _ = std::fs::remove_dir_all(&dir);
+    o
+}
+
+fn marlin_text() -> String {
+    std::fs::read_to_string(root().join(PROFILE)).unwrap()
+}
+
+#[test]
+fn two_tall_parts_far_apart_are_refused_by_default_and_run_when_the_places_are_used() {
+    let table = "package,height_mm,body_long_mm,body_short_mm\nPA,5,2,1\nPB,5,2,1\n";
+    let careful = two_tall_parts("far_careful", "", table, &marlin_text());
+    assert_eq!(careful.status.code(), Some(2), "{}", out(&careful));
+    let err = String::from_utf8_lossy(&careful.stderr).into_owned();
+    assert!(err.contains("PHOENIX-PNP-062"), "{err}");
+    let by_places = two_tall_parts(
+        "far_places",
+        "z_check_uses_positions = yes\n",
+        table,
+        &marlin_text(),
+    );
+    assert_eq!(by_places.status.code(), Some(0), "{}", out(&by_places));
+    assert!(out(&by_places).contains("lines_sha256"));
+}
+
+#[test]
+fn the_places_are_not_used_when_the_size_of_the_bodies_is_not_in_the_tables() {
+    let table = "package,height_mm\nPA,5\nPB,5\n";
+    let o = two_tall_parts(
+        "far_nosize",
+        "z_check_uses_positions = yes\n",
+        table,
+        &marlin_text(),
+    );
+    assert_eq!(o.status.code(), Some(2), "{}", out(&o));
+    assert!(String::from_utf8_lossy(&o.stderr).contains("PHOENIX-PNP-062"));
+}
+
+#[test]
+fn the_places_are_not_used_for_a_head_with_two_nozzles() {
+    let table = "package,height_mm,body_long_mm,body_short_mm\nPA,5,2,1\nPB,5,2,1\n";
+    let two = marlin_text().replace("nozzles = 1", "nozzles = 2");
+    assert!(two.contains("nozzles = 2"));
+    let o = two_tall_parts(
+        "far_two_nozzles",
+        "z_check_uses_positions = yes\n",
+        table,
+        &two,
+    );
+    assert_eq!(o.status.code(), Some(2), "{}", out(&o));
+    assert!(String::from_utf8_lossy(&o.stderr).contains("PHOENIX-PNP-062"));
 }

@@ -60,26 +60,66 @@ pub fn plan_job(
     )
 }
 
-/// The heights of the parts of a plan, in the order they are placed: the height of each part from the tables (its own row, else the one of its package, else `default_height_mm`).
-fn placed_heights(
+/// A part of a plan as the check of the heights sees it: its height, where the head picks it, where it is put down and the two sides of its body when the tables give them.
+#[derive(Debug, Clone, PartialEq)]
+pub struct PlacedPart {
+    pub reference: String,
+    pub height_mm: f64,
+    /// Where the head picks the part (the feeder), in millimetres.
+    pub pick: (f64, f64),
+    /// Where the part is put down, in millimetres.
+    pub at: (f64, f64),
+    /// The long and the short side of the body, when known.
+    pub body: Option<(f64, f64)>,
+}
+
+/// The parts of a plan, in the order they are placed: the height of each part from the tables (its own row, else the one of its package, else `default_height_mm`), the place it is picked and
+/// put down, and the size of its body when the tables have it.
+fn placed_parts(
     placements: &[Placement],
     board: &[parts::Part],
     catalog: &Catalog,
     cfg: &MachineConfig,
-) -> Vec<(String, f64)> {
+) -> Vec<PlacedPart> {
     let defaults = cfg.part_defaults();
     placements
         .iter()
         .map(|p| {
-            let height = board
-                .iter()
-                .find(|part| part.reference == p.reference)
-                .map_or(defaults.height_mm, |part| {
+            let part = board.iter().find(|part| part.reference == p.reference);
+            PlacedPart {
+                reference: p.reference.clone(),
+                height_mm: part.map_or(defaults.height_mm, |part| {
                     catalog.resolve(part, &defaults).height_mm
-                });
-            (p.reference.clone(), height)
+                }),
+                pick: p.pick,
+                at: (p.x, p.y),
+                body: part.and_then(|part| catalog.body_size(part)),
+            }
         })
         .collect()
+}
+
+/// The distance from the point `p` to the segment from `a` to `b` (to `a` when they are the same point). A value that is not a number gives NaN, which clears nothing.
+fn segment_distance(a: (f64, f64), b: (f64, f64), p: (f64, f64)) -> f64 {
+    let (dx, dy) = (b.0 - a.0, b.1 - a.1);
+    let len2 = dx * dx + dy * dy;
+    let t = if len2 > 0.0 {
+        (((p.0 - a.0) * dx + (p.1 - a.1) * dy) / len2).clamp(0.0, 1.0)
+    } else {
+        0.0
+    };
+    ((a.0 + t * dx - p.0).powi(2) + (a.1 + t * dy - p.1).powi(2)).sqrt()
+}
+
+/// Whether the path of `part` from its feeder to its place keeps clear of `other`, which stands already. Both bodies must be known. The reach of each is the length of its diagonal, so that it
+/// holds wherever the origin of the part is inside its body and whatever the angle, and the margin is added to it. Anything that cannot be said (an unknown size, a number that is not one)
+/// is not clear.
+fn path_clears(part: &PlacedPart, other: &PlacedPart, margin_mm: f64) -> bool {
+    let (Some(a), Some(b)) = (part.body, other.body) else {
+        return false;
+    };
+    let reach = a.0.hypot(a.1) + b.0.hypot(b.1) + margin_mm;
+    segment_distance(part.pick, part.at, other.at) > reach
 }
 
 /// Whether the parts fit under the height of travel of the driver, with Z measured from the bed of the machine. The top of a part that is put down is the thickness of the board plus its
@@ -87,18 +127,41 @@ fn placed_heights(
 ///
 /// Two things are refused, each with its own code: a part that cannot be carried at the height of travel even over the bare board (`PHOENIX-PNP-061`), and a part that would be carried
 /// so low that its bottom (the height of travel less its own height) meets the highest part placed before it, with the margin (`PHOENIX-PNP-062`). The second takes the highest part
-/// placed so far wherever it stands, so it can refuse a job that a path round the tall part would have allowed: it errs on the side of caution. The heights of the places where a part is picked and put down
-/// (`z_pick_mm`, `z_place_mm`) are not judged here.
+/// placed so far wherever it stands, so it can refuse a job that a path round the tall part would have allowed: it errs on the side of caution (`check_heights_at` looks at where the
+/// parts stand). The heights of the places where a part is picked and put down (`z_pick_mm`, `z_place_mm`) are not judged here.
 pub fn check_heights(
     z_travel_mm: f64,
     board_thickness_mm: f64,
     clearance_mm: f64,
     placed: &[(String, f64)],
 ) -> Result<(), PnpError> {
+    let parts: Vec<PlacedPart> = placed
+        .iter()
+        .map(|(reference, height)| PlacedPart {
+            reference: reference.clone(),
+            height_mm: *height,
+            pick: (0.0, 0.0),
+            at: (0.0, 0.0),
+            body: None,
+        })
+        .collect();
+    check_heights_at(z_travel_mm, board_thickness_mm, clearance_mm, &parts, false)
+}
+
+/// `check_heights` with the places of the parts. With `use_positions` a part placed before the one that is carried does not count when the path of the carried part, from its feeder to
+/// its place, stays further from it than the length of the diagonal of both bodies and the margin `clearance_mm` (see `path_clears`); a part whose body size is not known always counts. A head with
+/// several nozzles must not use it: the other nozzles carry their own parts at their own offsets, which this does not follow. With `use_positions` off the answer is the one of `check_heights`.
+pub fn check_heights_at(
+    z_travel_mm: f64,
+    board_thickness_mm: f64,
+    clearance_mm: f64,
+    placed: &[PlacedPart],
+    use_positions: bool,
+) -> Result<(), PnpError> {
     // a thousandth of a millimetre of rounding in the sums does not refuse a job that fits exactly
     const SLACK: f64 = 1e-6;
-    let mut highest: Option<(&str, f64)> = None;
-    for (reference, height) in placed {
+    for (index, part) in placed.iter().enumerate() {
+        let (reference, height) = (&part.reference, part.height_mm);
         let alone = board_thickness_mm + height + clearance_mm;
         if alone > z_travel_mm + SLACK {
             return Err(PnpError::new(
@@ -106,30 +169,39 @@ pub fn check_heights(
                 format!(
                     "{reference}: the board {} mm + the part {} mm + the margin {} mm = {} mm is over z_travel_mm {} mm",
                     num(board_thickness_mm),
-                    num(*height),
+                    num(height),
                     num(clearance_mm),
                     num(alone),
                     num(z_travel_mm)
                 ),
             ));
         }
-        if let Some((first, top)) = highest {
-            let bottom = z_travel_mm - height;
-            let needed = board_thickness_mm + top + clearance_mm;
-            if bottom + SLACK < needed {
-                return Err(PnpError::new(
-                    Code::ZHeadWouldHit,
-                    format!(
-                        "{reference}: carried at z_travel_mm {} mm the part reaches down to {} mm, and {first} placed before it stands up to {} mm with the margin",
-                        num(z_travel_mm),
-                        num(bottom),
-                        num(needed)
-                    ),
-                ));
+        let bottom = z_travel_mm - height;
+        // the highest of the parts placed before that the carried part would reach and whose place its path does not clear (the first of them among equals)
+        let mut in_the_way: Option<&PlacedPart> = None;
+        for other in &placed[..index] {
+            let needed = board_thickness_mm + other.height_mm + clearance_mm;
+            if bottom + SLACK >= needed {
+                continue;
+            }
+            if use_positions && path_clears(part, other, clearance_mm) {
+                continue;
+            }
+            if in_the_way.is_none_or(|b| other.height_mm > b.height_mm) {
+                in_the_way = Some(other);
             }
         }
-        if highest.is_none_or(|(_, top)| *height > top) {
-            highest = Some((reference.as_str(), *height));
+        if let Some(first) = in_the_way {
+            return Err(PnpError::new(
+                Code::ZHeadWouldHit,
+                format!(
+                    "{reference}: carried at z_travel_mm {} mm the part reaches down to {} mm, and {} placed before it stands up to {} mm with the margin",
+                    num(z_travel_mm),
+                    num(bottom),
+                    first.reference,
+                    num(board_thickness_mm + first.height_mm + clearance_mm)
+                ),
+            ));
         }
     }
     Ok(())
@@ -218,12 +290,13 @@ pub fn plan_job_with(
             p.nozzle_pick_deg = spec.tape_rotation;
         }
     }
-    let heights = placed_heights(&planned.placements, &board, catalog, cfg);
-    check_heights(
+    let placed = placed_parts(&planned.placements, &board, catalog, cfg);
+    check_heights_at(
         profile.z_travel,
         cfg.board_thickness_mm,
         cfg.z_clearance_mm,
-        &heights,
+        &placed,
+        cfg.z_check_uses_positions && profile.nozzles == 1,
     )
     .map_err(|e| e.localized(lang))?;
     Ok(JobPlan {
