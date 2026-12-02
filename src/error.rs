@@ -115,10 +115,12 @@ pub enum Code {
     QueueBad = 60,
     ZPartTooTall = 61,
     ZHeadWouldHit = 62,
+    ZPickOffContact = 63,
+    ZPlaceOffContact = 64,
 }
 
 impl Code {
-    pub const ALL: [Code; 62] = [
+    pub const ALL: [Code; 64] = [
         Code::FileTooBig,
         Code::TooManyParts,
         Code::ConfigSyntax,
@@ -181,6 +183,8 @@ impl Code {
         Code::QueueBad,
         Code::ZPartTooTall,
         Code::ZHeadWouldHit,
+        Code::ZPickOffContact,
+        Code::ZPlaceOffContact,
     ];
 
     pub fn number(self) -> u16 {
@@ -199,7 +203,7 @@ impl Code {
 }
 
 /// One row per code, in the order of `Code::ALL`; one column per language, in the order of `Lang::ALL`.
-static MESSAGES: [[&str; 8]; 62] = [
+static MESSAGES: [[&str; 8]; 64] = [
     [
         "The file is larger than the allowed size",
         "El archivo supera el tamaño permitido",
@@ -819,6 +823,26 @@ static MESSAGES: [[&str; 8]; 62] = [
         "保持した部品を運ぶとき、ヘッドが実装済みの部品にぶつかります。ジョブは開始されません",
         "携带元件移动时，贴装头会撞到已贴装的元件：作业不会开始",
         "A cabeça bateria numa peça já colocada ao deslocar-se com a peça que leva: o trabalho não é iniciado",
+    ],
+    [
+        "The nozzle would pick at a height that does not match the part in its feeder, counting from the bed (z_pick_mm): the job is not started",
+        "La boquilla tomaría la pieza a una altura que no corresponde a la pieza en su alimentador, contando desde la cama (z_pick_mm): el trabajo no se inicia",
+        "Die Düse würde das Teil in einer Höhe aufnehmen, die nicht zum Teil im Feeder passt, gemessen ab dem Bett (z_pick_mm): der Auftrag wird nicht gestartet",
+        "La buse prendrait la pièce à une hauteur qui ne correspond pas à la pièce dans son chargeur, comptée depuis le plateau (z_pick_mm) : le travail ne démarre pas",
+        "L'ugello preleverebbe il componente a un'altezza che non corrisponde al componente nel suo alimentatore, contata dal piano (z_pick_mm): il lavoro non viene avviato",
+        "ベッドから数えたピック高さ (z_pick_mm) がフィーダ内の部品に合っていません。ジョブは開始されません",
+        "从床面算起的拾取高度 (z_pick_mm) 与供料器中的元件不符：作业不会开始",
+        "O bico apanharia a peça a uma altura que não corresponde à peça no seu alimentador, contada desde a cama (z_pick_mm): o trabalho não é iniciado",
+    ],
+    [
+        "The nozzle would put the part down at a height that does not match the board and the part, counting from the bed (z_place_mm): the job is not started",
+        "La boquilla soltaría la pieza a una altura que no corresponde a la placa y la pieza, contando desde la cama (z_place_mm): el trabajo no se inicia",
+        "Die Düse würde das Teil in einer Höhe ablegen, die nicht zu Platine und Teil passt, gemessen ab dem Bett (z_place_mm): der Auftrag wird nicht gestartet",
+        "La buse poserait la pièce à une hauteur qui ne correspond pas à la carte et à la pièce, comptée depuis le plateau (z_place_mm) : le travail ne démarre pas",
+        "L'ugello poserebbe il componente a un'altezza che non corrisponde alla scheda e al componente, contata dal piano (z_place_mm): il lavoro non viene avviato",
+        "ベッドから数えた配置高さ (z_place_mm) が基板と部品に合っていません。ジョブは開始されません",
+        "从床面算起的放置高度 (z_place_mm) 与电路板和元件不符：作业不会开始",
+        "O bico pousaria a peça a uma altura que não corresponde à placa e à peça, contada desde a cama (z_place_mm): o trabalho não é iniciado",
     ],
 ];
 
