@@ -4,6 +4,8 @@ All notable changes to this project are documented here.
 
 ## [Unreleased]
 
+## [0.1.8] - Jobs are checked as a whole before they are sent, a node can be stopped in the middle of an order, parts can be placed at their own height and a table of packages is required
+
 - **Parts given back to their reel:** `phoenix-pnp feeder-return FEEDERS ID [--parts N] [--out F] [--revision TOKEN]` adds back to the count of a tape, tube or bulk feeder the parts that were taken and not placed. A strip and a tray are refused, because their next place follows the count. The report is in the eight languages.
 - **A park place for the head:** a driver profile takes `park_x_mm` and `park_y_mm` (both or neither; none by default, so nothing moves differently). After the last placement the head goes up to the height of travel and then over the place before the motors are released; `driver-check` says it, the lines and the fingerprint of the job hold the two moves, a park place outside the limits is refused and a move to park that fails stops the machine safely. Tried against the simulated controller only.
 - **The documentation of the library is built by the CI.**
