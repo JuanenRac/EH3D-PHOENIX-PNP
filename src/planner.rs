@@ -765,6 +765,7 @@ pub fn plan_advanced(
                 nozzle_place_deg: new,
                 nozzle,
                 batch: batch_no,
+                z_place: None,
             });
             details.push(Detail {
                 rank: it.rank,

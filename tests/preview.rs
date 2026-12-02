@@ -28,6 +28,7 @@ fn placement(
         nozzle_place_deg: 0.0,
         nozzle,
         batch,
+        z_place: None,
     }
 }
 

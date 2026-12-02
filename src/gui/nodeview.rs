@@ -7,7 +7,7 @@
 
 use super::texts::Text;
 use crate::config::MachineConfig;
-use crate::nodelink::{one_lost_question_is_enough, Feeders, Head, Hold, LinkError};
+use crate::nodelink::{one_lost_question_is_enough, Feeders, Head, Hold, LinkError, StopHandle};
 use crate::nodesim::{Injection, SimFeeders, SimHead};
 use crate::slotbank::{Bank, Geometry, Layout, State};
 
@@ -100,6 +100,9 @@ pub struct Bench {
     feed_sim: SimFeeders,
     head: Head<SimHead>,
     feeders: Feeders<SimFeeders>,
+    /// The requests to stop the head and the feeder node: the button of the window makes them, the nodes carry them out before they are asked anything else.
+    head_stop: StopHandle,
+    feeders_stop: StopHandle,
     pub layout: Layout,
     pub head_light: Light,
     pub feeders_light: Light,
@@ -144,9 +147,13 @@ impl Bench {
         let feed_sim = SimFeeders::new(8, Some(500), "bench");
         let layout = Layout::from_csv(EXAMPLE_TABLE, Geometry::from_config(cfg))
             .unwrap_or_else(|_| Layout::new(Geometry::from_config(cfg)));
+        let (head_stop, feeders_stop) = (StopHandle::new(), StopHandle::new());
         Bench {
-            head: Head::new(head_sim.clone(), cfg.node_silence_limit),
-            feeders: Feeders::new(feed_sim.clone(), cfg.node_silence_limit),
+            head: Head::new(head_sim.clone(), cfg.node_silence_limit).with_stop(head_stop.clone()),
+            feeders: Feeders::new(feed_sim.clone(), cfg.node_silence_limit)
+                .with_stop(feeders_stop.clone()),
+            head_stop,
+            feeders_stop,
             head_sim,
             feed_sim,
             layout,
@@ -315,8 +322,32 @@ impl Bench {
         }
     }
 
+    /// A person presses the button of the stop: both nodes are asked to stop, whatever they are doing and whether or not they answer. The request is marked at once and never waits; the
+    /// nodes are then asked, which sends the stop before any other question. A node that was stopped is held until a person acknowledges, and while a stop has not reached a node nobody can
+    /// acknowledge it (`stop_pending`).
+    pub fn stop(&mut self) {
+        self.head_stop.request();
+        self.feeders_stop.request();
+        self.ask();
+    }
+
+    /// Whether a stop was asked for and has not reached a node (a node that is cut does not hear it): it is sent again with every question until it arrives.
+    pub fn stop_pending(&self) -> bool {
+        self.head_stop.is_requested() || self.feeders_stop.is_requested()
+    }
+
+    /// The stops that reached a node since the bench was made.
+    pub fn stops_delivered(&self) -> u32 {
+        self.head_stop.delivered() + self.feeders_stop.delivered()
+    }
+
     /// A person acknowledges the holds of both nodes (and the safe state of the head).
     pub fn acknowledge(&mut self) {
+        // nobody acknowledges a stop that has not reached the nodes: it is sent now and the hold stays until a person acknowledges again
+        if self.stop_pending() {
+            self.ask();
+            return;
+        }
         let _ = self.head.acknowledge_node();
         let _ = self.feeders.acknowledge();
         self.ask();

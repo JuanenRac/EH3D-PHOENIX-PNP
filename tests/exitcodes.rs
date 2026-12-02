@@ -344,12 +344,16 @@ fn the_fingerprint_height_equivalents_and_drag_commands_end_with_2_when_the_chec
             "examples/board.pos",
             "examples/feeders.csv",
             profile,
+            "--packages",
+            "examples/packages.csv",
         ]),
         &[
             "toolpath-hash",
             "examples/board.pos",
             "examples/feeders.csv",
             profile,
+            "--packages",
+            "examples/packages.csv",
             "--expect",
             &zero,
         ],
@@ -358,7 +362,19 @@ fn the_fingerprint_height_equivalents_and_drag_commands_end_with_2_when_the_chec
             "examples/board.pos",
             "no_such.csv",
             profile,
+            "--packages",
+            "examples/packages.csv",
         ],
+    );
+    // a job with no table of packages or of parts is a check that is not passed too
+    assert_eq!(
+        code(&[
+            "toolpath-hash",
+            "examples/board.pos",
+            "examples/feeders.csv",
+            profile,
+        ]),
+        2
     );
     let bent = make(
         &d,

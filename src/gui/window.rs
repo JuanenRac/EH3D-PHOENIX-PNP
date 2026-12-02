@@ -948,7 +948,17 @@ impl PnpApp {
             {
                 self.s.bench.acknowledge();
             }
+            // the stop is always at hand: it does not wait for an answer and it is sent again until the nodes have it
+            if ui
+                .button(RichText::new(tr(Text::NodeStop, lang)).color(col(pal.danger)))
+                .clicked()
+            {
+                self.s.bench.stop();
+            }
         });
+        if self.s.bench.stop_pending() {
+            ui.label(RichText::new(tr(Text::NodeStopPending, lang)).color(col(pal.warn)));
+        }
         let mut down = self.s.bench.nozzle_down;
         if ui
             .checkbox(&mut down, tr(Text::NodeNozzleDown, lang))
