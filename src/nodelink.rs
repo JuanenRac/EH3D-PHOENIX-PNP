@@ -924,6 +924,8 @@ impl<L: NodeLink> Head<L> {
     /// Asks the head for its state, with the token so that the question counts as the program being heard (the state is still read when the token is refused). A head that says it is
     /// safe is held.
     pub fn refresh(&mut self) -> Result<&HeadStatus, LinkError> {
+        // a stop that was asked for goes out with the next question, whatever it is
+        self.send_pending_stop();
         let body = status_of(&mut self.link);
         self.guard.note(&body);
         let status = body.and_then(|b| HeadStatus::from_body(&b));
@@ -946,6 +948,8 @@ impl<L: NodeLink> Head<L> {
     /// Whether the machine may move in X and Y: the head was asked just now and says every nozzle is raised, it is not held and it is not safe. Anything else (no answer, a token refused, a
     /// reading that makes no sense) is no.
     pub fn xy_clear(&mut self) -> bool {
+        // a head that was asked to stop is not clear, and the stop goes out before it is asked anything else
+        self.send_pending_stop();
         let held = self.guard.held().is_some();
         match self.refresh() {
             Ok(s) => s.xy_clear && !s.safe && !held,
@@ -1192,6 +1196,8 @@ impl<L: NodeLink> Feeders<L> {
 
     /// Asks the node for the state of its chain, with the token as `Head::refresh` does. A node that says it is safe is held.
     pub fn refresh(&mut self) -> Result<&ChainStatus, LinkError> {
+        // a stop that was asked for goes out with the next question, whatever it is
+        self.send_pending_stop();
         let body = status_of(&mut self.link);
         self.guard.note(&body);
         match body.and_then(|b| ChainStatus::from_body(&b)) {

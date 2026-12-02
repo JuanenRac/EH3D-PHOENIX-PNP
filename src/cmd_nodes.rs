@@ -4,12 +4,13 @@
 // Each one reads its files, calls the library and prints; none of them moves a machine, and a file named by --out that exists is never written over. They end with the exit code 2 when a
 // check of theirs is not passed (a bank that is not ready, a panel that does not fit, a link that was held), and with 1 when the arguments or the files are wrong.
 
-use crate::cli_args::{finish, flag, num};
+use crate::cli_args::{finish, flag, num, switch};
 use crate::cmd_tools::language_and_config;
 use crate::commands::read_text;
 use eh3d_phoenix_pnp::msg8::{pick, say};
 use eh3d_phoenix_pnp::nodelink::{
-    beat_period_ms, one_lost_question_is_enough, Feeders, Head, Hold, NodeTimes, ScNodeLink,
+    beat_period_ms, one_lost_question_is_enough, Feeders, Head, Hold, LinkError, NodeLink,
+    NodeTimes, ScNodeLink, StopHandle,
 };
 use eh3d_phoenix_pnp::nodesim::{Injection, SimFeeders, SimHead};
 use eh3d_phoenix_pnp::panelcomp::Composition;
@@ -17,6 +18,8 @@ use eh3d_phoenix_pnp::report;
 use eh3d_phoenix_pnp::revision;
 use eh3d_phoenix_pnp::slotbank::{self, Bank, Geometry, Layout, State};
 use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::Arc;
+use std::time::{Duration, Instant};
 
 static CHECK_FAILED: AtomicBool = AtomicBool::new(false);
 
@@ -178,10 +181,50 @@ pub fn panel_compose(mut args: Vec<String>) -> Result<(), String> {
     Ok(())
 }
 
-/// `node-sim [--steps N] [--seed S] [--silence PM] [--unauthorized PM] [--interlock PM] [--pause-ms N]`: a job on a head node and a feeder node that are made up, with faults drawn from the
+/// The link of `node-sim`: the link of the common client, with an advance of a feeder that takes `order_ms` of real time and, when the step of the stop has come, the stop that is asked for
+/// in the middle of it. An advance that the node was asked to stop in the meantime ends with the refusal `stopped`, as a node would answer it.
+struct StepLink {
+    inner: ScNodeLink,
+    order_ms: u64,
+    /// The stops that the node has been asked for so far.
+    stops: Box<dyn Fn() -> u32 + Send>,
+    /// Set for the step of the stop: while the advance is waited for, the stop of every node is asked for, once.
+    press: Option<(Arc<AtomicBool>, Vec<StopHandle>)>,
+}
+
+impl NodeLink for StepLink {
+    fn call(&mut self, method: &str, path: &str, auth: bool) -> Result<String, LinkError> {
+        if method == "POST" && path.starts_with("/api/feeder/advance") {
+            if let Some((armed, handles)) = &self.press {
+                if armed.swap(false, Ordering::SeqCst) {
+                    for handle in handles {
+                        handle.request();
+                    }
+                }
+            }
+            let before = (self.stops)();
+            let start = Instant::now();
+            while start.elapsed() < Duration::from_millis(self.order_ms) {
+                if (self.stops)() > before {
+                    return Err(LinkError::Refused {
+                        status: 409,
+                        why: Some("stopped".to_string()),
+                    });
+                }
+                std::thread::sleep(Duration::from_millis(5));
+            }
+        }
+        self.inner.call(method, path, auth)
+    }
+}
+
+/// `node-sim [--steps N] [--seed S] [--silence PM] [--unauthorized PM] [--interlock PM] [--pause-ms N] [--second-link] [--order-ms N] [--watch-ms N] [--stop-at-step N]`: a job on a head node and a feeder node that are made up, with faults drawn from the
 /// seed (per thousand requests). `--pause-ms` is the time that passes between two steps: longer than the watch of a node, the node is safe when it is asked again. The last line says the
 /// watches the nodes gave. Each step asks the head whether the machine may move, asks for the permission to move, advances a feeder, picks and places with a nozzle, and lets the permission go. It says
-/// what the link saw. The same seed gives the same text. The exit code is 2 when the link was held.
+/// what the link saw. The same seed gives the same text. The exit code is 2 when the link was held. `--order-ms` makes the advance of a feeder take that long (real time) and `--watch-ms` sets the
+/// watch of both nodes; `--second-link` gives each node a second link on which it is asked while an order is waited for (and says how many times it was asked); `--stop-at-step` asks, in the
+/// middle of the advance of that step, for the stop of both nodes: with the second link it arrives at once and the advance ends, without it as soon as the advance is over; the nodes end held and
+/// the exit code is 2.
 pub fn node_sim(mut args: Vec<String>) -> Result<(), String> {
     let (lang, cfg) = language_and_config(&mut args)?;
     let steps = flag(&mut args, "--steps")?
@@ -207,9 +250,27 @@ pub fn node_sim(mut args: Vec<String>) -> Result<(), String> {
         .map(|v| crate::cmd_flow::whole(&v, "--pause-ms", 0.0, 600_000.0))
         .transpose()?
         .unwrap_or(0) as u32;
+    let second_link = switch(&mut args, "--second-link");
+    let order_ms = flag(&mut args, "--order-ms")?
+        .map(|v| crate::cmd_flow::whole(&v, "--order-ms", 0.0, 60_000.0))
+        .transpose()?
+        .unwrap_or(0);
+    let watch_ms = flag(&mut args, "--watch-ms")?
+        .map(|v| crate::cmd_flow::whole(&v, "--watch-ms", 1.0, 600_000.0))
+        .transpose()?;
+    let stop_at = flag(&mut args, "--stop-at-step")?
+        .map(|v| crate::cmd_flow::whole(&v, "--stop-at-step", 1.0, 10_000.0))
+        .transpose()?;
+    if stop_at.is_some_and(|n| n > steps) {
+        return Err("--stop-at-step is after the last step".to_string());
+    }
     finish(&args, 0)?;
     let head_sim = SimHead::new(2, "t");
     let feed_sim = SimFeeders::new(4, Some(1000), "t");
+    if let Some(ms) = watch_ms {
+        head_sim.set_link_lost_ms(ms as u32);
+        feed_sim.set_server_lost_ms(ms as u32);
+    }
     head_sim.set_injection(Injection::seeded(seed, silence, unauthorized, interlock));
     feed_sim.set_injection(Injection::seeded(seed ^ 0x9E37, silence, unauthorized, 0));
     let retries = 0;
@@ -220,13 +281,43 @@ pub fn node_sim(mut args: Vec<String>) -> Result<(), String> {
         };
         ScNodeLink::new("sim:1", "t", times, retries, s).without_waiting()
     };
-    let mut head = Head::new(link(Box::new(head_sim.clone())), cfg.node_silence_limit);
-    let mut feeders = Feeders::new(link(Box::new(feed_sim.clone())), cfg.node_silence_limit);
+    let (head_stop, feed_stop) = (StopHandle::new(), StopHandle::new());
+    let armed = Arc::new(AtomicBool::new(false));
+    let (head_stops, feed_stops) = (head_sim.clone(), feed_sim.clone());
+    let mut head = Head::new(
+        StepLink {
+            inner: link(Box::new(head_sim.clone())),
+            order_ms: 0,
+            stops: Box::new(move || head_stops.stops()),
+            press: None,
+        },
+        cfg.node_silence_limit,
+    );
+    let mut feeders = Feeders::new(
+        StepLink {
+            inner: link(Box::new(feed_sim.clone())),
+            order_ms,
+            stops: Box::new(move || feed_stops.stops()),
+            press: stop_at.map(|_| (armed.clone(), vec![head_stop.clone(), feed_stop.clone()])),
+        },
+        cfg.node_silence_limit,
+    );
+    if second_link {
+        head = head.keep_alive(Box::new(head_sim.clone()));
+        feeders = feeders.keep_alive(Box::new(feed_sim.clone()));
+    }
+    if stop_at.is_some() {
+        head = head.with_stop(head_stop.clone());
+        feeders = feeders.with_stop(feed_stop.clone());
+    }
     let (mut moved, mut refused, mut skipped) = (0u32, 0u32, 0u32);
     for step in 1..=steps {
         if step > 1 {
             head_sim.elapse(pause);
             feed_sim.elapse(pause);
+        }
+        if stop_at == Some(step) {
+            armed.store(true, Ordering::SeqCst);
         }
         // the state of the chain is read at every step, which also keeps the feeder node hearing the program
         let _ = feeders.refresh();
@@ -320,6 +411,11 @@ pub fn node_sim(mut args: Vec<String>) -> Result<(), String> {
             }
         }
     }
+    if stop_at.is_some() {
+        // a stop that nothing has asked the nodes since goes out now
+        let _ = head.refresh();
+        let _ = feeders.refresh();
+    }
     let row: [&str; 8] = [
         "{steps} steps: {moved} moved, {refused} refused, {skipped} not clear; the head answered {head_n} requests, the feeders {feed_n}; head {head}, feeders {feed}",
         "{steps} pasos: {moved} movidos, {refused} denegados, {skipped} no libres; el cabezal respondió {head_n} peticiones, los alimentadores {feed_n}; cabezal {head}, alimentadores {feed}",
@@ -363,6 +459,32 @@ pub fn node_sim(mut args: Vec<String>) -> Result<(), String> {
             ]
         )
     );
+    if second_link {
+        let ((head_a, head_m), (feed_a, feed_m)) = (head.beats(), feeders.beats());
+        let row: [&str; 8] = [
+            "second link: the head was asked {head_a} times ({head_m} without an answer) and the feeders {feed_a} times ({feed_m}) while orders were waited for",
+            "segundo enlace: se preguntó al cabezal {head_a} veces ({head_m} sin respuesta) y a los alimentadores {feed_a} veces ({feed_m}) mientras se esperaban órdenes",
+            "zweite Verbindung: der Kopf wurde {head_a}-mal gefragt ({head_m} ohne Antwort), die Feeder {feed_a}-mal ({feed_m}), während auf Befehle gewartet wurde",
+            "second lien : la tête a été interrogée {head_a} fois ({head_m} sans réponse) et les chargeurs {feed_a} fois ({feed_m}) pendant l'attente des ordres",
+            "secondo collegamento: la testa è stata interrogata {head_a} volte ({head_m} senza risposta) e gli alimentatori {feed_a} volte ({feed_m}) mentre si attendevano gli ordini",
+            "第 2 のリンク：指令の待機中にヘッドへ {head_a} 回（無応答 {head_m} 回）、フィーダへ {feed_a} 回（無応答 {feed_m} 回）問い合わせました",
+            "第二条链路：等待指令期间询问机头 {head_a} 次（{head_m} 次无应答），供料器 {feed_a} 次（{feed_m} 次）",
+            "segunda ligação: perguntou-se à cabeça {head_a} vezes ({head_m} sem resposta) e aos alimentadores {feed_a} vezes ({feed_m}) enquanto se esperava por ordens",
+        ];
+        println!(
+            "{}",
+            say(
+                lang,
+                &row,
+                &[
+                    ("head_a", head_a.to_string()),
+                    ("head_m", head_m.to_string()),
+                    ("feed_a", feed_a.to_string()),
+                    ("feed_m", feed_m.to_string()),
+                ]
+            )
+        );
+    }
     for (name, watch) in [
         (
             [
