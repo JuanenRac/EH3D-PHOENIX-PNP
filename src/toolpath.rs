@@ -8,14 +8,16 @@
 use crate::catalog::Catalog;
 use crate::config::MachineConfig;
 use crate::error::{Code, Lang, PnpError};
-use crate::feeders::{assign_side, Feeder};
-use crate::feeding::{self, FeederKind};
+use crate::feeders::{assign_side, Assigned, Feeder};
+use crate::feeding::{self, FeederKind, FeederSpec};
 use crate::gcodedriver::DriverProfile;
+use crate::lottrace::Lot;
 use crate::marks;
 use crate::msg8::{num, say};
-use crate::parts::{self, Side};
+use crate::parts::{self, Part, Side};
 use crate::plan::{plan, Placement, Plan, Settings};
 use crate::sha256::sha256_hex;
+use std::collections::{BTreeMap, BTreeSet};
 
 /// How a job of the driver is planned.
 #[derive(Debug, Clone, Copy, PartialEq)]
@@ -273,6 +275,231 @@ pub fn plan_job_with(
     lang: Lang,
     catalog: &Catalog,
 ) -> Result<JobPlan, String> {
+    let tables = JobTables {
+        catalog,
+        lots: None,
+    };
+    plan_job_traced(
+        parts_text,
+        feeders_text,
+        profile,
+        cfg,
+        options,
+        lang,
+        &tables,
+    )
+}
+
+/// The tables that a job may be given besides the parts and the feeders: the tables of packages and of parts that give the height and the footprint of each part, and, when the trace of
+/// the parts is asked for, the table of the lots of the reels (a feeder that gives parts and has no lot in it refuses the job, `PHOENIX-PNP-070`).
+#[derive(Debug, Clone, Copy)]
+pub struct JobTables<'a> {
+    pub catalog: &'a Catalog,
+    pub lots: Option<&'a [Lot]>,
+}
+
+/// What `check_job` looks at: the board as the plan saw it, the feeders in the order the plan numbers them, what each part was given, the plan itself and the tables.
+#[derive(Debug, Clone, Copy)]
+pub struct JobView<'a> {
+    pub board: &'a [Part],
+    pub specs: &'a [FeederSpec],
+    pub assigned: &'a Assigned,
+    pub plan: &'a Plan,
+    pub tables: JobTables<'a>,
+    /// How many nozzles the head has.
+    pub nozzles: usize,
+}
+
+/// The names of a list for a message: the first eight and how many more there are.
+fn named(names: &[String]) -> String {
+    const MOST: usize = 8;
+    let head = names
+        .iter()
+        .take(MOST)
+        .cloned()
+        .collect::<Vec<String>>()
+        .join(", ");
+    if names.len() > MOST {
+        format!("{head} and {} more", names.len() - MOST)
+    } else {
+        head
+    }
+}
+
+/// Whether the feeders cover the board. Without `partial` a feeder that is short of parts is refused with `PHOENIX-PNP-065` and a part that no feeder holds with `PHOENIX-PNP-066`; with
+/// `partial` the person has chosen to place only what can be placed, and nothing is refused here.
+pub fn check_coverage(assigned: &Assigned, partial: bool) -> Result<(), PnpError> {
+    if partial {
+        return Ok(());
+    }
+    if !assigned.short.is_empty() {
+        let list: Vec<String> = assigned
+            .short
+            .iter()
+            .map(|(id, n)| format!("feeder {id} is short of {n} parts"))
+            .collect();
+        return Err(PnpError::new(
+            Code::JobFeederNoStock,
+            format!(
+                "{} (use --partial to place only what can be placed)",
+                named(&list)
+            ),
+        ));
+    }
+    if !assigned.without_feeder.is_empty() {
+        return Err(PnpError::new(
+            Code::JobPartNoFeeder,
+            format!(
+                "{} (use --partial to place only what can be placed)",
+                named(&assigned.without_feeder)
+            ),
+        ));
+    }
+    Ok(())
+}
+
+/// The parts that the plan places, in the order of the assignments.
+fn assigned_parts<'a>(v: &JobView<'a>) -> Vec<&'a Part> {
+    v.assigned
+        .assignments
+        .iter()
+        .filter_map(|a| v.board.get(a.part))
+        .collect()
+}
+
+/// The checks of a job that need its plan, in a fixed order, and the first one that is not passed refuses the job: a part with no footprint (`PHOENIX-PNP-067`: an empty package, or a
+/// package that no table describes when tables were given), an angle that is not a valid angle (`068`), an order of the placements that is not the board (a part missing, a part twice,
+/// a nozzle or a batch that the head does not have, `069`) and, when the table of lots is given, a feeder with no lot (`070`). Nothing here writes or sends anything.
+pub fn check_job(v: &JobView) -> Result<(), PnpError> {
+    let parts = assigned_parts(v);
+    let mut bad: Vec<String> = Vec::new();
+    for p in &parts {
+        if p.package.trim().is_empty() {
+            bad.push(format!("{} has no package", p.reference));
+        } else if !v.tables.catalog.is_empty() && !v.tables.catalog.is_defined(p) {
+            bad.push(format!(
+                "{} ({}) is in none of the tables",
+                p.reference,
+                p.package.trim()
+            ));
+        }
+    }
+    if !bad.is_empty() {
+        return Err(PnpError::new(Code::JobPartNoFootprint, named(&bad)));
+    }
+    for p in &parts {
+        if !(p.rotation.is_finite() && (0.0..=360.0).contains(&p.rotation)) {
+            bad.push(format!("{} has the rotation {}", p.reference, p.rotation));
+        }
+    }
+    for pl in &v.plan.placements {
+        for (what, degrees) in [
+            ("rotation", pl.rotation),
+            ("angle of the nozzle at the pick", pl.nozzle_pick_deg),
+            ("angle of the nozzle at the place", pl.nozzle_place_deg),
+        ] {
+            if !degrees.is_finite() {
+                bad.push(format!("{}: the {what} is not a number", pl.reference));
+            }
+        }
+    }
+    let tapes: BTreeSet<&str> = v
+        .assigned
+        .assignments
+        .iter()
+        .filter_map(|a| v.specs.get(a.feeder))
+        .filter(|s| !s.tape_rotation.is_finite())
+        .map(|s| s.base.id.as_str())
+        .collect();
+    for id in tapes {
+        bad.push(format!(
+            "feeder {id}: the rotation of the tape is not a number"
+        ));
+    }
+    if !bad.is_empty() {
+        return Err(PnpError::new(Code::JobRotationBad, named(&bad)));
+    }
+    let mut want: BTreeMap<&str, usize> = BTreeMap::new();
+    for p in &parts {
+        *want.entry(p.reference.as_str()).or_insert(0) += 1;
+    }
+    let mut got: BTreeMap<&str, usize> = BTreeMap::new();
+    for pl in &v.plan.placements {
+        *got.entry(pl.reference.as_str()).or_insert(0) += 1;
+    }
+    for (reference, n) in &got {
+        match want.get(reference) {
+            None => bad.push(format!("{reference} is in the plan and not on the board")),
+            Some(w) if w < n => bad.push(format!("{reference} is placed {n} times")),
+            Some(_) => {}
+        }
+    }
+    for (reference, w) in &want {
+        if got.get(reference).copied().unwrap_or(0) < *w {
+            bad.push(format!("{reference} is not in the plan"));
+        }
+    }
+    let mut used: BTreeSet<(usize, usize)> = BTreeSet::new();
+    let mut last_batch = 0;
+    for pl in &v.plan.placements {
+        if pl.nozzle >= v.nozzles.max(1) {
+            bad.push(format!(
+                "{}: nozzle {} is not one of the {} of the head",
+                pl.reference,
+                pl.nozzle,
+                v.nozzles.max(1)
+            ));
+        }
+        if pl.batch >= v.plan.batches || pl.batch < last_batch {
+            bad.push(format!(
+                "{}: batch {} is out of the order of the {} batches",
+                pl.reference, pl.batch, v.plan.batches
+            ));
+        }
+        last_batch = last_batch.max(pl.batch);
+        if !used.insert((pl.batch, pl.nozzle)) {
+            bad.push(format!(
+                "{}: nozzle {} is used twice in batch {}",
+                pl.reference, pl.nozzle, pl.batch
+            ));
+        }
+    }
+    if !bad.is_empty() {
+        return Err(PnpError::new(Code::JobOrderBad, named(&bad)));
+    }
+    if let Some(lots) = v.tables.lots {
+        let missing: BTreeSet<&str> = v
+            .assigned
+            .assignments
+            .iter()
+            .filter_map(|a| v.specs.get(a.feeder))
+            .map(|s| s.base.id.as_str())
+            .filter(|id| !lots.iter().any(|l| l.feeder == *id))
+            .collect();
+        if !missing.is_empty() {
+            let list: Vec<String> = missing
+                .iter()
+                .map(|id| format!("feeder {id} has no lot"))
+                .collect();
+            return Err(PnpError::new(Code::JobTraceBroken, named(&list)));
+        }
+    }
+    Ok(())
+}
+
+/// `plan_job_with`, with the tables in one value so that the trace of the lots can be asked for. Every check that can be made before anything is sent is made here, in this order: the
+/// kinds of feeder, the coverage of the board by the feeders (`check_coverage`), the plan, the footprints, the angles, the order and the trace (`check_job`), the heights of travel and
+/// the heights of the pick and of the place. The first one that is not passed refuses the job with its own code, and nothing is sent or written.
+pub fn plan_job_traced(
+    parts_text: &str,
+    feeders_text: &str,
+    profile: &DriverProfile,
+    cfg: &MachineConfig,
+    options: JobOptions,
+    lang: Lang,
+    tables: &JobTables,
+) -> Result<JobPlan, String> {
+    let catalog = tables.catalog;
     let mut board = parts::parse(parts_text)?;
     let taken = marks::take_fiducial_parts(&mut board, &cfg.fiducial_words, &cfg.fiducial_refs);
     cfg.rotation_table()
@@ -316,22 +543,7 @@ pub fn plan_job_with(
             ],
         ));
     }
-    if (!assigned.without_feeder.is_empty() || !assigned.short.is_empty()) && !options.partial {
-        return Err(say(
-            lang,
-            &[
-                "the feeders do not cover the board (use --partial to place only what can be placed)",
-                "los alimentadores no cubren la placa (use --partial para colocar solo lo que se pueda)",
-                "die Feeder decken die Platine nicht ab (mit --partial wird nur bestückt, was möglich ist)",
-                "les chargeurs ne couvrent pas la carte (--partial pour ne poser que ce qui peut l'être)",
-                "gli alimentatori non coprono la scheda (usare --partial per posare solo il possibile)",
-                "フィーダが基板の部品を満たしていません（可能なものだけ実装するには --partial）",
-                "供料器无法覆盖整块板（用 --partial 只贴装能贴装的部分）",
-                "os alimentadores não cobrem a placa (use --partial para colocar só o que for possível)",
-            ],
-            &[],
-        ));
-    }
+    check_coverage(&assigned, options.partial).map_err(|e| e.localized(lang))?;
     let settings = Settings {
         nozzles: profile.nozzles,
         side: options.side,
@@ -345,6 +557,15 @@ pub fn plan_job_with(
             p.nozzle_pick_deg = spec.tape_rotation;
         }
     }
+    check_job(&JobView {
+        board: &board,
+        specs: &specs,
+        assigned: &assigned,
+        plan: &planned,
+        tables: *tables,
+        nozzles: profile.nozzles,
+    })
+    .map_err(|e| e.localized(lang))?;
     let placed = placed_parts(&planned.placements, &board, catalog, cfg);
     check_heights_at(
         profile.z_travel,

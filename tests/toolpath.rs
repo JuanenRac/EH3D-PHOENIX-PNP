@@ -1,10 +1,17 @@
 //! The fingerprint of the lines of a job: the same plan and profile always give the same one, a place that moves by a thousandth of a millimetre gives another, the fingerprint is the SHA-256 of
 //! the lines as they are written to a file, and `--expect` ends with 2 when the lines are not the ones that were authorised. Boards made from a fixed seed give a different fingerprint each.
 
+use eh3d_phoenix_pnp::catalog::Catalog;
 use eh3d_phoenix_pnp::config::MachineConfig;
-use eh3d_phoenix_pnp::error::{Code, Lang};
+use eh3d_phoenix_pnp::error::{Code, Lang, PnpError};
+use eh3d_phoenix_pnp::feeders::{assign_side, Assigned, Feeder};
+use eh3d_phoenix_pnp::feeding::{self, FeederSpec};
+use eh3d_phoenix_pnp::lottrace::{parse_lots, Lot};
+use eh3d_phoenix_pnp::parts::{from_csv, Part, Side};
+use eh3d_phoenix_pnp::plan::{Plan, Settings};
 use eh3d_phoenix_pnp::toolpath::{
-    check_heights, check_heights_at, fingerprint, is_fingerprint, matches, text, PlacedPart,
+    check_coverage, check_heights, check_heights_at, check_job, fingerprint, is_fingerprint,
+    matches, text, JobTables, JobView, PlacedPart,
 };
 use std::path::{Path, PathBuf};
 use std::process::{Command, Output};
@@ -928,5 +935,431 @@ fn the_heights_of_travel_are_judged_before_the_heights_of_contact() {
     let (o, dir) = job_with("toolpath-hash", "default_height_mm = 7\n", None, &[]);
     assert_eq!(o.status.code(), Some(2), "{}", out(&o));
     assert!(String::from_utf8_lossy(&o.stderr).contains("PHOENIX-PNP-062"));
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
+// the checks of a job before it is sent: feeders, footprints, angles, order and trace
+
+const JOB_PARTS: &str = "ref,val,package,x,y,rot,side\nR1,10k,R,10,10,0,top\nR2,10k,R,20,10,90,top\nC1,100n,C,10,20,0,top\n";
+const JOB_FEEDERS: &str = "id,value,package,x,y,count\nF1,10k,R,-20,10,10\nF2,100n,C,-20,20,10\n";
+
+/// A board, its feeders, what each part was given and the plan, as the job of the driver has them.
+struct Built {
+    board: Vec<Part>,
+    specs: Vec<FeederSpec>,
+    assigned: Assigned,
+    planned: Plan,
+}
+
+fn assigned_of(parts: &str, feeders: &str) -> Assigned {
+    let board = from_csv(parts).unwrap();
+    let base: Vec<Feeder> = feeding::from_csv(feeders)
+        .unwrap()
+        .iter()
+        .map(|f| f.base.clone())
+        .collect();
+    assign_side(&board, &base, Some(Side::Top))
+}
+
+fn built(parts: &str, feeders: &str) -> Built {
+    let board = from_csv(parts).unwrap();
+    let specs = feeding::from_csv(feeders).unwrap();
+    let base: Vec<Feeder> = specs.iter().map(|f| f.base.clone()).collect();
+    let assigned = assign_side(&board, &base, Some(Side::Top));
+    let planned =
+        eh3d_phoenix_pnp::plan::plan(&board, &base, &assigned, &Settings::default()).unwrap();
+    Built {
+        board,
+        specs,
+        assigned,
+        planned,
+    }
+}
+
+fn judged(b: &Built, catalog: &Catalog, lots: Option<&[Lot]>) -> Result<(), PnpError> {
+    check_job(&JobView {
+        board: &b.board,
+        specs: &b.specs,
+        assigned: &b.assigned,
+        plan: &b.planned,
+        tables: JobTables { catalog, lots },
+        nozzles: 1,
+    })
+}
+
+fn said(e: &PnpError) -> String {
+    e.localized(Lang::En)
+}
+
+#[test]
+fn a_job_that_is_whole_passes_every_check_of_the_job() {
+    let b = built(JOB_PARTS, JOB_FEEDERS);
+    assert_eq!(b.planned.placements.len(), 3);
+    assert!(check_coverage(&b.assigned, false).is_ok());
+    assert!(judged(&b, &Catalog::new(), None).is_ok());
+    let mut catalog = Catalog::new();
+    catalog
+        .add_packages("package,height_mm\nR,1\nC,1\n")
+        .unwrap();
+    let lots = parse_lots("feeder,lot\nF1,L1\nF2,L2\n").unwrap();
+    assert!(judged(&b, &catalog, Some(&lots)).is_ok());
+}
+
+#[test]
+fn a_feeder_short_of_parts_refuses_the_job_unless_the_person_asks_for_a_partial_one() {
+    let short = "id,value,package,x,y,count\nF1,10k,R,-20,10,1\nF2,100n,C,-20,20,10\n";
+    let assigned = assigned_of(JOB_PARTS, short);
+    assert_eq!(assigned.short, vec![("F1".to_string(), 1)]);
+    let e = check_coverage(&assigned, false).unwrap_err();
+    assert_eq!(e.code, Code::JobFeederNoStock);
+    assert!(
+        said(&e).contains("feeder F1 is short of 1 parts"),
+        "{}",
+        said(&e)
+    );
+    assert!(said(&e).starts_with("PHOENIX-PNP-065"), "{}", said(&e));
+    assert!(check_coverage(&assigned, true).is_ok());
+}
+
+#[test]
+fn a_part_that_no_feeder_holds_refuses_the_job_with_its_own_code() {
+    let only_capacitors = "id,value,package,x,y,count\nF2,100n,C,-20,20,10\n";
+    let assigned = assigned_of(JOB_PARTS, only_capacitors);
+    assert_eq!(
+        assigned.without_feeder,
+        vec!["R1".to_string(), "R2".to_string()]
+    );
+    let e = check_coverage(&assigned, false).unwrap_err();
+    assert_eq!(e.code, Code::JobPartNoFeeder);
+    assert!(said(&e).contains("R1, R2"), "{}", said(&e));
+    assert!(check_coverage(&assigned, true).is_ok());
+    // a feeder that is short is said before a part that has no feeder
+    let both = Assigned {
+        without_feeder: vec!["X1".to_string()],
+        short: vec![("F9".to_string(), 2)],
+        ..Assigned::default()
+    };
+    assert_eq!(
+        check_coverage(&both, false).unwrap_err().code,
+        Code::JobFeederNoStock
+    );
+}
+
+#[test]
+fn a_long_list_in_a_refusal_is_cut_after_eight_names() {
+    let many = Assigned {
+        without_feeder: (1..=12).map(|n| format!("R{n}")).collect(),
+        ..Assigned::default()
+    };
+    let text = said(&check_coverage(&many, false).unwrap_err());
+    assert!(
+        text.contains("R1, R2, R3, R4, R5, R6, R7, R8 and 4 more"),
+        "{text}"
+    );
+    assert!(!text.contains("R9"), "{text}");
+}
+
+#[test]
+fn a_part_with_no_package_has_no_footprint_and_the_job_is_refused() {
+    let mut b = built(JOB_PARTS, JOB_FEEDERS);
+    b.board[0].package = "  ".to_string();
+    let e = judged(&b, &Catalog::new(), None).unwrap_err();
+    assert_eq!(e.code, Code::JobPartNoFootprint);
+    assert!(said(&e).contains("R1 has no package"), "{}", said(&e));
+}
+
+#[test]
+fn a_package_that_no_table_describes_is_refused_only_when_tables_were_given() {
+    let b = built(JOB_PARTS, JOB_FEEDERS);
+    let mut catalog = Catalog::new();
+    catalog.add_packages("package,height_mm\nR,1\n").unwrap();
+    let e = judged(&b, &catalog, None).unwrap_err();
+    assert_eq!(e.code, Code::JobPartNoFootprint);
+    assert!(
+        said(&e).contains("C1 (C) is in none of the tables"),
+        "{}",
+        said(&e)
+    );
+    // with no table at all the heights come from the default of the configuration and nothing is said of the footprints
+    assert!(judged(&b, &Catalog::new(), None).is_ok());
+    // a table of parts that names the kind is as good as the one of packages
+    catalog
+        .add_parts("value,package,height_mm\n100n,C,0.5\n")
+        .unwrap();
+    assert!(judged(&b, &catalog, None).is_ok());
+}
+
+#[test]
+fn an_angle_that_is_not_a_valid_angle_refuses_the_job() {
+    let mut b = built(JOB_PARTS, JOB_FEEDERS);
+    b.board[1].rotation = f64::NAN;
+    let e = judged(&b, &Catalog::new(), None).unwrap_err();
+    assert_eq!(e.code, Code::JobRotationBad);
+    assert!(said(&e).contains("R2 has the rotation"), "{}", said(&e));
+    let mut b = built(JOB_PARTS, JOB_FEEDERS);
+    b.board[0].rotation = 400.0;
+    assert_eq!(
+        judged(&b, &Catalog::new(), None).unwrap_err().code,
+        Code::JobRotationBad
+    );
+    let mut b = built(JOB_PARTS, JOB_FEEDERS);
+    b.planned.placements[0].nozzle_pick_deg = f64::INFINITY;
+    let e = judged(&b, &Catalog::new(), None).unwrap_err();
+    assert_eq!(e.code, Code::JobRotationBad);
+    assert!(
+        said(&e).contains("angle of the nozzle at the pick"),
+        "{}",
+        said(&e)
+    );
+    let mut b = built(JOB_PARTS, JOB_FEEDERS);
+    b.specs[0].tape_rotation = f64::NAN;
+    let e = judged(&b, &Catalog::new(), None).unwrap_err();
+    assert_eq!(e.code, Code::JobRotationBad);
+    assert!(
+        said(&e).contains("feeder F1: the rotation of the tape"),
+        "{}",
+        said(&e)
+    );
+}
+
+#[test]
+fn an_order_that_is_not_the_board_refuses_the_job() {
+    // a part that the plan lost
+    let mut b = built(JOB_PARTS, JOB_FEEDERS);
+    let lost = b.planned.placements.pop().unwrap().reference;
+    let e = judged(&b, &Catalog::new(), None).unwrap_err();
+    assert_eq!(e.code, Code::JobOrderBad);
+    assert!(
+        said(&e).contains(&format!("{lost} is not in the plan")),
+        "{}",
+        said(&e)
+    );
+    // a part that is placed twice
+    let mut b = built(JOB_PARTS, JOB_FEEDERS);
+    let again = b.planned.placements[0].clone();
+    b.planned.placements.push(again.clone());
+    let e = judged(&b, &Catalog::new(), None).unwrap_err();
+    assert_eq!(e.code, Code::JobOrderBad);
+    assert!(
+        said(&e).contains(&format!("{} is placed 2 times", again.reference)),
+        "{}",
+        said(&e)
+    );
+    // a place for a part that is not on the board
+    let mut b = built(JOB_PARTS, JOB_FEEDERS);
+    b.planned.placements[0].reference = "X9".to_string();
+    let e = judged(&b, &Catalog::new(), None).unwrap_err();
+    assert_eq!(e.code, Code::JobOrderBad);
+    assert!(
+        said(&e).contains("X9 is in the plan and not on the board"),
+        "{}",
+        said(&e)
+    );
+}
+
+#[test]
+fn a_nozzle_or_a_batch_that_the_plan_does_not_have_refuses_the_job() {
+    let mut b = built(JOB_PARTS, JOB_FEEDERS);
+    b.planned.placements[0].nozzle = 3;
+    let e = judged(&b, &Catalog::new(), None).unwrap_err();
+    assert_eq!(e.code, Code::JobOrderBad);
+    assert!(
+        said(&e).contains("nozzle 3 is not one of the 1 of the head"),
+        "{}",
+        said(&e)
+    );
+    // a batch beyond the last one
+    let mut b = built(JOB_PARTS, JOB_FEEDERS);
+    b.planned.placements[0].batch = 9;
+    assert_eq!(
+        judged(&b, &Catalog::new(), None).unwrap_err().code,
+        Code::JobOrderBad
+    );
+    // batches that go back
+    let mut b = built(JOB_PARTS, JOB_FEEDERS);
+    b.planned.placements[0].batch = 2;
+    let e = judged(&b, &Catalog::new(), None).unwrap_err();
+    assert_eq!(e.code, Code::JobOrderBad);
+    assert!(
+        said(&e).contains("is out of the order of the 3 batches"),
+        "{}",
+        said(&e)
+    );
+    // one nozzle used twice in a batch
+    let mut b = built(JOB_PARTS, JOB_FEEDERS);
+    b.planned.placements[1].batch = 0;
+    let e = judged(&b, &Catalog::new(), None).unwrap_err();
+    assert_eq!(e.code, Code::JobOrderBad);
+    assert!(
+        said(&e).contains("nozzle 0 is used twice in batch 0"),
+        "{}",
+        said(&e)
+    );
+}
+
+#[test]
+fn a_feeder_with_no_lot_breaks_the_trace_only_when_the_lots_are_asked_for() {
+    let b = built(JOB_PARTS, JOB_FEEDERS);
+    let lots = parse_lots("feeder,lot\nF1,L1\nF7,L7\n").unwrap();
+    let e = judged(&b, &Catalog::new(), Some(&lots)).unwrap_err();
+    assert_eq!(e.code, Code::JobTraceBroken);
+    assert!(said(&e).contains("feeder F2 has no lot"), "{}", said(&e));
+    assert!(!said(&e).contains("F1 has no lot"), "{}", said(&e));
+    // no table of lots, no demand
+    assert!(judged(&b, &Catalog::new(), None).is_ok());
+    // an empty table asks for the trace and has nothing in it
+    assert_eq!(
+        judged(&b, &Catalog::new(), Some(&[])).unwrap_err().code,
+        Code::JobTraceBroken
+    );
+}
+
+#[test]
+fn the_first_check_that_is_not_passed_is_the_one_that_is_said() {
+    // no package and a bad angle: the footprint comes first
+    let mut b = built(JOB_PARTS, JOB_FEEDERS);
+    b.board[0].package = String::new();
+    b.board[1].rotation = f64::NAN;
+    assert_eq!(
+        judged(&b, &Catalog::new(), None).unwrap_err().code,
+        Code::JobPartNoFootprint
+    );
+    // a bad angle and a lost part: the angle comes first
+    let mut b = built(JOB_PARTS, JOB_FEEDERS);
+    b.board[1].rotation = f64::NAN;
+    b.planned.placements.pop();
+    assert_eq!(
+        judged(&b, &Catalog::new(), None).unwrap_err().code,
+        Code::JobRotationBad
+    );
+}
+
+#[test]
+fn the_codes_of_the_checks_of_a_job_say_their_meaning_in_the_eight_languages() {
+    for (code, number) in [
+        (Code::JobFeederNoStock, 65),
+        (Code::JobPartNoFeeder, 66),
+        (Code::JobPartNoFootprint, 67),
+        (Code::JobRotationBad, 68),
+        (Code::JobOrderBad, 69),
+        (Code::JobTraceBroken, 70),
+    ] {
+        assert_eq!(code.number(), number);
+        assert_eq!(code.label(), format!("PHOENIX-PNP-{number:03}"));
+        assert!(Code::ALL.contains(&code));
+        let said: std::collections::BTreeSet<&str> =
+            Lang::ALL.iter().map(|l| code.message(*l)).collect();
+        assert_eq!(said.len(), 8, "{}", code.label());
+        assert!(said.iter().all(|s| !s.is_empty()));
+        // every one of them says that the job is not started
+        assert!(code.message(Lang::En).ends_with("the job is not started"));
+    }
+}
+
+/// The example feeders, in a table of their own with a line left out or changed.
+const EXAMPLE_FEEDERS: &str = "id,value,package,x,y,count\nF1,10k,R_0603,-20,10,100\nF2,100n,C_0603,-20,20,100\nF3,MCU,QFN-32,-20,40,10\nF4,LED,LED_0603,-20,50,50\n";
+
+/// Runs a command of the job on the example board with a table of feeders of its own and the given extra arguments. The folder with the files is returned to be removed.
+fn job_with_feeders(command: &str, feeders: &str, extra: &[&str]) -> (Output, PathBuf) {
+    static COUNTER: std::sync::atomic::AtomicUsize = std::sync::atomic::AtomicUsize::new(0);
+    let n = COUNTER.fetch_add(1, std::sync::atomic::Ordering::SeqCst);
+    let dir = temp(&format!("jc_{}_{n}", command.replace('-', "_")));
+    let table = dir.join("feeders.csv");
+    std::fs::write(&table, feeders).unwrap();
+    let mut args = vec![command, "examples/board.pos", p(&table), PROFILE];
+    args.extend(extra);
+    (run(&args), dir)
+}
+
+#[test]
+fn a_feeder_short_of_parts_stops_both_commands_with_exit_2_and_sends_nothing() {
+    let short = EXAMPLE_FEEDERS.replace("F1,10k,R_0603,-20,10,100", "F1,10k,R_0603,-20,10,2");
+    assert_ne!(short, EXAMPLE_FEEDERS);
+    for command in ["driver-run", "toolpath-hash"] {
+        let dir = temp(&format!("jc_script_{}", command.replace('-', "_")));
+        let script = dir.join("lines.gcode");
+        let (o, work) = job_with_feeders(command, &short, &["--script-out", p(&script)]);
+        assert_eq!(o.status.code(), Some(2), "{command}: {}", out(&o));
+        let err = String::from_utf8_lossy(&o.stderr).into_owned();
+        assert!(err.contains("PHOENIX-PNP-065"), "{command}: {err}");
+        assert!(
+            err.contains("feeder F1 is short of 1 parts"),
+            "{command}: {err}"
+        );
+        assert!(!out(&o).contains("evidence=simulator"), "{}", out(&o));
+        assert!(!script.exists(), "a job that is refused writes no lines");
+        let _ = std::fs::remove_dir_all(&dir);
+        let _ = std::fs::remove_dir_all(&work);
+    }
+    // the refusal is said in the language that was asked
+    let (o, work) = job_with_feeders("driver-run", &short, &["--lang", "de"]);
+    assert!(String::from_utf8_lossy(&o.stderr).contains(Code::JobFeederNoStock.message(Lang::De)));
+    let _ = std::fs::remove_dir_all(&work);
+}
+
+#[test]
+fn a_part_with_no_feeder_stops_the_job_unless_it_is_partial() {
+    let without = EXAMPLE_FEEDERS.replace("F3,MCU,QFN-32,-20,40,10\n", "");
+    assert_ne!(without, EXAMPLE_FEEDERS);
+    let (o, work) = job_with_feeders("toolpath-hash", &without, &[]);
+    assert_eq!(o.status.code(), Some(2), "{}", out(&o));
+    let err = String::from_utf8_lossy(&o.stderr).into_owned();
+    assert!(err.contains("PHOENIX-PNP-066"), "{err}");
+    assert!(err.contains("U1"), "{err}");
+    let _ = std::fs::remove_dir_all(&work);
+    // with --partial the job is the one of the parts that can be placed
+    let (o, work) = job_with_feeders("toolpath-hash", &without, &["--partial"]);
+    assert_eq!(o.status.code(), Some(0), "{}", out(&o));
+    assert!(out(&o).contains("lines_sha256"), "{}", out(&o));
+    let _ = std::fs::remove_dir_all(&work);
+}
+
+#[test]
+fn a_package_in_none_of_the_tables_stops_the_job_with_exit_2() {
+    let dir = temp("jc_footprint");
+    let table = dir.join("packages.csv");
+    std::fs::write(
+        &table,
+        "package,height_mm\nR_0603,0.5\nC_0603,0.5\nLED_0603,0.5\n",
+    )
+    .unwrap();
+    for command in ["driver-run", "toolpath-hash"] {
+        let (o, work) = job_with_feeders(command, EXAMPLE_FEEDERS, &["--packages", p(&table)]);
+        assert_eq!(o.status.code(), Some(2), "{command}: {}", out(&o));
+        let err = String::from_utf8_lossy(&o.stderr).into_owned();
+        assert!(err.contains("PHOENIX-PNP-067"), "{command}: {err}");
+        assert!(
+            err.contains("U1 (QFN-32) is in none of the tables"),
+            "{command}: {err}"
+        );
+        let _ = std::fs::remove_dir_all(&work);
+    }
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
+#[test]
+fn a_table_of_lots_with_a_feeder_missing_stops_the_job_and_a_whole_one_lets_it_through() {
+    let dir = temp("jc_lots");
+    let missing = dir.join("missing.csv");
+    std::fs::write(&missing, "feeder,lot\nF1,L1\nF3,L3\n").unwrap();
+    let whole = dir.join("whole.csv");
+    std::fs::write(&whole, "feeder,lot\nF1,L1\nF2,L2\nF3,L3\n").unwrap();
+    for command in ["driver-run", "toolpath-hash"] {
+        let (o, work) = job_with_feeders(command, EXAMPLE_FEEDERS, &["--lots", p(&missing)]);
+        assert_eq!(o.status.code(), Some(2), "{command}: {}", out(&o));
+        let err = String::from_utf8_lossy(&o.stderr).into_owned();
+        assert!(err.contains("PHOENIX-PNP-070"), "{command}: {err}");
+        assert!(err.contains("feeder F2 has no lot"), "{command}: {err}");
+        let _ = std::fs::remove_dir_all(&work);
+        let (o, work) = job_with_feeders(command, EXAMPLE_FEEDERS, &["--lots", p(&whole)]);
+        assert_eq!(o.status.code(), Some(0), "{command}: {}", out(&o));
+        let _ = std::fs::remove_dir_all(&work);
+    }
+    // a table of lots that is not one is a plain error, not a refusal of the job
+    let bad = dir.join("bad.csv");
+    std::fs::write(&bad, "nothing,here\n1,2\n").unwrap();
+    let (o, work) = job_with_feeders("toolpath-hash", EXAMPLE_FEEDERS, &["--lots", p(&bad)]);
+    assert_eq!(o.status.code(), Some(1), "{}", out(&o));
+    let _ = std::fs::remove_dir_all(&work);
     let _ = std::fs::remove_dir_all(&dir);
 }
