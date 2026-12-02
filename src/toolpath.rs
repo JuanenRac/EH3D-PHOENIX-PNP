@@ -128,7 +128,7 @@ fn path_clears(part: &PlacedPart, other: &PlacedPart, margin_mm: f64) -> bool {
 /// Two things are refused, each with its own code: a part that cannot be carried at the height of travel even over the bare board (`PHOENIX-PNP-061`), and a part that would be carried
 /// so low that its bottom (the height of travel less its own height) meets the highest part placed before it, with the margin (`PHOENIX-PNP-062`). The second takes the highest part
 /// placed so far wherever it stands, so it can refuse a job that a path round the tall part would have allowed: it errs on the side of caution (`check_heights_at` looks at where the
-/// parts stand). The heights of the places where a part is picked and put down (`z_pick_mm`, `z_place_mm`) are not judged here.
+/// parts stand). The heights of the places where a part is picked and put down (`z_pick_mm`, `z_place_mm`) are judged by `check_contact_heights`.
 pub fn check_heights(
     z_travel_mm: f64,
     board_thickness_mm: f64,
@@ -202,6 +202,61 @@ pub fn check_heights_at(
                     num(board_thickness_mm + first.height_mm + clearance_mm)
                 ),
             ));
+        }
+    }
+    Ok(())
+}
+
+/// The heights at which the nozzle touches the part, judged against `z_pick_mm` and `z_place_mm` of the profile, all measured from the bed of the machine like `z_travel_mm`. A part is touched
+/// in its feeder at `feeder_top_mm` plus its height and on the board at `board_thickness_mm` plus its height. When a height of the profile is further from that than `tolerance_mm`, up or down, for
+/// any part, the job is refused before anything is sent: lower, the nozzle would push the part into the feeder or the board; higher, it would take the part from too far or let it fall. The pick is
+/// judged first, part by part in the order of the plan. A height that is not a number is never accepted. A job with parts of very different heights needs a tolerance that covers them (`z_contact_tolerance_mm`).
+pub fn check_contact_heights(
+    z_pick_mm: f64,
+    z_place_mm: f64,
+    feeder_top_mm: f64,
+    board_thickness_mm: f64,
+    tolerance_mm: f64,
+    placed: &[PlacedPart],
+) -> Result<(), PnpError> {
+    // a thousandth of a millimetre of rounding in the sums does not refuse a job that fits exactly
+    const SLACK: f64 = 1e-6;
+    for part in placed {
+        let judged = [
+            (
+                Code::ZPickOffContact,
+                "z_pick_mm",
+                "the feeder",
+                feeder_top_mm,
+                z_pick_mm,
+            ),
+            (
+                Code::ZPlaceOffContact,
+                "z_place_mm",
+                "the board",
+                board_thickness_mm,
+                z_place_mm,
+            ),
+        ];
+        for (code, key, what, base, z) in judged {
+            let touched = base + part.height_mm;
+            let off = (z - touched).abs();
+            if !off.is_finite() || off > tolerance_mm + SLACK {
+                return Err(PnpError::new(
+                    code,
+                    format!(
+                        "{}: the nozzle touches the part at {} mm ({what} {} mm + the part {} mm) and {key} is {} mm, {} mm {} it, over the tolerance {} mm",
+                        part.reference,
+                        num(touched),
+                        num(base),
+                        num(part.height_mm),
+                        num(z),
+                        num(off),
+                        if z < touched { "under" } else { "over" },
+                        num(tolerance_mm)
+                    ),
+                ));
+            }
         }
     }
     Ok(())
@@ -297,6 +352,15 @@ pub fn plan_job_with(
         cfg.z_clearance_mm,
         &placed,
         cfg.z_check_uses_positions && profile.nozzles == 1,
+    )
+    .map_err(|e| e.localized(lang))?;
+    check_contact_heights(
+        profile.z_pick,
+        profile.z_place,
+        cfg.feeder_top_z_mm,
+        cfg.board_thickness_mm,
+        cfg.z_contact_tolerance_mm,
+        &placed,
     )
     .map_err(|e| e.localized(lang))?;
     Ok(JobPlan {
