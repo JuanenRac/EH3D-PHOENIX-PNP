@@ -12,6 +12,8 @@ All notable changes to this project are documented here.
 - **13 more tests**, for the above.
 - **The check of the head against the parts already placed can look at where they stand (`z_check_uses_positions`, off by default):** with `yes`, a part placed before the one that is carried counts only when the path of the carried part, in a straight line from its feeder to its place, passes within the length of the diagonal of both bodies (from `body_long_mm` and `body_short_mm` of the tables) and `z_clearance_mm` of it, so a job whose tall parts stand far from each other's way is no longer refused by `PHOENIX-PNP-062`. A part whose body size is not known always counts, a head with more than one nozzle keeps the careful way, and `toolpath::check_heights_at` gives the same answer as `check_heights` when it is off. Tried against the simulated controller only.
 - **11 more tests**, for the above.
+- **A head with several nozzles says which nozzle works and where each one is:** a driver profile may have `nozzle_select` (a line with `{index}`, the nozzle from 0, or `{nozzle}`, from 1) and a list `nozzle_offset` (`nozzle from 1 | X mm | Y mm`); before a part is picked the head goes up and the select line is sent, and the offset of the nozzle is taken off the place of the head over the feeder and over the place, so the limits judge the place the head really goes to. With several nozzles and no `nozzle_select`, a placement of a nozzle after the first is refused (`NozzleNotSelected`, in the eight languages) instead of being driven as if it were the first one. The simulated controller understands `T<n>`.
+- **6 more tests**, for the above.
 
 ## [0.1.7] - A shorter wait for a node and safer hooks (simulator only)
 

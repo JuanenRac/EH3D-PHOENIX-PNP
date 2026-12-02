@@ -23,7 +23,7 @@ pub const MAX_LINE: usize = 200;
 pub const MAX_PROFILE_BYTES: usize = 65_536;
 
 /// Every key of a profile file, in the order of the examples.
-pub const KEYS: [&str; 65] = [
+pub const KEYS: [&str; 67] = [
     "schema_version",
     "dialect",
     "transport",
@@ -64,6 +64,8 @@ pub const KEYS: [&str; 65] = [
     "limit_z_min_mm",
     "limit_z_max_mm",
     "nozzles",
+    "nozzle_select",
+    "nozzle_offset",
     "command_timeout_s",
     "move_timeout_s",
     "connect_timeout_s",
@@ -92,14 +94,18 @@ pub const KEYS: [&str; 65] = [
 ];
 
 /// The keys that may be written more than once.
-const LISTS: [&str; 6] = [
+const LISTS: [&str; 7] = [
     "connect",
     "disable",
     "home",
     "safe_stop",
     "actuator",
     "interlock",
+    "nozzle_offset",
 ];
+
+/// The most nozzles a head has (the same range as `nozzles`).
+const MAX_NOZZLES: usize = 6;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Dialect {
@@ -386,6 +392,11 @@ pub struct DriverProfile {
     pub limit_z_min: f64,
     pub limit_z_max: f64,
     pub nozzles: usize,
+    /// The line that makes a nozzle the one that works (`{index}` is its number from 0 and `{nozzle}` from 1); empty when the profile has none. A head with several nozzles needs it
+    /// to place a part with any nozzle but the first.
+    pub nozzle_select: String,
+    /// Where each nozzle is from the first one, in X and Y (millimetres): the nozzle (counted from 1), then the offset. A nozzle with no entry has none.
+    pub nozzle_offsets: Vec<(usize, f64, f64)>,
     pub command_timeout_s: f64,
     pub move_timeout_s: f64,
     pub connect_timeout_s: f64,
@@ -443,6 +454,11 @@ pub enum LineFault {
     Unturnable {
         reference: String,
         degrees: f64,
+    },
+    /// A placement of a nozzle after the first (counted from 1) on a head with several nozzles whose profile has no `nozzle_select`: the lines could not say which nozzle works.
+    NozzleNotSelected {
+        reference: String,
+        nozzle: usize,
     },
 }
 
@@ -552,6 +568,20 @@ impl LineFault {
                 ],
                 &[("reference", reference.clone()), ("deg", num(*degrees))],
             ),
+            LineFault::NozzleNotSelected { reference, nozzle } => say(
+                lang,
+                &[
+                    "{reference} uses nozzle {n} and the profile has no nozzle_select line, so the lines could not tell the machine which nozzle works",
+                    "{reference} usa la boquilla {n} y el perfil no tiene línea nozzle_select, así que las líneas no podrían decir a la máquina qué boquilla trabaja",
+                    "{reference} nutzt Düse {n}, und das Profil hat keine Zeile nozzle_select; die Zeilen könnten der Maschine also nicht sagen, welche Düse arbeitet",
+                    "{reference} utilise la buse {n} et le profil n'a pas de ligne nozzle_select : les lignes ne pourraient pas dire à la machine quelle buse travaille",
+                    "{reference} usa l'ugello {n} e il profilo non ha una riga nozzle_select, quindi le righe non potrebbero dire alla macchina quale ugello lavora",
+                    "{reference} はノズル {n} を使いますが、プロファイルに nozzle_select の行がないため、どのノズルが動くかを機械に伝えられません",
+                    "{reference} 使用吸嘴 {n}，而配置档没有 nozzle_select 行，因此这些行无法告诉机器由哪个吸嘴工作",
+                    "{reference} usa o bico {n} e o perfil não tem linha nozzle_select, por isso as linhas não poderiam dizer à máquina qual bico trabalha",
+                ],
+                &[("reference", reference.clone()), ("n", nozzle.to_string())],
+            ),
         }
     }
 }
@@ -582,6 +612,8 @@ pub enum Op {
     Dwell(u32),
     Wait,
     Query,
+    /// Makes a nozzle (counted from 0) the one that works, with the line `nozzle_select` of the profile.
+    Select(usize),
 }
 
 /// How a line from the controller reads.
@@ -654,6 +686,8 @@ impl Default for DriverProfile {
             limit_z_min: 0.0,
             limit_z_max: 40.0,
             nozzles: 1,
+            nozzle_select: String::new(),
+            nozzle_offsets: Vec::new(),
             command_timeout_s: 5.0,
             move_timeout_s: 30.0,
             connect_timeout_s: 10.0,
@@ -940,6 +974,52 @@ impl DriverProfile {
             "limit_z_min_mm" => self.limit_z_min = number(-500.0, 500.0)?,
             "limit_z_max_mm" => self.limit_z_max = number(-500.0, 500.0)?,
             "nozzles" => self.nozzles = whole(1.0, 6.0)? as usize,
+            "nozzle_select" => {
+                let g = gcode()?;
+                if !g.contains("{index}") && !g.contains("{nozzle}") {
+                    return Err(err(Fault::BadValue(
+                        "a line with {index} (the nozzle from 0) or {nozzle} (from 1)".into(),
+                    )));
+                }
+                self.nozzle_select = g;
+            }
+            "nozzle_offset" => {
+                if !started.contains(&"nozzle_offset") {
+                    started.push("nozzle_offset");
+                    self.nozzle_offsets.clear();
+                }
+                if self.nozzle_offsets.len() >= MAX_NOZZLES {
+                    return Err(err(Fault::TooMany(MAX_NOZZLES)));
+                }
+                let bad = || {
+                    err(Fault::BadValue(
+                        "nozzle (from 1) | offset in X (mm) | offset in Y (mm)".into(),
+                    ))
+                };
+                let parts: Vec<&str> = v.split('|').map(str::trim).collect();
+                if parts.len() != 3 {
+                    return Err(bad());
+                }
+                let nozzle: usize = parts[0].parse().map_err(|_| bad())?;
+                let mm = |s: &str| -> Result<f64, ProfileError> {
+                    let n: f64 = s.parse().map_err(|_| bad())?;
+                    if !n.is_finite() {
+                        return Err(bad());
+                    }
+                    if !(-500.0..=500.0).contains(&n) {
+                        return Err(err(Fault::OutOfRange(-500.0, 500.0)));
+                    }
+                    Ok(n)
+                };
+                let (dx, dy) = (mm(parts[1])?, mm(parts[2])?);
+                if !(1..=MAX_NOZZLES).contains(&nozzle) {
+                    return Err(err(Fault::OutOfRange(1.0, MAX_NOZZLES as f64)));
+                }
+                if self.nozzle_offsets.iter().any(|(n, _, _)| *n == nozzle) {
+                    return Err(err(Fault::Duplicate));
+                }
+                self.nozzle_offsets.push((nozzle, dx, dy));
+            }
             "command_timeout_s" => self.command_timeout_s = number(0.05, 600.0)?,
             "move_timeout_s" => self.move_timeout_s = number(0.05, 3600.0)?,
             "connect_timeout_s" => self.connect_timeout_s = number(0.05, 600.0)?,
@@ -1041,6 +1121,16 @@ impl DriverProfile {
             return Err(order(
                 "z_travel_mm",
                 "the height of travel may not be under the height of a pick or a place",
+            ));
+        }
+        if self
+            .nozzle_offsets
+            .iter()
+            .any(|(nozzle, _, _)| *nozzle > self.nozzles)
+        {
+            return Err(order(
+                "nozzle_offset",
+                "an offset is given for a nozzle that the profile does not have (see nozzles)",
             ));
         }
         if self.park_x.is_some() != self.park_y.is_some() {
@@ -1242,7 +1332,32 @@ impl DriverProfile {
             Op::Dwell(ms) => vec![self.dwell_line(*ms)],
             Op::Wait => vec![self.wait.clone()],
             Op::Query => vec![self.position_request.clone()],
+            Op::Select(n) => {
+                if self.nozzle_select.is_empty() {
+                    return Err(LineFault::NozzleNotSelected {
+                        reference: String::new(),
+                        nozzle: n + 1,
+                    }
+                    .localized(Lang::En));
+                }
+                vec![self.select_line(*n), self.wait.clone()]
+            }
         })
+    }
+
+    /// The line that makes the nozzle `nozzle` (from 0) the one that works: the template `nozzle_select` with its number. Empty when the profile has no template.
+    pub fn select_line(&self, nozzle: usize) -> String {
+        self.nozzle_select
+            .replace("{index}", &nozzle.to_string())
+            .replace("{nozzle}", &(nozzle + 1).to_string())
+    }
+
+    /// Where the nozzle `nozzle` (from 0) is from the first one, in X and Y; none for a nozzle that has no entry.
+    pub fn nozzle_offset(&self, nozzle: usize) -> (f64, f64) {
+        self.nozzle_offsets
+            .iter()
+            .find(|(n, _, _)| *n == nozzle + 1)
+            .map_or((0.0, 0.0), |(_, dx, dy)| (*dx, *dy))
     }
 
     /// The steps that take the head to its park place after a job: first up to the height of travel, then over the place in X and Y. Empty when the profile names no park place.
@@ -1282,6 +1397,18 @@ impl DriverProfile {
                 count: self.nozzles,
             });
         }
+        // a head with several nozzles must be told which one works; with no line to say it, only the first nozzle can be used, because the others would be driven as if they were it
+        if self.nozzles > 1 && self.nozzle_select.is_empty() && p.nozzle > 0 {
+            return Err(LineFault::NozzleNotSelected {
+                reference: p.reference.clone(),
+                nozzle: p.nozzle + 1,
+            });
+        }
+        let select = (self.nozzles > 1 && !self.nozzle_select.is_empty()).then_some(p.nozzle);
+        // the head goes where the nozzle that works ends over the pick and the place: its offset is taken off the place of the head
+        let (dx, dy) = self.nozzle_offset(p.nozzle);
+        let (pick_x, pick_y) = (p.pick.0 - dx, p.pick.1 - dy);
+        let (place_x, place_y) = (p.x - dx, p.y - dy);
         let turn = (p.nozzle_place_deg - p.nozzle_pick_deg).rem_euclid(360.0);
         if self.axis_rot.is_empty()
             && self.refuse_turn_without_axis
@@ -1306,17 +1433,19 @@ impl DriverProfile {
         let axis = !self.axis_rot.is_empty();
         let turn_pick = axis.then_some(p.nozzle_pick_deg);
         let turn_place = axis.then_some(p.nozzle_place_deg);
-        let mut ops = vec![
-            Op::Move(z(self.z_travel), self.feed_z),
-            Op::Move(at(p.pick.0, p.pick.1, turn_pick), self.feed_travel),
+        let mut ops = vec![Op::Move(z(self.z_travel), self.feed_z)];
+        // the nozzle is chosen with the head up
+        ops.extend(select.map(Op::Select));
+        ops.extend([
+            Op::Move(at(pick_x, pick_y, turn_pick), self.feed_travel),
             Op::Move(z(self.z_pick), self.feed_z),
             Op::Actuator(self.pump.clone(), true),
             Op::Dwell(self.pump_settle_ms),
             Op::Move(z(self.z_travel), self.feed_z),
-            Op::Move(at(p.x, p.y, turn_place), self.feed_travel),
+            Op::Move(at(place_x, place_y, turn_place), self.feed_travel),
             Op::Move(z(self.z_place), self.feed_z),
             Op::Actuator(self.pump.clone(), false),
-        ];
+        ]);
         if !self.release.is_empty() {
             ops.push(Op::Actuator(self.release.clone(), true));
             ops.push(Op::Dwell(self.release_settle_ms));

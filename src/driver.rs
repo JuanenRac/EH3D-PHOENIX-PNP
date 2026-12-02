@@ -900,6 +900,22 @@ impl<L: Link> Session<L> {
                 self.send(&w, t, true).map(|_| ())
             }
             Op::Query => self.position().map(|_| ()),
+            Op::Select(n) => {
+                self.ready()?;
+                if self.profile.nozzle_select.is_empty() {
+                    let fault = LineFault::NozzleNotSelected {
+                        reference: String::new(),
+                        nozzle: n + 1,
+                    };
+                    return Err(self.fail(Kind::Refused, Why::Profile(fault), Event::LimitRefused));
+                }
+                let line = self.profile.select_line(*n);
+                let t = self.profile.command_timeout_s;
+                self.send(&line, t, true)?;
+                let wait = self.profile.wait.clone();
+                self.send(&wait, t, true)?;
+                Ok(())
+            }
         }
     }
 
