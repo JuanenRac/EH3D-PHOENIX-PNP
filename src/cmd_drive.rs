@@ -9,10 +9,11 @@ use crate::cmd_flow::{deliver, whole};
 use crate::cmd_nodes::fail;
 use crate::cmd_tools::language_and_config;
 use crate::commands::read_text;
+use eh3d_phoenix_pnp::catalog::Catalog;
 use eh3d_phoenix_pnp::config::MachineConfig;
 use eh3d_phoenix_pnp::driver::{Failure, Session};
 use eh3d_phoenix_pnp::drivertest;
-use eh3d_phoenix_pnp::error::Lang;
+use eh3d_phoenix_pnp::error::{Code, Lang};
 use eh3d_phoenix_pnp::gcodedriver::{DriverProfile, HomingMode, Op, Transport, MAX_PROFILE_BYTES};
 use eh3d_phoenix_pnp::gcodesim::{Faults, GcodeSim, Link, MoonrakerLink, SimLink, SimMoonraker};
 use eh3d_phoenix_pnp::msg8::{num as show, pick, say};
@@ -265,17 +266,52 @@ pub fn job_options(args: &mut Vec<String>) -> Result<JobOptions, String> {
     })
 }
 
-/// The placements of the job of the files `args[0]` (parts) and `args[1]` (feeders); the marks of the board that are left out are named.
+/// The tables that give the height of each part for the check of the heights of the job: `--packages` (a table of packages) and `--catalog` (a table of parts), both optional. With none,
+/// every part has the height `default_height_mm` of the configuration.
+pub fn job_catalog(
+    args: &mut Vec<String>,
+    cfg: &MachineConfig,
+    lang: Lang,
+) -> Result<Catalog, String> {
+    let mut catalog = Catalog::new();
+    if let Some(p) = flag(args, "--packages")? {
+        catalog
+            .add_packages(&read_text(&p, cfg.max_file_bytes)?)
+            .map_err(|e| e.localized(lang))?;
+    }
+    if let Some(p) = flag(args, "--catalog")? {
+        catalog
+            .add_parts(&read_text(&p, cfg.max_file_bytes)?)
+            .map_err(|e| e.localized(lang))?;
+    }
+    Ok(catalog)
+}
+
+/// The placements of the job of the files `args[0]` (parts) and `args[1]` (feeders); the marks of the board that are left out are named. A job whose parts do not fit under the height of
+/// travel of the profile is refused here, before anything is run.
 pub fn job_of(
     args: &[String],
     profile: &DriverProfile,
     cfg: &MachineConfig,
     options: JobOptions,
+    catalog: &Catalog,
     lang: Lang,
 ) -> Result<eh3d_phoenix_pnp::plan::Plan, String> {
     let parts = read_text(&args[0], cfg.max_file_bytes)?;
     let feeders = read_text(&args[1], cfg.max_file_bytes)?;
-    let job = toolpath::plan_job(&parts, &feeders, profile, cfg, options, lang)?;
+    let job = match toolpath::plan_job_with(&parts, &feeders, profile, cfg, options, lang, catalog)
+    {
+        Ok(job) => job,
+        // a job that the heights refuse is a check that was not passed: the exit code is 2, as for the other checks of a job
+        Err(e)
+            if [Code::ZPartTooTall, Code::ZHeadWouldHit]
+                .iter()
+                .any(|c| e.starts_with(&c.label())) =>
+        {
+            return fail(e);
+        }
+        Err(e) => return Err(e),
+    };
     if !job.marks.is_empty() {
         let row: [&str; 8] = [
             "{n} parts are marks of the board and are not placed ({names})",
@@ -385,7 +421,7 @@ fn run_on<L: Link>(
     }
 }
 
-/// `driver-run PARTS FEEDERS PROFILE [--side top|bottom] [--board-width MM] [--origin-x MM] [--fault ...] [--seed S] [--script-out F] [--log-out F] [--partial]`: plans the board, turns the plan into the lines of
+/// `driver-run PARTS FEEDERS PROFILE [--side top|bottom] [--board-width MM] [--origin-x MM] [--fault ...] [--seed S] [--script-out F] [--log-out F] [--partial] [--packages F] [--catalog F]`: plans the board, turns the plan into the lines of
 /// the profile and sends them to a SIMULATED controller of the dialect of the profile, with its timeouts, retries and stop.
 pub fn driver_run(mut args: Vec<String>) -> Result<(), String> {
     let (lang, cfg) = language_and_config(&mut args)?;
@@ -394,12 +430,13 @@ pub fn driver_run(mut args: Vec<String>) -> Result<(), String> {
     let script_out = flag(&mut args, "--script-out")?;
     let log_out = flag(&mut args, "--log-out")?;
     let options = job_options(&mut args)?;
+    let catalog = job_catalog(&mut args, &cfg, lang)?;
     finish(&args, 3)?;
     if args.len() < 3 {
         return Err("driver-run needs the parts, the feeders and a profile".into());
     }
     let profile = load_profile(&args[2], lang)?;
-    let planned = job_of(&args, &profile, &cfg, options, lang)?;
+    let planned = job_of(&args, &profile, &cfg, options, &catalog, lang)?;
     // the lines of the whole job, before anything is sent: a step the profile cannot write stops the command here
     let script = toolpath::script_in(&profile, &planned.placements, lang)?;
     let inputs = vec![args[0].clone(), args[1].clone(), args[2].clone()];
