@@ -117,10 +117,16 @@ pub enum Code {
     ZHeadWouldHit = 62,
     ZPickOffContact = 63,
     ZPlaceOffContact = 64,
+    JobFeederNoStock = 65,
+    JobPartNoFeeder = 66,
+    JobPartNoFootprint = 67,
+    JobRotationBad = 68,
+    JobOrderBad = 69,
+    JobTraceBroken = 70,
 }
 
 impl Code {
-    pub const ALL: [Code; 64] = [
+    pub const ALL: [Code; 70] = [
         Code::FileTooBig,
         Code::TooManyParts,
         Code::ConfigSyntax,
@@ -185,6 +191,12 @@ impl Code {
         Code::ZHeadWouldHit,
         Code::ZPickOffContact,
         Code::ZPlaceOffContact,
+        Code::JobFeederNoStock,
+        Code::JobPartNoFeeder,
+        Code::JobPartNoFootprint,
+        Code::JobRotationBad,
+        Code::JobOrderBad,
+        Code::JobTraceBroken,
     ];
 
     pub fn number(self) -> u16 {
@@ -203,7 +215,7 @@ impl Code {
 }
 
 /// One row per code, in the order of `Code::ALL`; one column per language, in the order of `Lang::ALL`.
-static MESSAGES: [[&str; 8]; 64] = [
+static MESSAGES: [[&str; 8]; 70] = [
     [
         "The file is larger than the allowed size",
         "El archivo supera el tamaño permitido",
@@ -843,6 +855,66 @@ static MESSAGES: [[&str; 8]; 64] = [
         "ベッドから数えた配置高さ (z_place_mm) が基板と部品に合っていません。ジョブは開始されません",
         "从床面算起的放置高度 (z_place_mm) 与电路板和元件不符：作业不会开始",
         "O bico pousaria a peça a uma altura que não corresponde à placa e à peça, contada desde a cama (z_place_mm): o trabalho não é iniciado",
+    ],
+    [
+        "A feeder of the job does not have the parts that it needs: the job is not started",
+        "Un alimentador del trabajo no tiene las piezas que necesita: el trabajo no se inicia",
+        "Ein Feeder des Auftrags hat nicht die nötigen Teile: der Auftrag wird nicht gestartet",
+        "Un chargeur du travail n'a pas les pièces nécessaires : le travail ne démarre pas",
+        "Un alimentatore del lavoro non ha i componenti che servono: il lavoro non viene avviato",
+        "ジョブのフィーダに必要な部品が足りません。ジョブは開始されません",
+        "作业的某个供料器没有所需的元件：作业不会开始",
+        "Um alimentador do trabalho não tem as peças de que precisa: o trabalho não é iniciado",
+    ],
+    [
+        "A part of the job has no feeder that holds it: the job is not started",
+        "Una pieza del trabajo no tiene ningún alimentador que la contenga: el trabajo no se inicia",
+        "Für ein Teil des Auftrags gibt es keinen Feeder, der es enthält: der Auftrag wird nicht gestartet",
+        "Une pièce du travail n'a aucun chargeur qui la contienne : le travail ne démarre pas",
+        "Un componente del lavoro non ha nessun alimentatore che lo contenga: il lavoro non viene avviato",
+        "ジョブの部品を収めたフィーダがありません。ジョブは開始されません",
+        "作业中的某个元件没有存放它的供料器：作业不会开始",
+        "Uma peça do trabalho não tem nenhum alimentador que a contenha: o trabalho não é iniciado",
+    ],
+    [
+        "A part of the job has no footprint: its package is empty or is in none of the tables: the job is not started",
+        "Una pieza del trabajo no tiene huella: su paquete está vacío o no figura en ninguna tabla: el trabajo no se inicia",
+        "Ein Teil des Auftrags hat keinen Footprint: sein Gehäuse ist leer oder steht in keiner Tabelle: der Auftrag wird nicht gestartet",
+        "Une pièce du travail n'a pas d'empreinte : son boîtier est vide ou ne figure dans aucune table : le travail ne démarre pas",
+        "Un componente del lavoro non ha il footprint: il suo package è vuoto o non è in nessuna tabella: il lavoro non viene avviato",
+        "ジョブの部品にフットプリントがありません（パッケージが空か、どの表にもありません）。ジョブは開始されません",
+        "作业中的某个元件没有封装：其封装为空或不在任何表中：作业不会开始",
+        "Uma peça do trabalho não tem pegada: o seu encapsulamento está vazio ou não consta de nenhuma tabela: o trabalho não é iniciado",
+    ],
+    [
+        "A part of the job has a rotation that is not a valid angle: the job is not started",
+        "Una pieza del trabajo tiene una rotación que no es un ángulo válido: el trabajo no se inicia",
+        "Ein Teil des Auftrags hat eine Drehung, die kein gültiger Winkel ist: der Auftrag wird nicht gestartet",
+        "Une pièce du travail a une rotation qui n'est pas un angle valide : le travail ne démarre pas",
+        "Un componente del lavoro ha una rotazione che non è un angolo valido: il lavoro non viene avviato",
+        "ジョブの部品の回転が有効な角度ではありません。ジョブは開始されません",
+        "作业中的某个元件的旋转不是有效角度：作业不会开始",
+        "Uma peça do trabalho tem uma rotação que não é um ângulo válido: o trabalho não é iniciado",
+    ],
+    [
+        "The order of the placements of the job is not valid: a part is missing, repeated or out of its batch: the job is not started",
+        "El orden de las colocaciones del trabajo no es válido: falta una pieza, está repetida o fuera de su tanda: el trabajo no se inicia",
+        "Die Reihenfolge der Bestückungen des Auftrags ist ungültig: ein Teil fehlt, ist doppelt oder liegt außerhalb seines Durchgangs: der Auftrag wird nicht gestartet",
+        "L'ordre des poses du travail n'est pas valide : une pièce manque, est répétée ou sort de son lot : le travail ne démarre pas",
+        "L'ordine delle posature del lavoro non è valido: un componente manca, è ripetuto o è fuori dal suo gruppo: il lavoro non viene avviato",
+        "ジョブの実装順が無効です（部品の欠落・重複、またはバッチ外）。ジョブは開始されません",
+        "作业的贴装顺序无效：缺少元件、元件重复或不在其批次内：作业不会开始",
+        "A ordem das colocações do trabalho não é válida: falta uma peça, está repetida ou fora do seu lote: o trabalho não é iniciado",
+    ],
+    [
+        "The trace of the job is not complete: a feeder that gives parts has no lot in the table of lots: the job is not started",
+        "La trazabilidad del trabajo no está completa: un alimentador que da piezas no tiene lote en la tabla de lotes: el trabajo no se inicia",
+        "Die Rückverfolgung des Auftrags ist unvollständig: ein Feeder, der Teile liefert, hat kein Los in der Lostabelle: der Auftrag wird nicht gestartet",
+        "La traçabilité du travail est incomplète : un chargeur qui fournit des pièces n'a pas de lot dans la table des lots : le travail ne démarre pas",
+        "La tracciabilità del lavoro non è completa: un alimentatore che fornisce componenti non ha un lotto nella tabella dei lotti: il lavoro non viene avviato",
+        "ジョブのトレースが不完全です（部品を供給するフィーダがロット表にありません）。ジョブは開始されません",
+        "作业的追溯不完整：供应元件的供料器在批次表中没有批次：作业不会开始",
+        "A rastreabilidade do trabalho não está completa: um alimentador que fornece peças não tem lote na tabela de lotes: o trabalho não é iniciado",
     ],
 ];
 

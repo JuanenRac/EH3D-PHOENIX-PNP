@@ -16,6 +16,7 @@ use eh3d_phoenix_pnp::drivertest;
 use eh3d_phoenix_pnp::error::{Code, Lang};
 use eh3d_phoenix_pnp::gcodedriver::{DriverProfile, HomingMode, Op, Transport, MAX_PROFILE_BYTES};
 use eh3d_phoenix_pnp::gcodesim::{Faults, GcodeSim, Link, MoonrakerLink, SimLink, SimMoonraker};
+use eh3d_phoenix_pnp::lottrace::{parse_lots, Lot};
 use eh3d_phoenix_pnp::msg8::{num as show, pick, say};
 use eh3d_phoenix_pnp::parts::Side;
 use eh3d_phoenix_pnp::plan::Placement;
@@ -287,36 +288,56 @@ pub fn job_catalog(
     Ok(catalog)
 }
 
-/// The placements of the job of the files `args[0]` (parts) and `args[1]` (feeders); the marks of the board that are left out are named. A job whose parts do not fit under the height of
-/// travel of the profile is refused here, before anything is run.
+/// The table of the lots of the reels that `--lots` names, when it is given: with it the job is refused when a feeder that gives parts has no lot in it (`PHOENIX-PNP-070`).
+pub fn job_lots(
+    args: &mut Vec<String>,
+    cfg: &MachineConfig,
+    lang: Lang,
+) -> Result<Option<Vec<Lot>>, String> {
+    match flag(args, "--lots")? {
+        Some(p) => Ok(Some(
+            parse_lots(&read_text(&p, cfg.max_file_bytes)?).map_err(|e| e.localized(lang))?,
+        )),
+        None => Ok(None),
+    }
+}
+
+/// The placements of the job of the files `args[0]` (parts) and `args[1]` (feeders); the marks of the board that are left out are named. A job that does not pass the checks that can be
+/// made before anything is sent (the feeders, the footprints, the angles, the order, the trace of the lots and the heights) is refused here, before anything is run.
 pub fn job_of(
     args: &[String],
     profile: &DriverProfile,
     cfg: &MachineConfig,
     options: JobOptions,
-    catalog: &Catalog,
+    tables: toolpath::JobTables,
     lang: Lang,
 ) -> Result<eh3d_phoenix_pnp::plan::Plan, String> {
     let parts = read_text(&args[0], cfg.max_file_bytes)?;
     let feeders = read_text(&args[1], cfg.max_file_bytes)?;
-    let job = match toolpath::plan_job_with(&parts, &feeders, profile, cfg, options, lang, catalog)
-    {
-        Ok(job) => job,
-        // a job that the heights refuse is a check that was not passed: the exit code is 2, as for the other checks of a job
-        Err(e)
-            if [
-                Code::ZPartTooTall,
-                Code::ZHeadWouldHit,
-                Code::ZPickOffContact,
-                Code::ZPlaceOffContact,
-            ]
-            .iter()
-            .any(|c| e.starts_with(&c.label())) =>
-        {
-            return fail(e);
-        }
-        Err(e) => return Err(e),
-    };
+    let job =
+        match toolpath::plan_job_traced(&parts, &feeders, profile, cfg, options, lang, &tables) {
+            Ok(job) => job,
+            // a job that a check refuses is a check that was not passed: the exit code is 2, as for the other checks of a job
+            Err(e)
+                if [
+                    Code::ZPartTooTall,
+                    Code::ZHeadWouldHit,
+                    Code::ZPickOffContact,
+                    Code::ZPlaceOffContact,
+                    Code::JobFeederNoStock,
+                    Code::JobPartNoFeeder,
+                    Code::JobPartNoFootprint,
+                    Code::JobRotationBad,
+                    Code::JobOrderBad,
+                    Code::JobTraceBroken,
+                ]
+                .iter()
+                .any(|c| e.starts_with(&c.label())) =>
+            {
+                return fail(e);
+            }
+            Err(e) => return Err(e),
+        };
     if !job.marks.is_empty() {
         let row: [&str; 8] = [
             "{n} parts are marks of the board and are not placed ({names})",
@@ -426,7 +447,7 @@ fn run_on<L: Link>(
     }
 }
 
-/// `driver-run PARTS FEEDERS PROFILE [--side top|bottom] [--board-width MM] [--origin-x MM] [--fault ...] [--seed S] [--script-out F] [--log-out F] [--partial] [--packages F] [--catalog F]`: plans the board, turns the plan into the lines of
+/// `driver-run PARTS FEEDERS PROFILE [--side top|bottom] [--board-width MM] [--origin-x MM] [--fault ...] [--seed S] [--script-out F] [--log-out F] [--partial] [--packages F] [--catalog F] [--lots F]`: plans the board, turns the plan into the lines of
 /// the profile and sends them to a SIMULATED controller of the dialect of the profile, with its timeouts, retries and stop.
 pub fn driver_run(mut args: Vec<String>) -> Result<(), String> {
     let (lang, cfg) = language_and_config(&mut args)?;
@@ -436,12 +457,17 @@ pub fn driver_run(mut args: Vec<String>) -> Result<(), String> {
     let log_out = flag(&mut args, "--log-out")?;
     let options = job_options(&mut args)?;
     let catalog = job_catalog(&mut args, &cfg, lang)?;
+    let lots = job_lots(&mut args, &cfg, lang)?;
     finish(&args, 3)?;
     if args.len() < 3 {
         return Err("driver-run needs the parts, the feeders and a profile".into());
     }
     let profile = load_profile(&args[2], lang)?;
-    let planned = job_of(&args, &profile, &cfg, options, &catalog, lang)?;
+    let tables = toolpath::JobTables {
+        catalog: &catalog,
+        lots: lots.as_deref(),
+    };
+    let planned = job_of(&args, &profile, &cfg, options, tables, lang)?;
     // the lines of the whole job, before anything is sent: a step the profile cannot write stops the command here
     let script = toolpath::script_in(&profile, &planned.placements, lang)?;
     let inputs = vec![args[0].clone(), args[1].clone(), args[2].clone()];
