@@ -304,9 +304,14 @@ pub fn job_of(
         Ok(job) => job,
         // a job that the heights refuse is a check that was not passed: the exit code is 2, as for the other checks of a job
         Err(e)
-            if [Code::ZPartTooTall, Code::ZHeadWouldHit]
-                .iter()
-                .any(|c| e.starts_with(&c.label())) =>
+            if [
+                Code::ZPartTooTall,
+                Code::ZHeadWouldHit,
+                Code::ZPickOffContact,
+                Code::ZPlaceOffContact,
+            ]
+            .iter()
+            .any(|c| e.starts_with(&c.label())) =>
         {
             return fail(e);
         }
