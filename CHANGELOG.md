@@ -8,6 +8,8 @@ All notable changes to this project are documented here.
 - **A park place for the head:** a driver profile takes `park_x_mm` and `park_y_mm` (both or neither; none by default, so nothing moves differently). After the last placement the head goes up to the height of travel and then over the place before the motors are released; `driver-check` says it, the lines and the fingerprint of the job hold the two moves, a park place outside the limits is refused and a move to park that fails stops the machine safely. Tried against the simulated controller only.
 - **The documentation of the library is built by the CI.**
 - **3 more tests**, for the above.
+- **A job whose parts do not fit under the height of travel is refused before it starts:** `driver-run` and `toolpath-hash` measure Z from the bed of the machine and add the thickness of the board (`board_thickness_mm`, 1.6 by default) and a margin (`z_clearance_mm`, 1 by default) to the height of each part, which comes from the new options `--packages` and `--catalog` or from `default_height_mm`. A part that does not fit under `z_travel_mm` of the profile ends the command with the code `PHOENIX-PNP-061`, and a part that, carried at that height, would reach the highest part placed before it with `PHOENIX-PNP-062`; both say it in the eight languages, end with the exit code 2 and send and write nothing. The second check takes the highest part placed so far wherever it stands, so it errs on the side of caution; `z_pick_mm` and `z_place_mm` are not judged. Tried against the simulated controller only.
+- **13 more tests**, for the above.
 
 ## [0.1.7] - A shorter wait for a node and safer hooks (simulator only)
 

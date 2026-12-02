@@ -15,7 +15,7 @@ use eh3d_phoenix_pnp::msg8::{num as show, say};
 use eh3d_phoenix_pnp::parts::parse;
 use eh3d_phoenix_pnp::{drag, equivalents, feeding, heightmap, toolpath};
 
-/// `toolpath-hash PARTS FEEDERS PROFILE [--side top|bottom] [--board-width MM] [--origin-x MM] [--partial] [--expect HASH] [--script-out F]`: plans the board, writes the lines that the profile gives for
+/// `toolpath-hash PARTS FEEDERS PROFILE [--side top|bottom] [--board-width MM] [--origin-x MM] [--partial] [--packages F] [--catalog F] [--expect HASH] [--script-out F]`: plans the board, writes the lines that the profile gives for
 /// the whole job and prints their SHA-256 as `lines_sha256`. With `--expect` the command ends with 2 when the lines are not the ones of that hash. It is a local check: a job of the
 /// server is authorised with the hash of the server (`server-job ID --authorize`), never with this one.
 pub fn toolpath_hash(mut args: Vec<String>) -> Result<(), String> {
@@ -23,6 +23,7 @@ pub fn toolpath_hash(mut args: Vec<String>) -> Result<(), String> {
     let expect = flag(&mut args, "--expect")?;
     let script_out = flag(&mut args, "--script-out")?;
     let options = crate::cmd_drive::job_options(&mut args)?;
+    let catalog = crate::cmd_drive::job_catalog(&mut args, &cfg, lang)?;
     finish(&args, 3)?;
     if args.len() < 3 {
         return Err("toolpath-hash needs the parts, the feeders and a profile".into());
@@ -33,7 +34,7 @@ pub fn toolpath_hash(mut args: Vec<String>) -> Result<(), String> {
         }
     }
     let profile = load_profile(&args[2], lang)?;
-    let planned = crate::cmd_drive::job_of(&args, &profile, &cfg, options, lang)?;
+    let planned = crate::cmd_drive::job_of(&args, &profile, &cfg, options, &catalog, lang)?;
     let lines = toolpath::script_in(&profile, &planned.placements, lang)?;
     let hash = toolpath::fingerprint(&lines);
     let row: [&str; 8] = [

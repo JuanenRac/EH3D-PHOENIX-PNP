@@ -113,10 +113,12 @@ pub enum Code {
     CalibrationBad = 58,
     NozzleLifeBad = 59,
     QueueBad = 60,
+    ZPartTooTall = 61,
+    ZHeadWouldHit = 62,
 }
 
 impl Code {
-    pub const ALL: [Code; 60] = [
+    pub const ALL: [Code; 62] = [
         Code::FileTooBig,
         Code::TooManyParts,
         Code::ConfigSyntax,
@@ -177,6 +179,8 @@ impl Code {
         Code::CalibrationBad,
         Code::NozzleLifeBad,
         Code::QueueBad,
+        Code::ZPartTooTall,
+        Code::ZHeadWouldHit,
     ];
 
     pub fn number(self) -> u16 {
@@ -195,7 +199,7 @@ impl Code {
 }
 
 /// One row per code, in the order of `Code::ALL`; one column per language, in the order of `Lang::ALL`.
-static MESSAGES: [[&str; 8]; 60] = [
+static MESSAGES: [[&str; 8]; 62] = [
     [
         "The file is larger than the allowed size",
         "El archivo supera el tamaño permitido",
@@ -795,6 +799,26 @@ static MESSAGES: [[&str; 8]; 60] = [
         "ジョブのキューが無効、または途中で切れたか手で変更されています",
         "作业队列无效，或已被截断或手工修改",
         "A fila de trabalhos não é válida, ou foi cortada ou alterada à mão",
+    ],
+    [
+        "A part does not fit under the height of travel, counting from the bed, the board and the margin: the job is not started",
+        "Una pieza no cabe bajo la altura de desplazamiento, contando desde la cama, la placa y el margen: el trabajo no se inicia",
+        "Ein Teil passt nicht unter die Verfahrhöhe, gemessen ab dem Bett, mit Platine und Abstand: der Auftrag wird nicht gestartet",
+        "Une pièce ne tient pas sous la hauteur de déplacement, comptée depuis le plateau, avec la carte et la marge : le travail ne démarre pas",
+        "Un componente non sta sotto l'altezza di spostamento, contata dal piano, con la scheda e il margine: il lavoro non viene avviato",
+        "ベッドから数えて、基板と余裕を含めた移動高さの下に部品が収まりません。ジョブは開始されません",
+        "从床面算起，加上电路板厚度和余量，元件放不进移动高度之下：作业不会开始",
+        "Uma peça não cabe sob a altura de deslocamento, contada desde a cama, a placa e a margem: o trabalho não é iniciado",
+    ],
+    [
+        "The head would hit a part already placed when it travels with the part it carries: the job is not started",
+        "El cabezal chocaría con una pieza ya colocada al desplazarse con la pieza que lleva: el trabajo no se inicia",
+        "Der Kopf würde beim Verfahren mit dem getragenen Teil gegen ein schon bestücktes Teil stoßen: der Auftrag wird nicht gestartet",
+        "La tête heurterait une pièce déjà posée en se déplaçant avec la pièce qu'elle porte : le travail ne démarre pas",
+        "La testa urterebbe un componente già posato spostandosi con il componente che porta: il lavoro non viene avviato",
+        "保持した部品を運ぶとき、ヘッドが実装済みの部品にぶつかります。ジョブは開始されません",
+        "携带元件移动时，贴装头会撞到已贴装的元件：作业不会开始",
+        "A cabeça bateria numa peça já colocada ao deslocar-se com a peça que leva: o trabalho não é iniciado",
     ],
 ];
 
