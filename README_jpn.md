@@ -278,7 +278,7 @@ phoenix-pnp parts-diff FIRST SECOND [--tol MM] [--rot-tol DEG] [--out F] 2つの
 phoenix-pnp config-diff FIRST SECOND                       2つの設定ファイルで意味が異なる項目（yes と on、5 と 5.0 は同じ。機械が異なれば 2 で終了）
 phoenix-pnp fw-config-diff FIRST SECOND                    2つのファームウェア設定ダンプ（M503 の応答）で異なる値。ファームウェアが変わったら EEPROM のリセットを警告（値が異なれば 2 で終了）
 phoenix-pnp machine-sheet [--config F]                     設定から作るマシンの仕様シート。誰も測っていない項目はそう表示
-phoenix-pnp toolpath-hash PARTS FEEDERS PROFILE [--expect HASH] ドライバプロファイルがジョブ全体に書き出す行の SHA-256（lines_sha256）。何も承認しないローカルな確認。--expect で、見た行と違えば 2 で終了
+phoenix-pnp toolpath-hash PARTS FEEDERS PROFILE (--packages F | --catalog F) [--expect HASH] ドライバプロファイルがジョブ全体に書き出す行の SHA-256（lines_sha256）。何も承認しないローカルな確認。--expect で、見た行と違えば 2 で終了
 phoenix-pnp height-map GRID [--parts PARTS] [--zero X,Y] [--out F] 測定した高さのグリッドから基板の反りと各実装の高さの変化を出す（反りが大きい、または部品がグリッド外なら 2 で終了）
 phoenix-pnp equivalents PARTS FEEDERS GROUPS [--out F]     フィーダーのない部品を、同等の部品を持ち残りのあるフィーダーに回し、節約できるリールを示す（フィーダーのない部品が残れば 2 で終了）
 phoenix-pnp drag-plan FEEDERS [--out F]                    各ストリップのドラッグフィーダーのストローク（穴とポケットの整数倍）、1回のピック数、テープのストローク数（引けないものがあれば 2 で終了）
@@ -337,7 +337,7 @@ phoenix-pnp sim-busy JOURNAL [--out F]  シミュレーションでの各ノズ�
 phoenix-pnp sim-tower JOURNAL [--out F]  シミュレーションジョブの各秒の表示灯の色（赤があれば終了コード 2）
 phoenix-pnp driver-check PROFILE  G-code ドライバのプロファイル（シリアルの Marlin、Moonraker 経由の Klipper）を読み込んで検査する
 phoenix-pnp driver-test PROFILE TRANSCRIPT  記録した応答をプロファイルのパターンと照合する（異なる読み方があれば 2 で終了）
-phoenix-pnp driver-run PARTS FEEDERS PROFILE [--origin-x MM] [--fault ...] [--script-out F] [--log-out F]  基板を計画して模擬コントローラへ送る（ポートは開かない）
+phoenix-pnp driver-run PARTS FEEDERS PROFILE (--packages F | --catalog F) [--origin-x MM] [--fault ...] [--script-out F] [--log-out F]  基板を計画して模擬コントローラへ送る（ポートは開かない）
 phoenix-pnp safety-replay EVENTS [--profile F]  機械を減速させるだけの規則に対してイベントを再生する（保持または停止で終わると 2 で終了）
 phoenix-pnp homing-repeat PROFILE [--runs N] [--jitter MM] [--max-spread MM]  模擬機械が N 回の原点復帰で落ち着く位置のばらつき（上限超過で 2 で終了）
 phoenix-pnp bringup PROFILE [--fault ...]  模擬コントローラでの初回起動の手順を PASS／FAIL で表示（FAIL があれば 2 で終了）

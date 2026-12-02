@@ -278,7 +278,7 @@ phoenix-pnp parts-diff FIRST SECOND [--tol MM] [--rot-tol DEG] [--out F] was sic
 phoenix-pnp config-diff FIRST SECOND                       die Einstellungen, die zwei Konfigurationsdateien in ihrer Bedeutung verschieden festlegen (yes und on, 5 und 5.0 sind gleich; Exit 2, wenn die Maschinen sich unterscheiden)
 phoenix-pnp fw-config-diff FIRST SECOND                    die Werte, die zwei Auszüge der Firmware-Konfiguration (Antwort auf M503) verschieden festlegen; warnt vor dem EEPROM-Reset, wenn die Firmware wechselte (Ausgang 2 bei Unterschieden)
 phoenix-pnp machine-sheet [--config F]                     das Datenblatt der Maschine aus den Einstellungen; Nicht Gemessenes wird so genannt
-phoenix-pnp toolpath-hash PARTS FEEDERS PROFILE [--expect HASH] das SHA-256 (lines_sha256) der Zeilen, die ein Treiberprofil für den ganzen Auftrag schreibt, eine örtliche Prüfung, die nichts genehmigt; mit --expect Exit 2, wenn es nicht die gesehenen Zeilen sind
+phoenix-pnp toolpath-hash PARTS FEEDERS PROFILE (--packages F | --catalog F) [--expect HASH] das SHA-256 (lines_sha256) der Zeilen, die ein Treiberprofil für den ganzen Auftrag schreibt, eine örtliche Prüfung, die nichts genehmigt; mit --expect Exit 2, wenn es nicht die gesehenen Zeilen sind
 phoenix-pnp height-map GRID [--parts PARTS] [--zero X,Y] [--out F] wie stark sich eine Platine aus einem Raster gemessener Höhen wölbt und die Höhenänderung jeder Bestückung (Exit 2, wenn sie sich zu stark wölbt oder ein Teil außerhalb liegt)
 phoenix-pnp equivalents PARTS FEEDERS GROUPS [--out F]     die Teile ohne Zuführung, auf eine Zuführung mit gleichwertigem Teil und Restbestand gelegt, und die eingesparten Rollen (Exit 2, wenn ein Teil keine Zuführung hat)
 phoenix-pnp drag-plan FEEDERS [--out F]                    der Hub einer Schleppzuführung je Streifen: ganze Transportlöcher und Taschen, die bedienten Aufnahmen, die Hübe eines Gurts (Exit 2, wenn einer nicht gezogen werden kann)
@@ -337,7 +337,7 @@ phoenix-pnp sim-busy JOURNAL [--out F]  wie ausgelastet jede Düse und jeder Zuf
 phoenix-pnp sim-tower JOURNAL [--out F]  das Licht einer Signalleuchte in jeder Sekunde eines simulierten Auftrags (Exit-Code 2, wenn es rot war)
 phoenix-pnp driver-check PROFILE  liest und prüft ein Profil eines G-Code-Treibers (Marlin an serieller Leitung, Klipper über Moonraker)
 phoenix-pnp driver-test PROFILE TRANSCRIPT  spielt aufgezeichnete Antworten gegen die Muster eines Profils (endet mit 2, wenn eine anders gelesen wird)
-phoenix-pnp driver-run PARTS FEEDERS PROFILE [--origin-x MM] [--fault ...] [--script-out F] [--log-out F]  plant die Platine und sendet sie an eine SIMULIERTE Steuerung (öffnet keinen Port)
+phoenix-pnp driver-run PARTS FEEDERS PROFILE (--packages F | --catalog F) [--origin-x MM] [--fault ...] [--script-out F] [--log-out F]  plant die Platine und sendet sie an eine SIMULIERTE Steuerung (öffnet keinen Port)
 phoenix-pnp safety-replay EVENTS [--profile F]  spielt Ereignisse gegen die Regeln ab, die die Maschine nur bremsen (endet mit 2, wenn sie angehalten oder gestoppt endet)
 phoenix-pnp homing-repeat PROFILE [--runs N] [--jitter MM] [--max-spread MM]  wie weit die Orte einer simulierten Maschine nach N Referenzfahrten auseinanderliegen (endet mit 2 über der Grenze)
 phoenix-pnp bringup PROFILE [--fault ...]  die Schritte einer ersten Inbetriebnahme an einer simulierten Steuerung, je PASS oder FAIL (endet mit 2 bei einem FAIL)

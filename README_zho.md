@@ -278,7 +278,7 @@ phoenix-pnp parts-diff FIRST SECOND [--tol MM] [--rot-tol DEG] [--out F] 两个�
 phoenix-pnp config-diff FIRST SECOND                       两个配置文件在含义上不同的设置（yes 与 on、5 与 5.0 相同；机器不同则以 2 退出）
 phoenix-pnp fw-config-diff FIRST SECOND                    两份固件配置转储（M503 的回答）中不同的值；固件变化时提醒重置 EEPROM（值不同则以 2 退出）
 phoenix-pnp machine-sheet [--config F]                     根据设置生成的机器规格表；无人测量的项目会注明
-phoenix-pnp toolpath-hash PARTS FEEDERS PROFILE [--expect HASH] 驱动配置为整个作业写出的行的 SHA-256（lines_sha256），不授权任何内容的本地校验；带 --expect 时，若不是看过的那些行则以 2 退出
+phoenix-pnp toolpath-hash PARTS FEEDERS PROFILE (--packages F | --catalog F) [--expect HASH] 驱动配置为整个作业写出的行的 SHA-256（lines_sha256），不授权任何内容的本地校验；带 --expect 时，若不是看过的那些行则以 2 退出
 phoenix-pnp height-map GRID [--parts PARTS] [--zero X,Y] [--out F] 根据实测高度网格给出板子翘曲量和每个贴装的高度变化（翘曲过大或有元件在网格之外时以 2 退出）
 phoenix-pnp equivalents PARTS FEEDERS GROUPS [--out F]     把没有供料器的元件放到装有等效元件且仍有余量的供料器上，并给出省下的料卷（仍有元件没有供料器时以 2 退出）
 phoenix-pnp drag-plan FEEDERS [--out F]                    每条料带的拖动供料器行程（整数个料孔和料穴）、一次行程可供的取料次数、整盘料带的行程数（有无法拖动的以 2 退出）
@@ -337,7 +337,7 @@ phoenix-pnp sim-busy JOURNAL [--out F]  模拟作业中各吸嘴和供料器的�
 phoenix-pnp sim-tower JOURNAL [--out F]  模拟作业每秒的信号灯塔灯色（出现红灯则退出码为 2）
 phoenix-pnp driver-check PROFILE  读取并检查 G-code 驱动配置档（串口 Marlin、经 Moonraker 的 Klipper）
 phoenix-pnp driver-test PROFILE TRANSCRIPT  用记录的应答对照配置档的模式（有读法不同的行则以 2 退出）
-phoenix-pnp driver-run PARTS FEEDERS PROFILE [--origin-x MM] [--fault ...] [--script-out F] [--log-out F]  规划电路板并发送给模拟控制器（不打开端口）
+phoenix-pnp driver-run PARTS FEEDERS PROFILE (--packages F | --catalog F) [--origin-x MM] [--fault ...] [--script-out F] [--log-out F]  规划电路板并发送给模拟控制器（不打开端口）
 phoenix-pnp safety-replay EVENTS [--profile F]  按只会让机器降速的规则回放事件（最终处于保持或停止则以 2 退出）
 phoenix-pnp homing-repeat PROFILE [--runs N] [--jitter MM] [--max-spread MM]  模拟机器 N 次回零后各位置相距多远（超过限值则以 2 退出）
 phoenix-pnp bringup PROFILE [--fault ...]  在模拟控制器上首次启动的步骤，各显示 PASS 或 FAIL（有 FAIL 则以 2 退出）

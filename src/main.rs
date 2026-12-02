@@ -170,7 +170,7 @@ Examples (each one is run by a test, from the folder of the repository):
   example: phoenix-pnp fw-config-diff examples/firmware_old.txt examples/firmware_old.txt
   example: phoenix-pnp machine-sheet --config examples/machine.cfg
   example: phoenix-pnp fw-config-diff examples/klipper_old.cfg examples/klipper_old.cfg
-  example: phoenix-pnp toolpath-hash examples/board.pos examples/feeders.csv examples/driver_marlin.cfg
+  example: phoenix-pnp toolpath-hash examples/board.pos examples/feeders.csv examples/driver_marlin.cfg --packages examples/packages.csv
   example: phoenix-pnp height-map examples/height_grid.csv --parts examples/board.pos --zero 0,0
   example: phoenix-pnp equivalents examples/board_equiv.pos examples/feeders_drag.csv examples/equivalents.csv
   example: phoenix-pnp drag-plan examples/feeders_drag.csv

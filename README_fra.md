@@ -278,7 +278,7 @@ phoenix-pnp parts-diff FIRST SECOND [--tol MM] [--rot-tol DEG] [--out F] ce qui 
 phoenix-pnp config-diff FIRST SECOND                       les réglages que deux fichiers de configuration donnent différemment dans leur sens (yes et on, 5 et 5.0 sont les mêmes ; sortie 2 si les machines diffèrent)
 phoenix-pnp fw-config-diff FIRST SECOND                    les valeurs que deux relevés de la configuration d'un firmware (réponse à M503) donnent différemment ; avertit de réinitialiser l'EEPROM si le firmware a changé (sort avec 2 si les valeurs diffèrent)
 phoenix-pnp machine-sheet [--config F]                     la fiche de la machine d'après les réglages ; ce que personne n'a mesuré le dit
-phoenix-pnp toolpath-hash PARTS FEEDERS PROFILE [--expect HASH] le SHA-256 (lines_sha256) des lignes qu'un profil de pilote écrit pour tout le travail, une vérification locale qui n'autorise rien ; avec --expect, sort avec 2 si ce ne sont pas les lignes vues
+phoenix-pnp toolpath-hash PARTS FEEDERS PROFILE (--packages F | --catalog F) [--expect HASH] le SHA-256 (lines_sha256) des lignes qu'un profil de pilote écrit pour tout le travail, une vérification locale qui n'autorise rien ; avec --expect, sort avec 2 si ce ne sont pas les lignes vues
 phoenix-pnp height-map GRID [--parts PARTS] [--zero X,Y] [--out F] de combien une carte se déforme d'après une grille de hauteurs mesurées et le changement de hauteur de chaque placement (sort avec 2 si elle se déforme trop ou si une pièce est hors grille)
 phoenix-pnp equivalents PARTS FEEDERS GROUPS [--out F]     les pièces sans alimentateur, mises sur un alimentateur qui porte une pièce équivalente et en a encore, et les bobines évitées (sort avec 2 si une pièce n'a pas d'alimentateur)
 phoenix-pnp drag-plan FEEDERS [--out F]                    la course d'un alimentateur à traînage pour chaque bande : trous et alvéoles entiers, les prises servies, les courses d'une bande (sort avec 2 si l'une ne peut pas être tirée)
@@ -337,7 +337,7 @@ phoenix-pnp sim-busy JOURNAL [--out F]  l'occupation de chaque buse et alimentat
 phoenix-pnp sim-tower JOURNAL [--out F]  la lumière d'une colonne lumineuse à chaque seconde d'un travail simulé (sort avec 2 s'il y a eu du rouge)
 phoenix-pnp driver-check PROFILE  lit et vérifie un profil de pilote G-code (Marlin par liaison série, Klipper par Moonraker)
 phoenix-pnp driver-test PROFILE TRANSCRIPT  joue des réponses enregistrées contre les motifs d'un profil (sort avec 2 si l'une se lit autrement)
-phoenix-pnp driver-run PARTS FEEDERS PROFILE [--origin-x MM] [--fault ...] [--script-out F] [--log-out F]  planifie la carte et l'envoie à un contrôleur SIMULÉ (n'ouvre aucun port)
+phoenix-pnp driver-run PARTS FEEDERS PROFILE (--packages F | --catalog F) [--origin-x MM] [--fault ...] [--script-out F] [--log-out F]  planifie la carte et l'envoie à un contrôleur SIMULÉ (n'ouvre aucun port)
 phoenix-pnp safety-replay EVENTS [--profile F]  rejoue des événements contre les règles qui ne font que ralentir la machine (sort avec 2 si elle finit retenue ou arrêtée)
 phoenix-pnp homing-repeat PROFILE [--runs N] [--jitter MM] [--max-spread MM]  l'écart entre les endroits d'une machine simulée après N prises d'origine (sort avec 2 au-dessus de la limite)
 phoenix-pnp bringup PROFILE [--fault ...]  les étapes d'une première mise en route sur un contrôleur simulé, PASS ou FAIL chacune (sort avec 2 sur un FAIL)
