@@ -1746,7 +1746,7 @@ fn a_placement_with_its_own_height_is_put_down_there_and_one_without_takes_the_o
     let plain = placement_at("R1");
     let mut own = placement_at("R1");
     own.z_place = Some(3.1);
-    let lines = eh3d_phoenix_pnp::toolpath::script(&profile, &[plain.clone()]).unwrap();
+    let lines = eh3d_phoenix_pnp::toolpath::script(&profile, std::slice::from_ref(&plain)).unwrap();
     assert!(lines.iter().any(|l| l.contains("Z2.300")), "{lines:?}");
     assert!(!lines.iter().any(|l| l.contains("Z3.100")), "{lines:?}");
     let lines = eh3d_phoenix_pnp::toolpath::script(&profile, &[own.clone()]).unwrap();
