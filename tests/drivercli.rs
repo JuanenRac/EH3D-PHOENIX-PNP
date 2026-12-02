@@ -8,12 +8,23 @@ fn root() -> PathBuf {
     PathBuf::from(env!("CARGO_MANIFEST_DIR"))
 }
 
-fn run(args: &[&str]) -> Output {
+/// Runs the program as it is given, with no table added.
+fn run_bare(args: &[&str]) -> Output {
     Command::new(env!("CARGO_BIN_EXE_phoenix-pnp"))
         .args(args)
         .current_dir(root())
         .output()
         .unwrap()
+}
+
+/// Runs the program. A job (`driver-run`, `toolpath-hash`) is never started without a table of packages or of parts, so one that was given neither gets the table of the examples.
+fn run(args: &[&str]) -> Output {
+    let mut all: Vec<&str> = args.to_vec();
+    let job = matches!(all.first(), Some(&"driver-run") | Some(&"toolpath-hash"));
+    if job && all.len() >= 4 && !all.contains(&"--packages") && !all.contains(&"--catalog") {
+        all.extend(["--packages", "examples/packages.csv"]);
+    }
+    run_bare(&all)
 }
 
 fn out(o: &Output) -> String {

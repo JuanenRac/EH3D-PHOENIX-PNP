@@ -21,7 +21,7 @@ pub const MAX_CONFIG_BYTES: usize = 262_144;
 const MAX_LINE_CHARS: usize = 4096;
 
 /// Every key that the file knows, in the order of the example `examples/machine.cfg`.
-pub const KEYS: [&str; 275] = [
+pub const KEYS: [&str; 276] = [
     "schema_version",
     "language",
     "max_file_bytes",
@@ -72,6 +72,7 @@ pub const KEYS: [&str; 275] = [
     "board_thickness_mm",
     "z_clearance_mm",
     "z_check_uses_positions",
+    "z_place_per_part",
     "feeder_top_z_mm",
     "z_contact_tolerance_mm",
     "default_bin",
@@ -530,6 +531,10 @@ pub struct MachineConfig {
     /// driver-run, toolpath-hash: when `yes`, the check of the head against the parts already placed looks at where they stand and only refuses a part whose path from its feeder to its place
     /// passes near one of them (`no` by default: the highest part placed so far counts wherever it stands). Used only for a head with one nozzle and for parts whose body size is known.
     pub z_check_uses_positions: bool,
+    /// driver-run, toolpath-hash: when `yes`, each part is put down at its own height, measured from the bed of the machine: the thickness of the board (`board_thickness_mm`) plus the height of
+    /// that part, and not at the one `z_place_mm` of the driver profile (`no` by default, so that the lines of a job do not change without being asked). The height of travel and the limits of Z
+    /// of the profile judge it as any other height.
+    pub z_place_per_part: bool,
     /// driver-run, toolpath-hash: the height of the top of the feeders (where the nozzle touches the part it picks, less the height of the part) over the bed of the machine, in millimetres.
     pub feeder_top_z_mm: f64,
     /// driver-run, toolpath-hash: how far in millimetres `z_pick_mm` and `z_place_mm` of the driver profile may be from the height at which the nozzle touches the part (the feeder or the board plus the
@@ -957,6 +962,7 @@ impl Default for MachineConfig {
             board_thickness_mm: 1.6,
             z_clearance_mm: 1.0,
             z_check_uses_positions: false,
+            z_place_per_part: false,
             feeder_top_z_mm: 0.0,
             z_contact_tolerance_mm: 0.5,
             default_bin: 0,
@@ -1501,6 +1507,7 @@ impl MachineConfig {
             "board_thickness_mm" => self.board_thickness_mm = n(0.1, 20.0)?,
             "z_clearance_mm" => self.z_clearance_mm = n(0.0, 50.0)?,
             "z_check_uses_positions" => self.z_check_uses_positions = flag(line, key, v)?,
+            "z_place_per_part" => self.z_place_per_part = flag(line, key, v)?,
             "feeder_top_z_mm" => self.feeder_top_z_mm = n(0.0, 100.0)?,
             "z_contact_tolerance_mm" => self.z_contact_tolerance_mm = n(0.0, 5.0)?,
             "default_bin" => self.default_bin = int(line, key, v, 0, 4)? as u8,

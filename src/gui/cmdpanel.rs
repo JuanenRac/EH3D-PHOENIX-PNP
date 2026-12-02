@@ -160,7 +160,7 @@ impl Command {
             Command::DriverCheck => "PROFILE",
             Command::DriverTest => "PROFILE TRANSCRIPT",
             Command::DriverRun => {
-                "PARTS FEEDERS PROFILE [--side top|bottom] [--fault error@3] [--seed 1]"
+                "PARTS FEEDERS PROFILE --packages FILE [--side top|bottom] [--fault error@3] [--seed 1]"
             }
             Command::SafetyReplay => "EVENTS [--profile FILE]",
             Command::HomingRepeat => "PROFILE [--runs 10] [--jitter 0.02] [--max-spread 0.05]",
@@ -179,7 +179,7 @@ impl Command {
                 "grid|mixed|dense PARTS_OUT FEEDERS_OUT [--seed 1] [--count 40] [--pitch 2]"
             }
             Command::ToolpathHash => {
-                "PARTS FEEDERS PROFILE [--side top|bottom] [--expect HASH] [--script-out FILE]"
+                "PARTS FEEDERS PROFILE --packages FILE [--side top|bottom] [--expect HASH] [--script-out FILE]"
             }
             Command::HeightMap => "GRID [--parts FILE] [--zero 0,0] [--out FILE]",
             Command::Equivalents => "PARTS FEEDERS GROUPS [--out FILE]",

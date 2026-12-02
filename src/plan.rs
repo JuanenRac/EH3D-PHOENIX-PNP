@@ -51,6 +51,9 @@ pub struct Placement {
     pub nozzle_place_deg: f64,
     pub nozzle: usize,
     pub batch: usize,
+    /// The height at which the nozzle puts this part down, measured from the bed of the machine like `z_travel_mm`; none gives the `z_place_mm` of the driver profile, as it always did.
+    /// The job of the driver gives a height to each part when `z_place_per_part` is on (the thickness of the board plus the height of the part).
+    pub z_place: Option<f64>,
 }
 
 #[derive(Debug, Clone, PartialEq)]
@@ -249,6 +252,7 @@ pub fn plan(
                 nozzle_place_deg: rot.rem_euclid(360.0),
                 nozzle,
                 batch,
+                z_place: None,
             });
         }
     }

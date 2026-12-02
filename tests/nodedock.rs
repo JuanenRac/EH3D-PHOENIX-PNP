@@ -389,3 +389,119 @@ fn the_panel_of_the_nodes_has_the_watch_of_each_node_once_it_was_asked() {
     bench.ask();
     assert_eq!(bench.watches(), [Some((2000, true)), Some((5000, false))]);
 }
+
+#[test]
+fn the_stop_button_stops_both_nodes_and_holds_them_until_a_person_acknowledges() {
+    let cfg = MachineConfig::default();
+    let mut b = Bench::new(&cfg);
+    assert!(!b.stop_pending());
+    assert_eq!(b.stops_delivered(), 0);
+    b.ask();
+    assert!(b.xy_clear);
+    b.stop();
+    // the stop reached both nodes and nothing is left to send
+    assert!(!b.stop_pending());
+    assert_eq!(b.stops_delivered(), 2);
+    assert_eq!(
+        (b.head_light, b.feeders_light, b.xy_clear),
+        (Light::Held, Light::Held, false)
+    );
+    assert!(b.held());
+    // asking again does not let the nodes go
+    b.ask();
+    assert!(b.held() && !b.xy_clear);
+    // a person acknowledges and the machine may move again
+    b.acknowledge();
+    assert!(!b.held());
+    assert_eq!(
+        (b.head_light, b.feeders_light, b.xy_clear),
+        (Light::Answers, Light::Answers, true)
+    );
+    // another press is another stop
+    b.stop();
+    assert_eq!(b.stops_delivered(), 4);
+    assert!(b.held() && !b.xy_clear);
+}
+
+#[test]
+fn a_stop_that_does_not_reach_a_cut_head_is_sent_again_and_nobody_can_acknowledge_before() {
+    let cfg = MachineConfig::default();
+    let mut b = Bench::new(&cfg);
+    b.ask();
+    b.cut_head(true);
+    b.stop();
+    // the feeder node heard it, the head did not: the stop stays asked for and the machine stays still
+    assert!(b.stop_pending());
+    assert_eq!(b.stops_delivered(), 1);
+    assert!(b.held() && !b.xy_clear);
+    // acknowledging does not take while the stop has not arrived
+    b.acknowledge();
+    assert!(b.held() && b.stop_pending());
+    // the link is back: the stop goes out with the next question and the nodes are still held
+    b.cut_head(false);
+    b.ask();
+    assert!(!b.stop_pending());
+    assert_eq!(b.stops_delivered(), 2);
+    assert!(b.held() && !b.xy_clear);
+    b.acknowledge();
+    assert!(!b.held() && b.xy_clear);
+}
+
+#[test]
+fn whatever_is_pressed_in_any_order_a_stop_that_was_asked_for_holds_the_nodes_until_it_arrives() {
+    let cfg = MachineConfig::default();
+    // a fixed seed: the same presses every run
+    let mut state: u64 = 0x39_2026;
+    let mut next = move || {
+        state = state
+            .wrapping_mul(6_364_136_223_846_793_005)
+            .wrapping_add(1_442_695_040_888_963_407);
+        (state >> 33) as usize
+    };
+    for round in 0..40 {
+        let mut b = Bench::new(&cfg);
+        let mut delivered = 0;
+        for step in 0..30 {
+            let op = next() % 7;
+            let pending_before = b.stop_pending();
+            match op {
+                0 => {
+                    b.ask();
+                }
+                1 => b.stop(),
+                2 => b.acknowledge(),
+                3 => b.cut_head(true),
+                4 => b.cut_head(false),
+                5 => b.lower_nozzle(true),
+                _ => b.lower_nozzle(false),
+            }
+            let at = format!("round {round}, step {step}, op {op}");
+            // the stops that arrived are never taken back
+            assert!(b.stops_delivered() >= delivered, "{at}");
+            delivered = b.stops_delivered();
+            // a stop that has not arrived always holds the nodes
+            if b.stop_pending() {
+                assert!(b.held() && !b.xy_clear, "{at}");
+            }
+            // a press of the stop always leaves the machine still and held
+            if op == 1 {
+                assert!(b.held() && !b.xy_clear, "{at}");
+            }
+            // nobody acknowledges a stop that had not arrived
+            if op == 2 && pending_before {
+                assert!(b.held() && !b.xy_clear, "{at}");
+            }
+        }
+    }
+}
+
+#[test]
+fn the_stop_button_and_its_warning_are_said_in_the_eight_languages() {
+    assert_eq!(tr(Text::NodeStop, Lang::En), "Stop the nodes");
+    assert_eq!(tr(Text::NodeStop, Lang::Es), "Parar los nodos");
+    assert_eq!(tr(Text::NodeStop, Lang::Pt), "Parar os nós");
+    for w in [Text::NodeStop, Text::NodeStopPending] {
+        let said: std::collections::BTreeSet<&str> = Lang::ALL.iter().map(|l| tr(w, *l)).collect();
+        assert_eq!(said.len(), 8, "{w:?}");
+    }
+}

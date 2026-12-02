@@ -264,6 +264,44 @@ pub fn check_contact_heights(
     Ok(())
 }
 
+/// Gives each placement its own height of the place, measured from the bed of the machine: the thickness of the board plus the height of the part (`placed` is the list of
+/// `placed_parts`, in the order of the placements). A part is put down where it is touched, so a flat part and a tall one are not put down at the same Z. A height that is not a number, or a
+/// list that is not the one of the placements, is refused with `PHOENIX-PNP-064` and nothing is given.
+pub fn assign_place_heights(
+    placements: &mut [Placement],
+    placed: &[PlacedPart],
+    board_thickness_mm: f64,
+) -> Result<(), PnpError> {
+    if placements.len() != placed.len() {
+        return Err(PnpError::new(
+            Code::ZPlaceOffContact,
+            format!(
+                "{} placements and {} heights of parts",
+                placements.len(),
+                placed.len()
+            ),
+        ));
+    }
+    let mut heights = Vec::with_capacity(placed.len());
+    for part in placed {
+        let z = board_thickness_mm + part.height_mm;
+        if !z.is_finite() {
+            return Err(PnpError::new(
+                Code::ZPlaceOffContact,
+                format!(
+                    "{}: the height of the place is not a number",
+                    part.reference
+                ),
+            ));
+        }
+        heights.push(z);
+    }
+    for (placement, z) in placements.iter_mut().zip(heights) {
+        placement.z_place = Some(z);
+    }
+    Ok(())
+}
+
 /// `plan_job`, with the tables of packages and of parts that give the height of each part. Before the plan is given, the heights of the parts are checked against `z_travel_mm` of the
 /// profile (see `check_heights`), so that a job that would drive the head into the board or into a part is refused before anything is sent.
 pub fn plan_job_with(
@@ -296,6 +334,19 @@ pub fn plan_job_with(
 pub struct JobTables<'a> {
     pub catalog: &'a Catalog,
     pub lots: Option<&'a [Lot]>,
+}
+
+/// A job is never validated without a table that says the height and the footprint of its parts: the tables must hold at least one package or one part (`PHOENIX-PNP-071`). A table with
+/// only its header counts as no table, so that asking for one cannot be met by an empty file. `driver-run` and `toolpath-hash` make this check before they read anything; the library
+/// functions that plan a job (`plan_job`) stay open to a catalog with nothing in it, for the callers that have no table.
+pub fn require_tables(tables: &JobTables) -> Result<(), PnpError> {
+    if tables.catalog.is_empty() {
+        return Err(PnpError::new(
+            Code::JobNoTables,
+            "give --packages (a table of packages) or --catalog (a table of parts) with at least one row".to_string(),
+        ));
+    }
+    Ok(())
 }
 
 /// What `check_job` looks at: the board as the plan saw it, the feeders in the order the plan numbers them, what each part was given, the plan itself and the tables.
@@ -575,15 +626,32 @@ pub fn plan_job_traced(
         cfg.z_check_uses_positions && profile.nozzles == 1,
     )
     .map_err(|e| e.localized(lang))?;
-    check_contact_heights(
-        profile.z_pick,
-        profile.z_place,
-        cfg.feeder_top_z_mm,
-        cfg.board_thickness_mm,
-        cfg.z_contact_tolerance_mm,
-        &placed,
-    )
-    .map_err(|e| e.localized(lang))?;
+    if cfg.z_place_per_part {
+        // each part is put down where it is touched: the pick is judged as always, and the place of each part is its own, so only a height that is not a number can fail it
+        assign_place_heights(&mut planned.placements, &placed, cfg.board_thickness_mm)
+            .map_err(|e| e.localized(lang))?;
+        for part in &placed {
+            check_contact_heights(
+                profile.z_pick,
+                cfg.board_thickness_mm + part.height_mm,
+                cfg.feeder_top_z_mm,
+                cfg.board_thickness_mm,
+                cfg.z_contact_tolerance_mm,
+                std::slice::from_ref(part),
+            )
+            .map_err(|e| e.localized(lang))?;
+        }
+    } else {
+        check_contact_heights(
+            profile.z_pick,
+            profile.z_place,
+            cfg.feeder_top_z_mm,
+            cfg.board_thickness_mm,
+            cfg.z_contact_tolerance_mm,
+            &placed,
+        )
+        .map_err(|e| e.localized(lang))?;
+    }
     Ok(JobPlan {
         plan: planned,
         marks: taken.into_iter().map(|p| p.reference).collect(),

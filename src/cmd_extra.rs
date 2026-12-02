@@ -15,7 +15,7 @@ use eh3d_phoenix_pnp::msg8::{num as show, say};
 use eh3d_phoenix_pnp::parts::parse;
 use eh3d_phoenix_pnp::{drag, equivalents, feeding, heightmap, toolpath};
 
-/// `toolpath-hash PARTS FEEDERS PROFILE [--side top|bottom] [--board-width MM] [--origin-x MM] [--partial] [--packages F] [--catalog F] [--lots F] [--expect HASH] [--script-out F]`: plans the board, writes the lines that the profile gives for
+/// `toolpath-hash PARTS FEEDERS PROFILE [--side top|bottom] [--board-width MM] [--origin-x MM] [--partial] (--packages F | --catalog F) [--lots F] [--expect HASH] [--script-out F]`: plans the board, writes the lines that the profile gives for
 /// the whole job and prints their SHA-256 as `lines_sha256`. With `--expect` the command ends with 2 when the lines are not the ones of that hash. It is a local check: a job of the
 /// server is authorised with the hash of the server (`server-job ID --authorize`), never with this one.
 pub fn toolpath_hash(mut args: Vec<String>) -> Result<(), String> {

@@ -123,10 +123,11 @@ pub enum Code {
     JobRotationBad = 68,
     JobOrderBad = 69,
     JobTraceBroken = 70,
+    JobNoTables = 71,
 }
 
 impl Code {
-    pub const ALL: [Code; 70] = [
+    pub const ALL: [Code; 71] = [
         Code::FileTooBig,
         Code::TooManyParts,
         Code::ConfigSyntax,
@@ -197,6 +198,7 @@ impl Code {
         Code::JobRotationBad,
         Code::JobOrderBad,
         Code::JobTraceBroken,
+        Code::JobNoTables,
     ];
 
     pub fn number(self) -> u16 {
@@ -215,7 +217,7 @@ impl Code {
 }
 
 /// One row per code, in the order of `Code::ALL`; one column per language, in the order of `Lang::ALL`.
-static MESSAGES: [[&str; 8]; 70] = [
+static MESSAGES: [[&str; 8]; 71] = [
     [
         "The file is larger than the allowed size",
         "El archivo supera el tamaño permitido",
@@ -915,6 +917,16 @@ static MESSAGES: [[&str; 8]; 70] = [
         "ジョブのトレースが不完全です（部品を供給するフィーダがロット表にありません）。ジョブは開始されません",
         "作业的追溯不完整：供应元件的供料器在批次表中没有批次：作业不会开始",
         "A rastreabilidade do trabalho não está completa: um alimentador que fornece peças não tem lote na tabela de lotes: o trabalho não é iniciado",
+    ],
+    [
+        "The job was given no table of packages or of parts (--packages or --catalog), so the height and the footprint of its parts are not known: the job is not started",
+        "No se dio al trabajo ninguna tabla de paquetes ni de piezas (--packages o --catalog), así que no se conocen la altura ni la huella de sus piezas: el trabajo no se inicia",
+        "Dem Auftrag wurde keine Tabelle der Gehäuse oder der Teile (--packages oder --catalog) gegeben, daher sind Höhe und Footprint seiner Teile unbekannt: der Auftrag wird nicht gestartet",
+        "Aucune table de boîtiers ou de pièces (--packages ou --catalog) n'a été donnée au travail, la hauteur et l'empreinte de ses pièces sont donc inconnues : le travail ne démarre pas",
+        "Al lavoro non è stata data nessuna tabella di package o di componenti (--packages o --catalog), quindi altezza e impronta dei suoi componenti non sono note: il lavoro non viene avviato",
+        "ジョブにパッケージ表も部品表（--packages または --catalog）も与えられていないため、部品の高さとフットプリントが分かりません。ジョブは開始されません",
+        "未给作业提供封装表或元件表（--packages 或 --catalog），因此不知道其元件的高度和封装：作业不会开始",
+        "Não foi dada ao trabalho nenhuma tabela de encapsulamentos ou de peças (--packages ou --catalog), por isso não se conhecem a altura nem a pegada das suas peças: o trabalho não é iniciado",
     ],
 ];
 

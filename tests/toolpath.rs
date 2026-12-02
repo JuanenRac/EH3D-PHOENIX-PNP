@@ -8,10 +8,10 @@ use eh3d_phoenix_pnp::feeders::{assign_side, Assigned, Feeder};
 use eh3d_phoenix_pnp::feeding::{self, FeederSpec};
 use eh3d_phoenix_pnp::lottrace::{parse_lots, Lot};
 use eh3d_phoenix_pnp::parts::{from_csv, Part, Side};
-use eh3d_phoenix_pnp::plan::{Plan, Settings};
+use eh3d_phoenix_pnp::plan::{Placement, Plan, Settings};
 use eh3d_phoenix_pnp::toolpath::{
-    check_coverage, check_heights, check_heights_at, check_job, fingerprint, is_fingerprint,
-    matches, text, JobTables, JobView, PlacedPart,
+    assign_place_heights, check_coverage, check_heights, check_heights_at, check_job, fingerprint,
+    is_fingerprint, matches, require_tables, text, JobTables, JobView, PlacedPart,
 };
 use std::path::{Path, PathBuf};
 use std::process::{Command, Output};
@@ -22,12 +22,38 @@ fn root() -> PathBuf {
     PathBuf::from(env!("CARGO_MANIFEST_DIR"))
 }
 
-fn run(args: &[&str]) -> Output {
+/// Runs the program as it is given, with no table added.
+fn run_bare(args: &[&str]) -> Output {
     Command::new(env!("CARGO_BIN_EXE_phoenix-pnp"))
         .args(args)
         .current_dir(root())
         .output()
         .unwrap()
+}
+
+/// A table of the packages of the example board with no height in it, so that every part takes `default_height_mm`: the table that a job needs to be started, and nothing more.
+fn names_table() -> &'static str {
+    static FILE: std::sync::OnceLock<String> = std::sync::OnceLock::new();
+    FILE.get_or_init(|| {
+        let path =
+            std::env::temp_dir().join(format!("phoenix_pnp_tp_names_{}.csv", std::process::id()));
+        std::fs::write(
+            &path,
+            "package,height_mm\nR_0603,\nC_0603,\nLED_0603,\nQFN-32,\n",
+        )
+        .unwrap();
+        path.to_str().unwrap().to_string()
+    })
+}
+
+/// Runs the program. A job (`driver-run`, `toolpath-hash`) is never started without a table of packages or of parts, so one that was given neither gets the table of the names.
+fn run(args: &[&str]) -> Output {
+    let mut all: Vec<&str> = args.to_vec();
+    let job = matches!(all.first(), Some(&"driver-run") | Some(&"toolpath-hash"));
+    if job && all.len() >= 4 && !all.contains(&"--packages") && !all.contains(&"--catalog") {
+        all.extend(["--packages", names_table()]);
+    }
+    run_bare(&all)
 }
 
 fn out(o: &Output) -> String {
@@ -186,8 +212,31 @@ fn boards_from_a_fixed_seed_give_the_same_fingerprint_again_and_each_its_own() {
             "30",
         ]);
         assert!(made.status.success(), "{}", out(&made));
-        let first = hash_of(p(&pos), p(&feed));
-        assert_eq!(first, hash_of(p(&pos), p(&feed)), "seed {seed}");
+        // a job needs a table that describes the packages of the board: the names of the packages that the made-up board has
+        let board =
+            eh3d_phoenix_pnp::parts::parse(&std::fs::read_to_string(&pos).unwrap()).unwrap();
+        let names: std::collections::BTreeSet<&str> =
+            board.iter().map(|part| part.package.as_str()).collect();
+        let table = dir.join(format!("t{seed}.csv"));
+        let mut rows = String::from("package,height_mm\n");
+        for name in names {
+            rows.push_str(&format!("{name},\n"));
+        }
+        std::fs::write(&table, rows).unwrap();
+        let hash = || {
+            let o = run(&[
+                "toolpath-hash",
+                p(&pos),
+                p(&feed),
+                PROFILE,
+                "--packages",
+                p(&table),
+            ]);
+            assert!(o.status.success(), "seed {seed}: {}", out(&o));
+            out(&o).split_whitespace().nth(1).unwrap().to_string()
+        };
+        let first = hash();
+        assert_eq!(first, hash(), "seed {seed}");
         assert!(seen.insert(first), "seed {seed} repeats a fingerprint");
     }
     assert_eq!(seen.len(), 12);
@@ -1243,6 +1292,7 @@ fn the_codes_of_the_checks_of_a_job_say_their_meaning_in_the_eight_languages() {
         (Code::JobRotationBad, 68),
         (Code::JobOrderBad, 69),
         (Code::JobTraceBroken, 70),
+        (Code::JobNoTables, 71),
     ] {
         assert_eq!(code.number(), number);
         assert_eq!(code.label(), format!("PHOENIX-PNP-{number:03}"));
@@ -1361,5 +1411,599 @@ fn a_table_of_lots_with_a_feeder_missing_stops_the_job_and_a_whole_one_lets_it_t
     let (o, work) = job_with_feeders("toolpath-hash", EXAMPLE_FEEDERS, &["--lots", p(&bad)]);
     assert_eq!(o.status.code(), Some(1), "{}", out(&o));
     let _ = std::fs::remove_dir_all(&work);
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
+// ---- a job is never validated without a table of packages or of parts
+
+/// The example files of a job, with the extra arguments, run as they are given: no table is added.
+fn job_bare(command: &str, extra: &[&str]) -> Output {
+    let mut args = vec![
+        command,
+        "examples/board.pos",
+        "examples/feeders.csv",
+        PROFILE,
+    ];
+    args.extend(extra);
+    run_bare(&args)
+}
+
+fn stderr_of(o: &Output) -> String {
+    String::from_utf8_lossy(&o.stderr).into_owned()
+}
+
+#[test]
+fn a_job_with_no_table_of_packages_or_of_parts_is_refused_by_both_commands_with_exit_2_and_nothing_written(
+) {
+    let dir = temp("no_tables");
+    for command in ["driver-run", "toolpath-hash"] {
+        let script = dir.join(format!("{command}.gcode"));
+        let o = job_bare(command, &["--script-out", p(&script)]);
+        assert_eq!(o.status.code(), Some(2), "{command}: {}", stderr_of(&o));
+        let err = stderr_of(&o);
+        assert!(err.contains("PHOENIX-PNP-071"), "{command}: {err}");
+        assert!(
+            err.contains("--packages") && err.contains("--catalog"),
+            "{command}: {err}"
+        );
+        assert!(!out(&o).contains("evidence=simulator"), "{command}");
+        assert!(!out(&o).contains("lines_sha256"), "{command}");
+        assert!(
+            !script.exists(),
+            "{command}: a job that is refused writes no lines"
+        );
+    }
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
+#[test]
+fn the_missing_table_is_said_in_the_eight_languages() {
+    for lang in Lang::ALL {
+        let o = job_bare("toolpath-hash", &["--lang", lang.code()]);
+        assert_eq!(o.status.code(), Some(2), "{}", lang.code());
+        let err = stderr_of(&o);
+        assert!(err.contains("PHOENIX-PNP-071"), "{}: {err}", lang.code());
+        assert!(
+            err.contains(Code::JobNoTables.message(lang)),
+            "{}: {err}",
+            lang.code()
+        );
+    }
+}
+
+#[test]
+fn either_table_is_enough_and_a_table_with_nothing_in_it_is_none() {
+    for table in [
+        ["--packages", "examples/packages.csv"],
+        ["--catalog", "examples/catalog.csv"],
+    ] {
+        for command in ["driver-run", "toolpath-hash"] {
+            let o = job_bare(command, &table);
+            assert_eq!(
+                o.status.code(),
+                Some(0),
+                "{command} {table:?}: {}{}",
+                out(&o),
+                stderr_of(&o)
+            );
+        }
+    }
+    let dir = temp("empty_tables");
+    let empty_packages = dir.join("packages.csv");
+    std::fs::write(&empty_packages, "package,height_mm\n").unwrap();
+    let empty_parts = dir.join("parts.csv");
+    std::fs::write(&empty_parts, "value,package,height_mm\n").unwrap();
+    for table in [
+        ["--packages", p(&empty_packages)],
+        ["--catalog", p(&empty_parts)],
+    ] {
+        let o = job_bare("toolpath-hash", &table);
+        assert_eq!(o.status.code(), Some(2), "{table:?}: {}", stderr_of(&o));
+        assert!(stderr_of(&o).contains("PHOENIX-PNP-071"), "{table:?}");
+    }
+    // one with rows next to one with none still describes the parts
+    let o = job_bare(
+        "toolpath-hash",
+        &[
+            "--packages",
+            "examples/packages.csv",
+            "--catalog",
+            p(&empty_parts),
+        ],
+    );
+    assert_eq!(o.status.code(), Some(0), "{}", stderr_of(&o));
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
+#[test]
+fn the_missing_table_is_judged_after_the_arguments_and_the_profile_and_before_the_files() {
+    // too few arguments and a profile that is not there are the mistakes of the person: exit 1
+    assert_eq!(
+        run_bare(&[
+            "toolpath-hash",
+            "examples/board.pos",
+            "examples/feeders.csv"
+        ])
+        .status
+        .code(),
+        Some(1)
+    );
+    assert_eq!(
+        run_bare(&[
+            "toolpath-hash",
+            "examples/board.pos",
+            "examples/feeders.csv",
+            "no_such_profile.cfg"
+        ])
+        .status
+        .code(),
+        Some(1)
+    );
+    // with a profile and no table the job is refused before its files are read, whatever they are
+    let o = run_bare(&[
+        "toolpath-hash",
+        "no_such_parts.pos",
+        "no_such_feeders.csv",
+        PROFILE,
+    ]);
+    assert_eq!(o.status.code(), Some(2), "{}", stderr_of(&o));
+    assert!(stderr_of(&o).contains("PHOENIX-PNP-071"));
+    // and with a table the same files are the mistake that they are
+    let o = run_bare(&[
+        "toolpath-hash",
+        "no_such_parts.pos",
+        "no_such_feeders.csv",
+        PROFILE,
+        "--packages",
+        "examples/packages.csv",
+    ]);
+    assert_eq!(o.status.code(), Some(1), "{}", stderr_of(&o));
+    // no table comes before a feeder that is short of parts: the job is not even read
+    let dir = temp("no_tables_short");
+    let feeders = dir.join("feeders.csv");
+    std::fs::write(
+        &feeders,
+        EXAMPLE_FEEDERS.replace("F1,10k,R_0603,-20,10,100", "F1,10k,R_0603,-20,10,2"),
+    )
+    .unwrap();
+    let o = run_bare(&["driver-run", "examples/board.pos", p(&feeders), PROFILE]);
+    assert_eq!(o.status.code(), Some(2));
+    assert!(
+        stderr_of(&o).contains("PHOENIX-PNP-071"),
+        "{}",
+        stderr_of(&o)
+    );
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
+#[test]
+fn the_library_asks_for_a_table_with_a_row_and_the_plain_planning_stays_open() {
+    let none = Catalog::new();
+    let tables = JobTables {
+        catalog: &none,
+        lots: None,
+    };
+    let e = require_tables(&tables).unwrap_err();
+    assert_eq!(e.code, Code::JobNoTables);
+    assert_eq!(e.code.label(), "PHOENIX-PNP-071");
+    let mut packages = Catalog::new();
+    packages
+        .add_packages("package,height_mm\nR_0603,0.5\n")
+        .unwrap();
+    assert!(require_tables(&JobTables {
+        catalog: &packages,
+        lots: None
+    })
+    .is_ok());
+    let mut parts = Catalog::new();
+    parts
+        .add_parts("value,package,height_mm\n10k,R_0603,0.5\n")
+        .unwrap();
+    assert!(require_tables(&JobTables {
+        catalog: &parts,
+        lots: None
+    })
+    .is_ok());
+    // a table with only its header is no table
+    let mut header = Catalog::new();
+    header.add_packages("package,height_mm\n").unwrap();
+    assert!(require_tables(&JobTables {
+        catalog: &header,
+        lots: None
+    })
+    .is_err());
+}
+
+#[test]
+fn whichever_tables_are_given_the_job_is_started_only_with_one_that_has_a_row() {
+    // a fixed seed: the same cases every run
+    let mut state: u64 = 0x39_0071;
+    let mut next = move || {
+        state = state
+            .wrapping_mul(6_364_136_223_846_793_005)
+            .wrapping_add(1_442_695_040_888_963_407);
+        (state >> 33) as usize
+    };
+    let dir = temp("no_tables_fuzz");
+    let empty_packages = dir.join("packages.csv");
+    std::fs::write(&empty_packages, "package,height_mm\n").unwrap();
+    let empty_parts = dir.join("parts.csv");
+    std::fs::write(&empty_parts, "value,package,height_mm\n").unwrap();
+    for case in 0..24 {
+        let command = ["driver-run", "toolpath-hash"][next() % 2];
+        let lang = Lang::ALL[next() % 8];
+        // none, packages, catalog, both, an empty one of each, and an empty one next to a whole one
+        let (extra, whole): (Vec<&str>, bool) = match next() % 7 {
+            0 => (vec![], false),
+            1 => (vec!["--packages", "examples/packages.csv"], true),
+            2 => (vec!["--catalog", "examples/catalog.csv"], true),
+            3 => (
+                vec![
+                    "--packages",
+                    "examples/packages.csv",
+                    "--catalog",
+                    "examples/catalog.csv",
+                ],
+                true,
+            ),
+            4 => (vec!["--packages", p(&empty_packages)], false),
+            5 => (vec!["--catalog", p(&empty_parts)], false),
+            _ => (
+                vec![
+                    "--catalog",
+                    p(&empty_parts),
+                    "--packages",
+                    "examples/packages.csv",
+                ],
+                true,
+            ),
+        };
+        let mut args = extra.clone();
+        args.extend(["--lang", lang.code()]);
+        let o = job_bare(command, &args);
+        let said = format!("case {case}: {command} {args:?}: {}", stderr_of(&o));
+        if whole {
+            assert_eq!(o.status.code(), Some(0), "{said}");
+        } else {
+            assert_eq!(o.status.code(), Some(2), "{said}");
+            assert!(
+                stderr_of(&o).contains(Code::JobNoTables.message(lang)),
+                "{said}"
+            );
+        }
+    }
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
+// ---- the height of the place of each part, measured from the bed
+
+fn placement_at(reference: &str) -> Placement {
+    Placement {
+        reference: reference.into(),
+        feeder: "F1".into(),
+        pick: (-20.0, 10.0),
+        x: 10.0,
+        y: 20.0,
+        rotation: 0.0,
+        nozzle_pick_deg: 0.0,
+        nozzle_place_deg: 0.0,
+        nozzle: 0,
+        batch: 0,
+        z_place: None,
+    }
+}
+
+#[test]
+fn the_height_of_the_place_of_each_part_is_the_board_plus_the_part() {
+    let mut placements = vec![placement_at("R1"), placement_at("C1"), placement_at("U1")];
+    let placed = vec![
+        at("R1", 0.5, (0.0, 0.0), (0.0, 0.0), None),
+        at("C1", 0.5, (0.0, 0.0), (0.0, 0.0), None),
+        at("U1", 0.9, (0.0, 0.0), (0.0, 0.0), None),
+    ];
+    assign_place_heights(&mut placements, &placed, 1.6).unwrap();
+    let z: Vec<Option<f64>> = placements.iter().map(|p| p.z_place).collect();
+    assert_eq!(z, vec![Some(2.1), Some(2.1), Some(2.5)]);
+    // with another board the same parts are put down higher or lower, each by the same amount
+    assign_place_heights(&mut placements, &placed, 3.2).unwrap();
+    assert_eq!(placements[2].z_place, Some(3.2 + 0.9));
+    // no placements and no parts is no work
+    assert!(assign_place_heights(&mut [], &[], 1.6).is_ok());
+}
+
+#[test]
+fn a_height_that_is_not_a_number_or_a_list_that_does_not_fit_gives_no_height_at_all() {
+    let placed = vec![
+        at("R1", 0.5, (0.0, 0.0), (0.0, 0.0), None),
+        at("C1", f64::NAN, (0.0, 0.0), (0.0, 0.0), None),
+    ];
+    let mut placements = vec![placement_at("R1"), placement_at("C1")];
+    let e = assign_place_heights(&mut placements, &placed, 1.6).unwrap_err();
+    assert_eq!(e.code, Code::ZPlaceOffContact);
+    assert!(e.to_string().contains("C1"), "{e}");
+    // nothing was given, not even to the part that was fine
+    assert!(placements.iter().all(|p| p.z_place.is_none()));
+    // a thickness that is not a number gives none either
+    let ok = vec![at("R1", 0.5, (0.0, 0.0), (0.0, 0.0), None)];
+    let mut one = vec![placement_at("R1")];
+    assert!(assign_place_heights(&mut one, &ok, f64::INFINITY).is_err());
+    assert!(one[0].z_place.is_none());
+    // a list with another number of parts than of placements is not the job
+    let mut one = vec![placement_at("R1")];
+    let two = vec![
+        at("R1", 0.5, (0.0, 0.0), (0.0, 0.0), None),
+        at("C1", 0.5, (0.0, 0.0), (0.0, 0.0), None),
+    ];
+    let e = assign_place_heights(&mut one, &two, 1.6).unwrap_err();
+    assert_eq!(e.code, Code::ZPlaceOffContact);
+    assert!(one[0].z_place.is_none());
+}
+
+#[test]
+fn a_placement_with_its_own_height_is_put_down_there_and_one_without_takes_the_one_of_the_profile()
+{
+    let profile = eh3d_phoenix_pnp::gcodedriver::DriverProfile::parse(&marlin_text()).unwrap();
+    let plain = placement_at("R1");
+    let mut own = placement_at("R1");
+    own.z_place = Some(3.1);
+    let lines = eh3d_phoenix_pnp::toolpath::script(&profile, std::slice::from_ref(&plain)).unwrap();
+    assert!(lines.iter().any(|l| l.contains("Z2.300")), "{lines:?}");
+    assert!(!lines.iter().any(|l| l.contains("Z3.100")), "{lines:?}");
+    let lines = eh3d_phoenix_pnp::toolpath::script(&profile, &[own.clone()]).unwrap();
+    assert!(lines.iter().any(|l| l.contains("Z3.100")), "{lines:?}");
+    assert!(!lines.iter().any(|l| l.contains("Z2.300")), "{lines:?}");
+    // the height of the pick and the height of travel are the ones of the profile in both
+    assert!(lines.iter().any(|l| l.contains("Z0.700")), "{lines:?}");
+    assert!(lines.iter().any(|l| l.contains("Z10.000")), "{lines:?}");
+    // a part with its height and a part without it, one after the other
+    let both = eh3d_phoenix_pnp::toolpath::script(&profile, &[plain, own]).unwrap();
+    assert!(both.iter().any(|l| l.contains("Z2.300")), "{both:?}");
+    assert!(both.iter().any(|l| l.contains("Z3.100")), "{both:?}");
+    // a height outside the limits of Z of the profile, or one that is not a number, is refused
+    for bad in [41.0, -1.0, f64::NAN, f64::INFINITY, f64::NEG_INFINITY] {
+        let mut p = placement_at("R1");
+        p.z_place = Some(bad);
+        assert!(
+            eh3d_phoenix_pnp::toolpath::script(&profile, &[p]).is_err(),
+            "{bad}"
+        );
+    }
+}
+
+#[test]
+fn the_height_per_part_is_off_by_default_and_is_a_key_that_is_read_and_checked() {
+    assert!(!MachineConfig::parse("").unwrap().z_place_per_part);
+    assert!(
+        MachineConfig::parse("z_place_per_part = yes\n")
+            .unwrap()
+            .z_place_per_part
+    );
+    assert!(
+        !MachineConfig::parse("z_place_per_part = off\n")
+            .unwrap()
+            .z_place_per_part
+    );
+    assert!(MachineConfig::parse("z_place_per_part = maybe\n").is_err());
+    assert!(eh3d_phoenix_pnp::config::KEYS.contains(&"z_place_per_part"));
+    // the example file says the default and is read as the default
+    let example = std::fs::read_to_string(root().join("examples/machine.cfg")).unwrap();
+    assert!(example.contains("z_place_per_part = no"));
+    assert!(!MachineConfig::parse(&example).unwrap().z_place_per_part);
+}
+
+/// The script that `toolpath-hash` writes for the example board with the given settings and table of packages.
+fn script_with(settings: &str, table: &str, name: &str) -> (Output, String, PathBuf) {
+    let dir = temp(name);
+    let script = dir.join("lines.gcode");
+    let (o, work) = job_with(
+        "toolpath-hash",
+        settings,
+        Some(table),
+        &["--script-out", p(&script)],
+    );
+    let text = std::fs::read_to_string(&script).unwrap_or_default();
+    let _ = std::fs::remove_dir_all(&work);
+    (o, text, dir)
+}
+
+const REAL_HEIGHTS: &str = "package,height_mm\nR_0603,0.5\nC_0603,0.5\nLED_0603,0.6\nQFN-32,0.9\n";
+
+#[test]
+fn with_the_height_per_part_each_part_is_put_down_at_its_own_height_and_without_it_at_the_one_of_the_profile(
+) {
+    let (o, off, dir) = script_with("", REAL_HEIGHTS, "zpp_off");
+    assert_eq!(o.status.code(), Some(0), "{}", out(&o));
+    assert!(off.contains("Z2.300"), "{off}");
+    assert!(!off.contains("Z2.100") && !off.contains("Z2.500"), "{off}");
+    let _ = std::fs::remove_dir_all(&dir);
+    let (o, on, dir) = script_with("z_place_per_part = yes\n", REAL_HEIGHTS, "zpp_on");
+    assert_eq!(o.status.code(), Some(0), "{}", out(&o));
+    // the board is 1.6 and the parts are 0.5 and 0.9 tall
+    assert!(on.contains("Z2.100") && on.contains("Z2.500"), "{on}");
+    assert!(!on.contains("Z2.300"), "{on}");
+    // the same lines every time, and others than the ones of the one height
+    let (_, again, dir2) = script_with("z_place_per_part = yes\n", REAL_HEIGHTS, "zpp_again");
+    assert_eq!(on, again);
+    assert_ne!(on, off);
+    let _ = std::fs::remove_dir_all(&dir);
+    let _ = std::fs::remove_dir_all(&dir2);
+    // `no` is the default: the same lines as with no key
+    let (_, said_no, dir) = script_with("z_place_per_part = no\n", REAL_HEIGHTS, "zpp_no");
+    assert_eq!(said_no, off);
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
+#[test]
+fn the_height_per_part_lets_through_parts_that_the_one_height_of_the_profile_refuses_and_nothing_else(
+) {
+    // every part 5 mm tall: the nozzle touches it at 6.6 on the board, and the example profile says 2.3
+    let table = "package,height_mm\nR_0603,5\nC_0603,5\nLED_0603,5\nQFN-32,5\n";
+    let dir = temp("zpp_tall");
+    let prof = dir.join("tall.cfg");
+    let text = marlin_text()
+        .replace("z_pick_mm = 0.7", "z_pick_mm = 5")
+        .replace("z_travel_mm = 10", "z_travel_mm = 30");
+    std::fs::write(&prof, text).unwrap();
+    let packages = dir.join("packages.csv");
+    std::fs::write(&packages, table).unwrap();
+    let off = dir.join("off.cfg");
+    std::fs::write(&off, "").unwrap();
+    let on = dir.join("on.cfg");
+    std::fs::write(&on, "z_place_per_part = yes\n").unwrap();
+    let script = dir.join("lines.gcode");
+    let job = |config: &Path, extra: &[&str]| {
+        let mut args = vec![
+            "toolpath-hash",
+            "examples/board.pos",
+            "examples/feeders.csv",
+            p(&prof),
+            "--packages",
+            p(&packages),
+            "--config",
+            p(config),
+        ];
+        args.extend(extra);
+        run(&args)
+    };
+    let refused = job(&off, &[]);
+    assert_eq!(refused.status.code(), Some(2), "{}", out(&refused));
+    assert!(stderr_of(&refused).contains("PHOENIX-PNP-064"));
+    let o = job(&on, &["--script-out", p(&script)]);
+    assert_eq!(o.status.code(), Some(0), "{}{}", out(&o), stderr_of(&o));
+    let lines = std::fs::read_to_string(&script).unwrap();
+    assert!(
+        lines.contains("Z6.600") && !lines.contains("Z2.300"),
+        "{lines}"
+    );
+    // a pick that is not at the height of the part is still refused
+    let low = dir.join("low.cfg");
+    std::fs::write(
+        &low,
+        marlin_text()
+            .replace("z_pick_mm = 0.7", "z_pick_mm = 0.1")
+            .replace("z_travel_mm = 10", "z_travel_mm = 30"),
+    )
+    .unwrap();
+    let o = run(&[
+        "toolpath-hash",
+        "examples/board.pos",
+        "examples/feeders.csv",
+        p(&low),
+        "--packages",
+        p(&packages),
+        "--config",
+        p(&on),
+    ]);
+    assert_eq!(o.status.code(), Some(2), "{}", out(&o));
+    assert!(
+        stderr_of(&o).contains("PHOENIX-PNP-063"),
+        "{}",
+        stderr_of(&o)
+    );
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
+#[test]
+fn the_height_per_part_does_not_relax_the_checks_of_the_heights_of_travel() {
+    // a part too tall for the height of travel (PHOENIX-PNP-061), by both commands
+    for command in ["driver-run", "toolpath-hash"] {
+        let (o, dir) = job_with(
+            command,
+            "board_thickness_mm = 9\nz_place_per_part = yes\n",
+            None,
+            &[],
+        );
+        assert_eq!(o.status.code(), Some(2), "{command}: {}", out(&o));
+        assert!(stderr_of(&o).contains("PHOENIX-PNP-061"), "{command}");
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+    // a tall part that the head would hit on its way (PHOENIX-PNP-062), with `z_check_uses_positions` as it was
+    let table = "package,height_mm,body_long_mm,body_short_mm\nPA,5,2,1\nPB,5,2,1\n";
+    let careful = two_tall_parts(
+        "zpp_far_careful",
+        "z_place_per_part = yes\n",
+        table,
+        &marlin_text(),
+    );
+    assert_eq!(careful.status.code(), Some(2), "{}", out(&careful));
+    assert!(stderr_of(&careful).contains("PHOENIX-PNP-062"));
+    // the key that looks at the places is read as before
+    assert!(
+        !MachineConfig::parse("z_place_per_part = yes\n")
+            .unwrap()
+            .z_check_uses_positions
+    );
+}
+
+#[test]
+fn whatever_the_heights_of_the_parts_each_one_is_put_down_at_the_board_plus_its_own_height() {
+    // a fixed seed: the same heights every run
+    let mut state: u64 = 0x39_0206;
+    let mut next = move || {
+        state = state
+            .wrapping_mul(6_364_136_223_846_793_005)
+            .wrapping_add(1_442_695_040_888_963_407);
+        (state >> 33) as usize
+    };
+    // the library, with many parts and any height from 0 to 20 mm
+    for _ in 0..50 {
+        let count = 1 + next() % 40;
+        let heights: Vec<f64> = (0..count).map(|_| (next() % 2001) as f64 / 100.0).collect();
+        let board = (1 + next() % 200) as f64 / 10.0;
+        let placed: Vec<PlacedPart> = heights
+            .iter()
+            .enumerate()
+            .map(|(i, h)| at(&format!("R{i}"), *h, (0.0, 0.0), (0.0, 0.0), None))
+            .collect();
+        let mut placements: Vec<Placement> =
+            (0..count).map(|i| placement_at(&format!("R{i}"))).collect();
+        assign_place_heights(&mut placements, &placed, board).unwrap();
+        for (placement, h) in placements.iter().zip(&heights) {
+            assert_eq!(placement.z_place, Some(board + h));
+            assert!(placement.z_place.unwrap() >= board);
+        }
+        // a taller part is never put down lower than a flatter one
+        for a in 0..count {
+            for b in 0..count {
+                if heights[a] > heights[b] {
+                    assert!(placements[a].z_place > placements[b].z_place);
+                }
+            }
+        }
+    }
+    // the command, with heights that the pick of the profile allows (0.7 within 0.5)
+    let dir = temp("zpp_fuzz");
+    for round in 0..8 {
+        let (r, c, u) = (30 + next() % 80, 30 + next() % 80, 30 + next() % 80);
+        let table = format!(
+            "package,height_mm\nR_0603,{:.2}\nC_0603,{:.2}\nLED_0603,0.60\nQFN-32,{:.2}\n",
+            r as f64 / 100.0,
+            c as f64 / 100.0,
+            u as f64 / 100.0
+        );
+        let script = dir.join(format!("lines{round}.gcode"));
+        let (o, work) = job_with(
+            "toolpath-hash",
+            "z_place_per_part = yes\n",
+            Some(table.as_str()),
+            &["--script-out", p(&script)],
+        );
+        assert_eq!(
+            o.status.code(),
+            Some(0),
+            "round {round}: {}{}",
+            out(&o),
+            stderr_of(&o)
+        );
+        let lines = std::fs::read_to_string(&script).unwrap();
+        for h in [r, c, u] {
+            let want = format!("Z{:.3}", 1.6 + h as f64 / 100.0);
+            assert!(
+                lines.contains(&want),
+                "round {round}: {want} is not in {lines}"
+            );
+        }
+        let _ = std::fs::remove_dir_all(&work);
+    }
     let _ = std::fs::remove_dir_all(&dir);
 }

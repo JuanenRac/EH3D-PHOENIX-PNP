@@ -267,8 +267,9 @@ pub fn job_options(args: &mut Vec<String>) -> Result<JobOptions, String> {
     })
 }
 
-/// The tables that give the height of each part for the check of the heights of the job: `--packages` (a table of packages) and `--catalog` (a table of parts), both optional. With none,
-/// every part has the height `default_height_mm` of the configuration.
+/// The tables that give the height and the footprint of each part of the job: `--packages` (a table of packages) and `--catalog` (a table of parts). One of them is needed with at least
+/// one row: `job_of` refuses a job that was given none (`PHOENIX-PNP-071`, exit code 2). A row with no height takes `default_height_mm`; a package that no table names stops the job
+/// (`PHOENIX-PNP-067`).
 pub fn job_catalog(
     args: &mut Vec<String>,
     cfg: &MachineConfig,
@@ -312,6 +313,10 @@ pub fn job_of(
     tables: toolpath::JobTables,
     lang: Lang,
 ) -> Result<eh3d_phoenix_pnp::plan::Plan, String> {
+    // a job is never started without a table that says the height and the footprint of its parts: nothing is read or planned before that is known
+    if let Err(e) = toolpath::require_tables(&tables) {
+        return fail(e.localized(lang));
+    }
     let parts = read_text(&args[0], cfg.max_file_bytes)?;
     let feeders = read_text(&args[1], cfg.max_file_bytes)?;
     let job =
@@ -447,7 +452,7 @@ fn run_on<L: Link>(
     }
 }
 
-/// `driver-run PARTS FEEDERS PROFILE [--side top|bottom] [--board-width MM] [--origin-x MM] [--fault ...] [--seed S] [--script-out F] [--log-out F] [--partial] [--packages F] [--catalog F] [--lots F]`: plans the board, turns the plan into the lines of
+/// `driver-run PARTS FEEDERS PROFILE [--side top|bottom] [--board-width MM] [--origin-x MM] [--fault ...] [--seed S] [--script-out F] [--log-out F] [--partial] (--packages F | --catalog F) [--lots F]`: plans the board, turns the plan into the lines of
 /// the profile and sends them to a SIMULATED controller of the dialect of the profile, with its timeouts, retries and stop.
 pub fn driver_run(mut args: Vec<String>) -> Result<(), String> {
     let (lang, cfg) = language_and_config(&mut args)?;

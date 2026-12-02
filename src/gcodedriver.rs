@@ -1443,7 +1443,7 @@ impl DriverProfile {
             Op::Dwell(self.pump_settle_ms),
             Op::Move(z(self.z_travel), self.feed_z),
             Op::Move(at(place_x, place_y, turn_place), self.feed_travel),
-            Op::Move(z(self.z_place), self.feed_z),
+            Op::Move(z(p.z_place.unwrap_or(self.z_place)), self.feed_z),
             Op::Actuator(self.pump.clone(), false),
         ]);
         if !self.release.is_empty() {

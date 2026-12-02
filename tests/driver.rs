@@ -37,6 +37,7 @@ fn placement(reference: &str, pick: (f64, f64), at: (f64, f64), rot: f64) -> Pla
         nozzle_place_deg: rot.rem_euclid(360.0),
         nozzle: 0,
         batch: 0,
+        z_place: None,
     }
 }
 
