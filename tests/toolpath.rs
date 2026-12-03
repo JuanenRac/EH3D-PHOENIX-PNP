@@ -486,6 +486,7 @@ fn at(
         pick,
         at: place,
         body,
+        tip_z_mm: 0.0,
     }
 }
 
@@ -2006,4 +2007,30 @@ fn whatever_the_heights_of_the_parts_each_one_is_put_down_at_the_board_plus_its_
         let _ = std::fs::remove_dir_all(&work);
     }
     let _ = std::fs::remove_dir_all(&dir);
+}
+
+#[test]
+fn a_tip_that_hangs_lower_takes_room_off_the_height_of_travel_and_a_shorter_one_gives_none() {
+    let one = |height: f64, tip: f64| {
+        let mut part = at("A", height, (0.0, 0.0), (0.0, 0.0), None);
+        part.tip_z_mm = tip;
+        part
+    };
+    // alone: the board 1.6 + the part 7 + the margin 1 = 9.6 under 10, but not under 10 less 0.5
+    assert!(check_heights_at(10.0, 1.6, 1.0, &[one(7.0, 0.0)], false).is_ok());
+    let e = check_heights_at(10.0, 1.6, 1.0, &[one(7.0, 0.5)], false)
+        .unwrap_err()
+        .to_string();
+    assert!(
+        e.contains("PHOENIX-PNP-061") && e.contains("hangs lower"),
+        "{e}"
+    );
+    assert!(check_heights_at(10.0, 1.6, 1.0, &[one(7.5, -2.0)], false).is_err());
+    // against a part placed before: 3 mm stands up to 5.6, and a part of 4 mm is carried down to 6, or to 5.5 on the longer tip
+    let before = one(3.0, 0.0);
+    assert!(check_heights_at(10.0, 1.6, 1.0, &[before.clone(), one(4.0, 0.0)], false).is_ok());
+    let e = check_heights_at(10.0, 1.6, 1.0, &[before, one(4.0, 0.5)], false)
+        .unwrap_err()
+        .to_string();
+    assert!(e.contains("PHOENIX-PNP-062"), "{e}");
 }

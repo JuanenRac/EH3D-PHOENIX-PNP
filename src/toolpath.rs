@@ -73,6 +73,8 @@ pub struct PlacedPart {
     pub at: (f64, f64),
     /// The long and the short side of the body, when known.
     pub body: Option<(f64, f64)>,
+    /// How much lower the tip that carries the part hangs than the reference tip (`DriverProfile::nozzle_tip_z`); it takes room off the height of travel. A shorter tip (below 0) gives none back.
+    pub tip_z_mm: f64,
 }
 
 /// The parts of a plan, in the order they are placed: the height of each part from the tables (its own row, else the one of its package, else `default_height_mm`), the place it is picked and
@@ -82,6 +84,7 @@ fn placed_parts(
     board: &[parts::Part],
     catalog: &Catalog,
     cfg: &MachineConfig,
+    profile: &DriverProfile,
 ) -> Vec<PlacedPart> {
     let defaults = cfg.part_defaults();
     placements
@@ -96,6 +99,7 @@ fn placed_parts(
                 pick: p.pick,
                 at: (p.x, p.y),
                 body: part.and_then(|part| catalog.body_size(part)),
+                tip_z_mm: profile.nozzle_tip_z(p.nozzle),
             }
         })
         .collect()
@@ -145,6 +149,7 @@ pub fn check_heights(
             pick: (0.0, 0.0),
             at: (0.0, 0.0),
             body: None,
+            tip_z_mm: 0.0,
         })
         .collect();
     check_heights_at(z_travel_mm, board_thickness_mm, clearance_mm, &parts, false)
@@ -165,11 +170,19 @@ pub fn check_heights_at(
     for (index, part) in placed.iter().enumerate() {
         let (reference, height) = (&part.reference, part.height_mm);
         let alone = board_thickness_mm + height + clearance_mm;
-        if alone > z_travel_mm + SLACK {
+        // a longer tip carries its part that much lower
+        let hang = part.tip_z_mm.max(0.0);
+        let room = z_travel_mm - hang;
+        if alone > room + SLACK {
+            let tip = if hang > 0.0 {
+                format!(" less the {} mm that the tip hangs lower", num(hang))
+            } else {
+                String::new()
+            };
             return Err(PnpError::new(
                 Code::ZPartTooTall,
                 format!(
-                    "{reference}: the board {} mm + the part {} mm + the margin {} mm = {} mm is over z_travel_mm {} mm",
+                    "{reference}: the board {} mm + the part {} mm + the margin {} mm = {} mm is over z_travel_mm {} mm{tip}",
                     num(board_thickness_mm),
                     num(height),
                     num(clearance_mm),
@@ -178,7 +191,7 @@ pub fn check_heights_at(
                 ),
             ));
         }
-        let bottom = z_travel_mm - height;
+        let bottom = room - height;
         // the highest of the parts placed before that the carried part would reach and whose place its path does not clear (the first of them among equals)
         let mut in_the_way: Option<&PlacedPart> = None;
         for other in &placed[..index] {
@@ -617,7 +630,7 @@ pub fn plan_job_traced(
         nozzles: profile.nozzles,
     })
     .map_err(|e| e.localized(lang))?;
-    let placed = placed_parts(&planned.placements, &board, catalog, cfg);
+    let placed = placed_parts(&planned.placements, &board, catalog, cfg, profile);
     check_heights_at(
         profile.z_travel,
         cfg.board_thickness_mm,

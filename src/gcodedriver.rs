@@ -107,6 +107,9 @@ const LISTS: [&str; 7] = [
 /// The most nozzles a head has (the same range as `nozzles`).
 const MAX_NOZZLES: usize = 6;
 
+/// The most that the tip of a nozzle may hang lower or higher than the reference tip, in millimetres.
+const MAX_TIP_MM: f64 = 50.0;
+
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Dialect {
     Marlin,
@@ -397,6 +400,9 @@ pub struct DriverProfile {
     pub nozzle_select: String,
     /// Where each nozzle is from the first one, in X and Y (millimetres): the nozzle (counted from 1), then the offset. A nozzle with no entry has none.
     pub nozzle_offsets: Vec<(usize, f64, f64)>,
+    /// How much lower the tip of a nozzle hangs than the reference tip, in millimetres (positive: a longer tip): the nozzle (counted from 1), then the height. It is the optional fourth cell
+    /// of `nozzle_offset`; a nozzle with no entry has none. It is added to the height of the head at the pick and at the place of that nozzle.
+    pub nozzle_z_offsets: Vec<(usize, f64)>,
     pub command_timeout_s: f64,
     pub move_timeout_s: f64,
     pub connect_timeout_s: f64,
@@ -688,6 +694,7 @@ impl Default for DriverProfile {
             nozzles: 1,
             nozzle_select: String::new(),
             nozzle_offsets: Vec::new(),
+            nozzle_z_offsets: Vec::new(),
             command_timeout_s: 5.0,
             move_timeout_s: 30.0,
             connect_timeout_s: 10.0,
@@ -987,17 +994,18 @@ impl DriverProfile {
                 if !started.contains(&"nozzle_offset") {
                     started.push("nozzle_offset");
                     self.nozzle_offsets.clear();
+                    self.nozzle_z_offsets.clear();
                 }
                 if self.nozzle_offsets.len() >= MAX_NOZZLES {
                     return Err(err(Fault::TooMany(MAX_NOZZLES)));
                 }
                 let bad = || {
                     err(Fault::BadValue(
-                        "nozzle (from 1) | offset in X (mm) | offset in Y (mm)".into(),
+                        "nozzle (from 1) | offset in X (mm) | offset in Y (mm) | optional: how much lower the tip hangs (mm)".into(),
                     ))
                 };
                 let parts: Vec<&str> = v.split('|').map(str::trim).collect();
-                if parts.len() != 3 {
+                if !(3..=4).contains(&parts.len()) {
                     return Err(bad());
                 }
                 let nozzle: usize = parts[0].parse().map_err(|_| bad())?;
@@ -1017,6 +1025,13 @@ impl DriverProfile {
                 }
                 if self.nozzle_offsets.iter().any(|(n, _, _)| *n == nozzle) {
                     return Err(err(Fault::Duplicate));
+                }
+                if let Some(cell) = parts.get(3) {
+                    let dz = mm(cell)?;
+                    if !(-MAX_TIP_MM..=MAX_TIP_MM).contains(&dz) {
+                        return Err(err(Fault::OutOfRange(-MAX_TIP_MM, MAX_TIP_MM)));
+                    }
+                    self.nozzle_z_offsets.push((nozzle, dz));
                 }
                 self.nozzle_offsets.push((nozzle, dx, dy));
             }
@@ -1132,6 +1147,16 @@ impl DriverProfile {
                 "nozzle_offset",
                 "an offset is given for a nozzle that the profile does not have (see nozzles)",
             ));
+        }
+        for (_, dz) in &self.nozzle_z_offsets {
+            for z in [self.z_pick + dz, self.z_place + dz] {
+                if !(self.limit_z_min..=self.limit_z_max).contains(&z) || z > self.z_travel {
+                    return Err(order(
+                        "nozzle_offset",
+                        "with the height of a tip, a pick or a place is outside the limits of Z or over the height of travel",
+                    ));
+                }
+            }
         }
         if self.park_x.is_some() != self.park_y.is_some() {
             let key = if self.park_x.is_some() {
@@ -1360,6 +1385,14 @@ impl DriverProfile {
             .map_or((0.0, 0.0), |(_, dx, dy)| (*dx, *dy))
     }
 
+    /// How much lower the tip of the nozzle `nozzle` (from 0) hangs than the reference tip; none for a nozzle that has no height in its entry.
+    pub fn nozzle_tip_z(&self, nozzle: usize) -> f64 {
+        self.nozzle_z_offsets
+            .iter()
+            .find(|(n, _)| *n == nozzle + 1)
+            .map_or(0.0, |(_, dz)| *dz)
+    }
+
     /// The steps that take the head to its park place after a job: first up to the height of travel, then over the place in X and Y. Empty when the profile names no park place.
     pub fn park_ops(&self) -> Vec<Op> {
         let (Some(x), Some(y)) = (self.park_x, self.park_y) else {
@@ -1407,6 +1440,8 @@ impl DriverProfile {
         let select = (self.nozzles > 1 && !self.nozzle_select.is_empty()).then_some(p.nozzle);
         // the head goes where the nozzle that works ends over the pick and the place: its offset is taken off the place of the head
         let (dx, dy) = self.nozzle_offset(p.nozzle);
+        // a tip that hangs lower reaches the part with the head that much higher
+        let tip = self.nozzle_tip_z(p.nozzle);
         let (pick_x, pick_y) = (p.pick.0 - dx, p.pick.1 - dy);
         let (place_x, place_y) = (p.x - dx, p.y - dy);
         let turn = (p.nozzle_place_deg - p.nozzle_pick_deg).rem_euclid(360.0);
@@ -1438,12 +1473,12 @@ impl DriverProfile {
         ops.extend(select.map(Op::Select));
         ops.extend([
             Op::Move(at(pick_x, pick_y, turn_pick), self.feed_travel),
-            Op::Move(z(self.z_pick), self.feed_z),
+            Op::Move(z(self.z_pick + tip), self.feed_z),
             Op::Actuator(self.pump.clone(), true),
             Op::Dwell(self.pump_settle_ms),
             Op::Move(z(self.z_travel), self.feed_z),
             Op::Move(at(place_x, place_y, turn_place), self.feed_travel),
-            Op::Move(z(p.z_place.unwrap_or(self.z_place)), self.feed_z),
+            Op::Move(z(p.z_place.unwrap_or(self.z_place) + tip), self.feed_z),
             Op::Actuator(self.pump.clone(), false),
         ]);
         if !self.release.is_empty() {
