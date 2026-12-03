@@ -15,6 +15,8 @@ use crate::bom::{normalize_value, OrderLine};
 use crate::catalog::Catalog;
 use crate::feeding::FeederSpec;
 use crate::parts::csv_field;
+use crate::polarity::has_direction;
+use crate::rotation::glob_match;
 use std::collections::BTreeMap;
 
 /// What the feeders hold of one line of the bill.
@@ -239,4 +241,71 @@ pub fn check(lines: &[OrderLine], feeders: &[FeederSpec], catalog: Option<&Catal
         }
     }
     report
+}
+
+/// A line of the bill whose parts have a direction (a diode, an LED, a chip with a mark for its first pin) and what the settings say of the turn of its package.
+#[derive(Debug, Clone, PartialEq)]
+pub struct Direction {
+    pub value: String,
+    pub package: String,
+    /// The references of the line that have a direction.
+    pub references: Vec<String>,
+    /// The angle that the first rule of `rotation` that matches the package adds; none when no rule matches it.
+    pub rotation_deg: Option<f64>,
+}
+
+impl Direction {
+    /// A line with a direction whose package no rule of rotation names: the angle of its parts is the one the table of positions gives.
+    pub fn without_rule(&self) -> bool {
+        self.rotation_deg.is_none()
+    }
+}
+
+/// The lines of the bill that have a direction, in the order of the bill. A part has a direction when its reference or its package matches the lists `polarity_refs` and
+/// `polarity_packages` of the settings (as `polarity-sheet` takes it); the turn of a package is the offset of the first rule `rotation` that matches it. Nothing is decided here.
+pub fn directions(
+    lines: &[OrderLine],
+    polarity_refs: &[String],
+    polarity_packages: &[String],
+    rotation_rules: &[(String, f64)],
+) -> Vec<Direction> {
+    lines
+        .iter()
+        .filter_map(|l| {
+            let references: Vec<String> = l
+                .references
+                .iter()
+                .filter(|r| has_direction(r, &l.package, polarity_refs, polarity_packages))
+                .cloned()
+                .collect();
+            if references.is_empty() {
+                return None;
+            }
+            let package = l.package.trim();
+            let rotation_deg = rotation_rules
+                .iter()
+                .find(|(pattern, _)| glob_match(pattern.trim(), package))
+                .map(|(_, deg)| *deg);
+            Some(Direction {
+                value: l.value.clone(),
+                package: l.package.clone(),
+                references,
+                rotation_deg,
+            })
+        })
+        .collect()
+}
+
+/// One sentence for each line with a direction whose package no rule of rotation names.
+pub fn directions_text(found: &[Direction]) -> String {
+    let mut out = String::new();
+    for d in found.iter().filter(|d| d.without_rule()) {
+        out.push_str(&format!(
+            "{} {}: has a direction ({}) and no rule of rotation names its package\n",
+            d.value.trim(),
+            d.package.trim(),
+            d.references.join(", ")
+        ));
+    }
+    out
 }
