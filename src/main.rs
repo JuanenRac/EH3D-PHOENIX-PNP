@@ -138,6 +138,7 @@ const HELP: &str = "phoenix-pnp: pick and place assembly
   phoenix-pnp queue-run QUEUE [--only NAME] [--config F]   makes the jobs one board at a time on the simulated machine, writing the queue after every board; a job whose plan was not confirmed is not run (queue_confirm)
   phoenix-pnp nozzle-calibrate FILE [--config F] [--lang CODE]   the runout of the nozzle tip from readings at several angles (angle_deg,x_mm,y_mm)
   phoenix-pnp bom-order BOM [--boards N] [--spare-percent P] [--spare-min N] [--parts PARTS] [--have FEEDERS] [--out F] [--config F] [--lang CODE]   the parts to buy for N boards, with a spare (less what the feeders already hold)
+  phoenix-pnp bom-feeders BOM FEEDERS [--boards N] [--spare-percent P] [--parts PARTS] [--packages F] [--out F] [--config F] [--lang CODE]   whether the feeders that are switched on hold what the bill of materials needs for N boards and, with --packages (also the table that import-openpnp writes), whether every package of the bill has a row; exits with 2 when a line is short, has no feeder or has no package
   phoenix-pnp stock PARTS FEEDERS [--boards N] [--side top|bottom] [--out F] [--config F] [--lang CODE]   whether the feeders hold enough parts for N boards, kind by kind; exits with 2 when some fall short
   phoenix-pnp nozzle-life FILE [--warn N] [--reset TIP] [--config F] [--lang CODE]   the parts each nozzle tip has placed (a file kept beside the configuration); exits with 2 when a tip is at or over the warning level
   phoenix-pnp feeder-teach strip|tray [places and counts] | --measures FILE [--lang CODE]   the pitch and the angle of a strip or a tray from places measured on the machine
@@ -419,6 +420,7 @@ fn run(mut args: Vec<String>) -> Result<(), String> {
         "panelize" => cmd_tools::panelize(args),
         "polarity-sheet" => cmd_tools::polarity_sheet(args),
         "bom-order" => cmd_tools::bom_order(args),
+        "bom-feeders" => cmd_tools::bom_feeders(args),
         "feeder-teach" => cmd_tools::feeder_teach(args),
         "stock" => cmd_tools::stock(args),
         "nozzle-life" => cmd_tools::nozzle_life(args),

@@ -11,6 +11,7 @@ pub mod assist;
 pub mod boardstats;
 pub mod bom;
 pub mod bomcost;
+pub mod bomfeed;
 pub mod bommerge;
 pub mod busy;
 pub mod calibrate;
