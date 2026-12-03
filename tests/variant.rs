@@ -677,7 +677,9 @@ fn a_rule_with_a_variant_matches_nothing_when_no_panel_gives_the_variants() {
     assert_eq!(v.report.unmatched, [2]);
     // a part of a single board has no unit and so no variant
     let single = apply(&parsed(), None, &vrules("dnp,*,,,radio\n"));
-    assert!(single.dnp.is_empty() && single.report.unmatched == [2]);
+    // C3 is the part that the table itself marks as not to be mounted
+    assert_eq!(refs(&single.dnp), ["C3"]);
+    assert_eq!(single.report.unmatched, [2]);
 }
 
 #[test]
