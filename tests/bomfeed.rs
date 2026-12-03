@@ -391,7 +391,7 @@ fn the_directions_of_the_bill_say_which_lines_have_no_rule_of_rotation_for_their
         .collect();
     assert_eq!(
         names,
-        vec![("QFN-32", vec!["U1"]), ("LED_0603", vec!["D1"])]
+        vec![("LED_0603", vec!["D1"]), ("QFN-32", vec!["U1"])]
     );
     assert!(found.iter().all(|d| d.without_rule()));
     // a rule that names the package gives its angle, the first rule that matches wins and a rule for another package changes nothing
@@ -401,8 +401,8 @@ fn the_directions_of_the_bill_say_which_lines_have_no_rule_of_rotation_for_their
         ("R_*".to_string(), 45.0),
     ];
     let found = directions(&bill, &refs, &packages, &rules);
-    assert_eq!(found[0].rotation_deg, Some(90.0));
-    assert_eq!(found[1].rotation_deg, None);
+    assert_eq!(found[0].rotation_deg, None);
+    assert_eq!(found[1].rotation_deg, Some(90.0));
     let said = directions_text(&found);
     assert!(
         said.contains(
