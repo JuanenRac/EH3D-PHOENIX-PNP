@@ -129,6 +129,7 @@ pub mod toolvalues;
 pub mod tower;
 pub mod units;
 pub mod vacuumcal;
+pub mod variant;
 pub mod vision;
 pub mod visionsim;
 pub mod wiring;

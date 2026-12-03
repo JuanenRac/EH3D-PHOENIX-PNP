@@ -7,6 +7,7 @@ use crate::cli_args::{finish, flag, num};
 use crate::cmd_nodes::fail;
 use crate::cmd_tools::language_and_config;
 use crate::commands::{read_text, refuse_same_file};
+use eh3d_phoenix_pnp::bom::Bom;
 use eh3d_phoenix_pnp::config::MAX_CONFIG_BYTES;
 use eh3d_phoenix_pnp::error::{Lang, PnpError};
 use eh3d_phoenix_pnp::msg8::say;
@@ -14,7 +15,7 @@ use eh3d_phoenix_pnp::parts::parse_all;
 use eh3d_phoenix_pnp::revision;
 use eh3d_phoenix_pnp::{
     boardstats, changeover, configdiff, deplete, exchange, fwdiff, jobdiff, machsheet, partsdiff,
-    queuestock, refill, report,
+    queuestock, refill, report, variant,
 };
 
 /// `parts-diff FIRST SECOND [--tol MM] [--rot-tol DEG] [--out F]`: what changed between two tables of parts, part by part (added, removed, moved, turned, another value, another package,
@@ -433,5 +434,98 @@ pub fn queue_changeover(mut args: Vec<String>) -> Result<(), String> {
             "{} reels have to be changed or put in between the jobs",
             found.work
         ))
+    }
+}
+
+/// `variant-build PARTS RULES [--bom BOM --bom-out F] [--parts-out F]`: the table of parts (and, with `--bom`, the bill of materials) of a variant of a board, after the rules of a table
+/// (`dnp`, `fit` and `set`). The table goes to the screen or to `--parts-out`, the bill to `--bom-out` (never over a file that exists or that was read). The exit code is 2 when a rule
+/// matches no part.
+pub fn variant_build(mut args: Vec<String>) -> Result<(), String> {
+    let (lang, cfg) = language_and_config(&mut args)?;
+    let parts_out = flag(&mut args, "--parts-out")?;
+    let bom_path = flag(&mut args, "--bom")?;
+    let bom_out = flag(&mut args, "--bom-out")?;
+    finish(&args, 2)?;
+    let (parts_path, rules_path) = match (args.first(), args.get(1)) {
+        (Some(a), Some(b)) => (a.clone(), b.clone()),
+        _ => return Err("variant-build needs a table of parts and a table of rules".into()),
+    };
+    if bom_path.is_some() != bom_out.is_some() {
+        return Err(
+            "--bom and --bom-out go together: the bill of the variant is written to a file".into(),
+        );
+    }
+    let l = |e: PnpError| e.localized(lang);
+    let parsed = parse_all(&read_text(&parts_path, cfg.max_file_bytes)?, &cfg.profile)?;
+    let rules = variant::parse_rules(&read_text(&rules_path, cfg.max_file_bytes)?).map_err(l)?;
+    let bom = match &bom_path {
+        Some(p) => Some(Bom::parse(&read_text(p, cfg.max_file_bytes)?, cfg.max_parts).map_err(l)?),
+        None => None,
+    };
+    let made = variant::apply(&parsed, bom.as_ref(), &rules);
+    let r = &made.report;
+    let summary_row: [&str; 8] = [
+        "{left} parts left out, {brought} brought in, {set} fields set; {refs} references and {lines} lines taken out of the bill of materials",
+        "{left} piezas fuera, {brought} incorporadas, {set} campos fijados; {refs} referencias y {lines} líneas retiradas de la lista de materiales",
+        "{left} Teile ausgelassen, {brought} aufgenommen, {set} Felder gesetzt; {refs} Referenzen und {lines} Zeilen aus der Stückliste entfernt",
+        "{left} composants écartés, {brought} ajoutés, {set} champs définis ; {refs} références et {lines} lignes retirées de la nomenclature",
+        "{left} componenti esclusi, {brought} inclusi, {set} campi impostati; {refs} riferimenti e {lines} righe tolti dalla distinta base",
+        "{left} 個の部品を除外、{brought} 個を追加、{set} 個の項目を設定。部品表から参照 {refs} 件と {lines} 行を削除しました",
+        "排除 {left} 个元件，加入 {brought} 个，设置 {set} 个字段；从物料清单中移除 {refs} 个位号和 {lines} 行",
+        "{left} componentes deixados de fora, {brought} incluídos, {set} campos definidos; {refs} referências e {lines} linhas retiradas da lista de materiais",
+    ];
+    let unmatched_row: [&str; 8] = [
+        "the rule of line {line} matches no part",
+        "la regla de la línea {line} no coincide con ninguna pieza",
+        "die Regel in Zeile {line} trifft auf kein Teil zu",
+        "la règle de la ligne {line} ne correspond à aucun composant",
+        "la regola della riga {line} non corrisponde a nessun componente",
+        "{line} 行目のルールに一致する部品がありません",
+        "第 {line} 行的规则没有匹配任何元件",
+        "a regra da linha {line} não corresponde a nenhum componente",
+    ];
+    let mut said = vec![say(
+        lang,
+        &summary_row,
+        &[
+            ("left", r.left_out.to_string()),
+            ("brought", r.brought_in.to_string()),
+            ("set", r.set.to_string()),
+            ("refs", r.bom_references_gone.to_string()),
+            ("lines", r.bom_lines_gone.to_string()),
+        ],
+    )];
+    for line in &r.unmatched {
+        said.push(say(lang, &unmatched_row, &[("line", line.to_string())]));
+    }
+    let mut inputs = vec![parts_path.clone(), rules_path.clone()];
+    if let Some(p) = &bom_path {
+        inputs.push(p.clone());
+    }
+    let csv = variant::parts_csv(&made);
+    match &parts_out {
+        Some(o) => {
+            for s in &said {
+                println!("{s}");
+            }
+            refuse_same_file(&inputs, o)?;
+            report::write_new(o, &csv).map_err(l)?;
+            println!("written to {o}");
+        }
+        None => {
+            print!("{csv}");
+            for s in &said {
+                eprintln!("{s}");
+            }
+        }
+    }
+    if let (Some(o), Some(b)) = (&bom_out, &made.bom) {
+        refuse_same_file(&inputs, o)?;
+        report::write_new(o, &variant::bom_csv(b)).map_err(l)?;
+        println!("written to {o}");
+    }
+    match r.problems() {
+        0 => Ok(()),
+        n => fail(format!("{n} rules match no part")),
     }
 }

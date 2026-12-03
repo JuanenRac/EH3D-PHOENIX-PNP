@@ -129,6 +129,7 @@ const HELP: &str = "phoenix-pnp: pick and place assembly
   phoenix-pnp feeder-deplete FEEDERS --state F [--out F] [--config F] [--lang CODE]   the table of feeders as it stands after the job of a saved state: what is left in each feeder and the next place of each strip; exits with 2 when a feeder is low or empty
   phoenix-pnp table-revision FILE [--config F]   the revision of a table (16 hexadecimal digits of its content, whatever its line ends): a write that carries it, as feeder-refill --out F --revision TOKEN, replaces the file only if the file still has that revision
   phoenix-pnp feeder-return FEEDERS ID [--parts N] [--out F] [--revision TOKEN] [--config F] [--lang CODE]   the table of feeders after parts that were taken and not placed went back to their reel (1 unless --parts says more); only a tape, a tube or a bulk feeder takes parts back
+  phoenix-pnp variant-build PARTS RULES [--parts-out F] [--bom BOM --bom-out F] [--config F] [--lang CODE]   the table of parts (and the bill of materials) of a variant of a board after the rules of a table `action,match,field,value` (dnp and fit leave parts out and bring them back, set gives another value or package); exits with 2 when a rule matches no part
   phoenix-pnp feeder-refill FEEDERS REFILLS [--out F] [--revision TOKEN] [--config F] [--lang CODE]   the table of feeders after reels were changed: REFILLS is a table id,count[,x,y] with a row for each feeder that got a new reel (the count of the new reel and, for a strip, where its first part is); everything else in the table is kept
   phoenix-pnp queue-add QUEUE NAME SOURCE FEEDERS [--panel] [--boards N] [--side top|bottom] [--config F] [--packages F] [--catalog F] [--relative] [--revision TOKEN]   puts a job (a table of parts, or a panel with --panel) at the end of a queue of jobs
   phoenix-pnp queue-status QUEUE [--check] [--config F]   the jobs of the queue and what became of each; --check plans the ones still to be made and exits with 2 when one cannot run now
@@ -343,6 +344,7 @@ fn run(mut args: Vec<String>) -> Result<(), String> {
         "feeder-deplete" => cmd_more::feeder_deplete(args),
         "feeder-refill" => cmd_more::feeder_refill(args),
         "feeder-return" => cmd_more::feeder_return(args),
+        "variant-build" => cmd_more::variant_build(args),
         "package-gen" => cmd_tools::package_gen(args),
         "package-kicad" => cmd_tools::package_kicad(args),
         "place-learn" => cmd_tools::place_learn(args),
