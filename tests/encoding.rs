@@ -3,10 +3,10 @@
 //! be saved again as UTF-8.
 
 use eh3d_phoenix_pnp::config::MachineConfig;
-use eh3d_phoenix_pnp::error::{Code, Lang};
+use eh3d_phoenix_pnp::error::{Code, Lang, Notice, UTF8_BOM_REMOVED};
 use eh3d_phoenix_pnp::gui::toolbox::{Tool, Toolbox};
 use eh3d_phoenix_pnp::gui::workspace::{read_file, Workspace};
-use eh3d_phoenix_pnp::parts::decode_text;
+use eh3d_phoenix_pnp::parts::{decode_text, decode_text_noted};
 use std::path::PathBuf;
 use std::process::{Command, Output};
 
@@ -223,7 +223,7 @@ fn the_commands_refuse_utf16_and_latin1_with_the_code_and_read_utf8_with_a_mark(
         stderr_of(&o)
     );
     assert!(!stderr_of(&o).contains("read as Latin-1"));
-    // the mark of UTF-8 changes nothing
+    // the mark of UTF-8 changes nothing of what is read; the report adds one line that tells it
     let marked = dir.join("marked.pos");
     std::fs::write(&marked, with_mark(&example("board.pos"))).unwrap();
     let o = run(&[
@@ -232,7 +232,179 @@ fn the_commands_refuse_utf16_and_latin1_with_the_code_and_read_utf8_with_a_mark(
         "examples/feeders.csv",
     ]);
     assert!(o.status.success(), "{}", stderr_of(&o));
-    assert_eq!(o.stdout, plain.stdout);
+    let told = Notice::utf8_bom_removed(marked.to_str().unwrap()).line(Lang::En) + "\n";
+    let mut expected = String::from_utf8(plain.stdout.clone()).unwrap();
+    expected.push_str(&told);
+    assert_eq!(String::from_utf8(o.stdout).unwrap(), expected);
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
+#[test]
+fn the_decoder_says_whether_it_took_the_mark_off_and_the_text_is_the_same() {
+    let text = "ref,val\nR1,10k\n";
+    let plain = decode_text_noted(text.as_bytes().to_vec()).unwrap();
+    assert!(!plain.bom_removed);
+    assert_eq!(plain.text, text);
+    let marked = decode_text_noted(with_mark(text)).unwrap();
+    assert!(marked.bom_removed);
+    assert_eq!(marked.text, plain.text);
+    // a mark and nothing else, and an empty file
+    let only = decode_text_noted(vec![0xEF, 0xBB, 0xBF]).unwrap();
+    assert!(only.bom_removed && only.text.is_empty());
+    assert!(!decode_text_noted(Vec::new()).unwrap().bom_removed);
+    // only the mark at the start counts: one inside the text is the text
+    let inside = decode_text_noted("a\u{feff}b".as_bytes().to_vec()).unwrap();
+    assert!(!inside.bom_removed);
+    assert_eq!(inside.text, "a\u{feff}b");
+    // what is refused is refused as before, with or without a mark
+    let mut latin = with_mark("10 ");
+    latin.push(0xB5);
+    assert_eq!(decode_text_noted(latin).unwrap_err().code, Code::NotUtf8);
+    assert_eq!(
+        decode_text_noted(utf16(text, true, true)).unwrap_err().code,
+        Code::NotUtf8
+    );
+    // decode_text gives the same text
+    assert_eq!(decode_text(with_mark(text)), Ok(text.to_string()));
+}
+
+#[test]
+fn the_notice_has_a_stable_code_and_is_told_in_eight_languages_with_the_name_of_the_file() {
+    let n = Notice::utf8_bom_removed("parts.csv");
+    assert_eq!(UTF8_BOM_REMOVED, "utf8_bom_removed");
+    assert_eq!(n.code, "utf8_bom_removed");
+    let mut said = std::collections::BTreeSet::new();
+    for lang in Lang::ALL {
+        let text = n.text(lang);
+        assert!(text.contains("parts.csv"), "{}: {text}", lang.code());
+        assert!(!text.contains('{'), "{}: {text}", lang.code());
+        assert_eq!(n.line(lang), format!("notice utf8_bom_removed: {text}"));
+        said.insert(text);
+    }
+    assert_eq!(said.len(), 8);
+    assert!(n.text(Lang::Pt).contains("ficheiro"));
+    let json = n.json();
+    assert_eq!(json["code"], "utf8_bom_removed");
+    assert_eq!(json["file"], "parts.csv");
+    assert_eq!(json["message"], n.text(Lang::En));
+}
+
+#[test]
+fn a_command_tells_each_marked_file_once_in_its_language_and_a_plain_file_says_nothing() {
+    let dir = scratch("notice");
+    let board = dir.join("board.pos");
+    let feeders = dir.join("feeders.csv");
+    std::fs::write(&board, with_mark(&example("board.pos"))).unwrap();
+    std::fs::write(&feeders, with_mark(&example("feeders.csv"))).unwrap();
+    let (b, f) = (board.to_str().unwrap(), feeders.to_str().unwrap());
+    let o = run(&["preflight", b, f]);
+    assert!(o.status.success(), "{}", stderr_of(&o));
+    let out = String::from_utf8(o.stdout).unwrap();
+    assert_eq!(out.matches("notice utf8_bom_removed: ").count(), 2, "{out}");
+    assert!(out.contains(b) && out.contains(f), "{out}");
+    let o = run(&["preflight", b, f, "--lang", "pt"]);
+    let out = String::from_utf8(o.stdout).unwrap();
+    assert!(out.contains("ficheiro"), "{out}");
+    let o = run(&["preflight", b, f, "--lang", "de"]);
+    assert!(String::from_utf8(o.stdout)
+        .unwrap()
+        .contains("Byte-Order-Mark"));
+    let o = run(&["preflight", "examples/board.pos", "examples/feeders.csv"]);
+    assert!(!String::from_utf8(o.stdout).unwrap().contains("notice"));
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
+#[test]
+fn the_report_of_a_simulated_job_holds_the_notice_in_json_csv_and_text_and_has_none_otherwise() {
+    let dir = scratch("report");
+    let board = dir.join("board.pos");
+    std::fs::write(&board, with_mark(&example("board.pos"))).unwrap();
+    let b = board.to_str().unwrap();
+    let paths: Vec<String> = ["a.json", "a.csv", "a.txt", "p.json", "p.csv", "p.txt"]
+        .iter()
+        .map(|n| dir.join(n).to_str().unwrap().to_string())
+        .collect();
+    let o = run(&[
+        "simulate",
+        b,
+        "examples/feeders.csv",
+        "--report",
+        &paths[0],
+        "--report-csv",
+        &paths[1],
+        "--report-text",
+        &paths[2],
+    ]);
+    assert!(o.status.success(), "{}", stderr_of(&o));
+    let json: serde_json::Value =
+        serde_json::from_str(&std::fs::read_to_string(&paths[0]).unwrap()).unwrap();
+    let notices = json["work"]["notices"].as_array().unwrap();
+    assert_eq!(notices.len(), 1, "{notices:?}");
+    assert_eq!(notices[0]["code"], "utf8_bom_removed");
+    assert_eq!(notices[0]["file"], b);
+    let csv = std::fs::read_to_string(&paths[1]).unwrap();
+    assert_eq!(
+        csv.matches("\nnotice,utf8_bom_removed,").count(),
+        1,
+        "{csv}"
+    );
+    let text = std::fs::read_to_string(&paths[2]).unwrap();
+    assert!(text.contains("notice utf8_bom_removed: "), "{text}");
+    // the same board with no mark: nothing is told
+    let o = run(&[
+        "simulate",
+        "examples/board.pos",
+        "examples/feeders.csv",
+        "--report",
+        &paths[3],
+        "--report-csv",
+        &paths[4],
+        "--report-text",
+        &paths[5],
+    ]);
+    assert!(o.status.success(), "{}", stderr_of(&o));
+    let json: serde_json::Value =
+        serde_json::from_str(&std::fs::read_to_string(&paths[3]).unwrap()).unwrap();
+    assert_eq!(json["work"]["notices"].as_array().unwrap().len(), 0);
+    assert!(!std::fs::read_to_string(&paths[4])
+        .unwrap()
+        .contains("notice,"));
+    assert!(!std::fs::read_to_string(&paths[5])
+        .unwrap()
+        .contains("notice utf8_bom_removed"));
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
+#[test]
+fn bom_feeders_and_variant_build_tell_the_mark_and_read_the_same() {
+    let dir = scratch("tools");
+    let bom = dir.join("bom.csv");
+    std::fs::write(&bom, with_mark(&example("bom.csv"))).unwrap();
+    let o = run(&[
+        "bom-feeders",
+        bom.to_str().unwrap(),
+        "examples/feeders.csv",
+        "--packages",
+        "examples/packages.csv",
+    ]);
+    assert!(o.status.success(), "{}", stderr_of(&o));
+    let out = String::from_utf8(o.stdout).unwrap();
+    assert!(
+        out.contains("4 lines for 1 boards: 4 covered, 0 short"),
+        "{out}"
+    );
+    assert_eq!(out.matches("notice utf8_bom_removed: ").count(), 1, "{out}");
+    let rules = dir.join("rules.csv");
+    std::fs::write(&rules, with_mark("action,match,field,value\ndnp,R1,,\n")).unwrap();
+    let o = run(&[
+        "variant-build",
+        "examples/board.pos",
+        rules.to_str().unwrap(),
+    ]);
+    assert!(o.status.success(), "{}", stderr_of(&o));
+    assert!(stderr_of(&o).contains("notice utf8_bom_removed: "));
+    // the table that is printed is the one of the variant, with no notice in it
+    assert!(!String::from_utf8(o.stdout).unwrap().contains("notice"));
     let _ = std::fs::remove_dir_all(&dir);
 }
 

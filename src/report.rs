@@ -3,7 +3,7 @@
 //! decided when an error stopped the job. It is made from the finished (or stopped) job, as a text in a language, as sections of the CSV of the statistics, as JSON and as a page of HTML
 //! that holds everything it shows (no script, no picture and nothing from outside).
 
-use crate::error::{Code, Lang, PnpError};
+use crate::error::{Code, Lang, Notice, PnpError};
 use crate::job::{Action, Job, Phase, Status};
 use crate::model::{Machine, Offset};
 use serde_json::{json, Value};
@@ -32,6 +32,8 @@ pub struct ReportInput {
     pub life: Option<crate::nozzlelife::NozzleLife>,
     /// The specification sheet of the machine (`machine-sheet`); the report shows it when at least one field is given. None: the report says nothing of the machine.
     pub machine: Option<crate::machsheet::MachineSheet>,
+    /// What the files that the command read had that is told (`utf8_bom_removed`); the window gives none.
+    pub notices: Vec<Notice>,
 }
 
 /// What the job did with a nozzle tip and how worn the tip is.
@@ -116,6 +118,8 @@ pub struct WorkReport {
     pub pending: usize,
     pub dnp: Vec<String>,
     pub checks: Vec<ReportCheck>,
+    /// What the files read had that is told apart from the findings (`utf8_bom_removed`), once for each file.
+    pub notices: Vec<Notice>,
     pub seconds_total: f64,
     pub seconds_pick: f64,
     pub seconds_align: f64,
@@ -303,6 +307,7 @@ pub fn build(job: &Job, input: &ReportInput) -> WorkReport {
         pending,
         dnp: input.dnp.clone(),
         checks: input.checks.clone(),
+        notices: input.notices.clone(),
         seconds_total,
         seconds_pick: us_to_s(t.pick_us),
         seconds_align: us_to_s(t.align_us),
@@ -933,7 +938,7 @@ impl WorkReport {
         out.push(errors);
 
         let mut findings = section(word(K::Findings, lang));
-        if self.checks.is_empty() {
+        if self.checks.is_empty() && self.notices.is_empty() {
             findings.lines.push(word(K::NoneWord, lang).to_string());
         }
         for c in &self.checks {
@@ -943,6 +948,9 @@ impl WorkReport {
                 c.source,
                 c.message
             ));
+        }
+        for n in &self.notices {
+            findings.lines.push(n.line(lang));
         }
         for t in self.tip_life.iter().filter(|t| t.worn) {
             findings.lines.push(format!(
@@ -1109,6 +1117,7 @@ impl WorkReport {
             },
             "dnp": self.dnp,
             "findings": self.checks.iter().map(|c| json!({"severity": c.severity, "source": c.source, "message": c.message})).collect::<Vec<_>>(),
+            "notices": self.notices.iter().map(Notice::json).collect::<Vec<_>>(),
             "put_aside": self.put_aside.iter().map(|(r, why)| json!({"reference": r, "reason": why})).collect::<Vec<_>>(),
             "left_out": self.left_out.iter().map(|(r, why)| json!({"reference": r, "reason": why})).collect::<Vec<_>>()
         });
@@ -1247,6 +1256,13 @@ impl WorkReport {
                 "finding,{},{},,,,,,\n",
                 csv_field(&format!("{}:{}", c.severity, c.source)),
                 csv_field(&c.message)
+            ));
+        }
+        for n in &self.notices {
+            out.push_str(&format!(
+                "notice,{},{},,,,,,\n",
+                csv_field(n.code),
+                csv_field(&n.text(Lang::En))
             ));
         }
         for (r, why) in &self.left_out {

@@ -6,7 +6,7 @@
 use crate::cli_args::{finish, flag, num};
 use crate::cmd_nodes::fail;
 use crate::cmd_tools::language_and_config;
-use crate::commands::{read_text, refuse_same_file};
+use crate::commands::{notices, read_text, refuse_same_file};
 use eh3d_phoenix_pnp::bom::Bom;
 use eh3d_phoenix_pnp::config::MAX_CONFIG_BYTES;
 use eh3d_phoenix_pnp::error::{Lang, PnpError};
@@ -498,6 +498,7 @@ pub fn variant_build(mut args: Vec<String>) -> Result<(), String> {
     for line in &r.unmatched {
         said.push(say(lang, &unmatched_row, &[("line", line.to_string())]));
     }
+    said.extend(notices().iter().map(|n| n.line(lang)));
     let mut inputs = vec![parts_path.clone(), rules_path.clone()];
     if let Some(p) = &bom_path {
         inputs.push(p.clone());

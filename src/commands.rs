@@ -9,7 +9,7 @@ use eh3d_phoenix_pnp::asidesheet;
 use eh3d_phoenix_pnp::catalog::Catalog;
 use eh3d_phoenix_pnp::compare;
 use eh3d_phoenix_pnp::config::{MachineConfig, OrderStrategy, MAX_CONFIG_BYTES};
-use eh3d_phoenix_pnp::error::{Code, Lang, PnpError};
+use eh3d_phoenix_pnp::error::{Code, Lang, Notice, PnpError};
 use eh3d_phoenix_pnp::exchange;
 use eh3d_phoenix_pnp::export;
 use eh3d_phoenix_pnp::feeding::{self, FeederSpec, Picks};
@@ -61,8 +61,37 @@ pub fn read_text(path: &str, max: u64) -> Result<String, String> {
         .to_string());
     }
     let bytes = fs::read(path).map_err(|e| format!("{path}: {e}"))?;
-    eh3d_phoenix_pnp::parts::decode_text(bytes)
-        .map_err(|e| PnpError::new(e.code, format!("{path}: {}", e.detail)).to_string())
+    let decoded = eh3d_phoenix_pnp::parts::decode_text_noted(bytes)
+        .map_err(|e| PnpError::new(e.code, format!("{path}: {}", e.detail)).to_string())?;
+    if decoded.bom_removed {
+        note(Notice::utf8_bom_removed(path));
+    }
+    Ok(decoded.text)
+}
+
+thread_local! {
+    /// What the files read so far had that is told in the report of the command (never in a window), once for each file.
+    static NOTICES: RefCell<Vec<Notice>> = const { RefCell::new(Vec::new()) };
+}
+
+/// Keeps a notice for the report of the command; the same notice of the same file is kept once.
+fn note(notice: Notice) {
+    NOTICES.with(|n| {
+        let mut n = n.borrow_mut();
+        if !n.contains(&notice) {
+            n.push(notice);
+        }
+    });
+}
+
+/// The notices of the files read so far, in the order they were read.
+pub fn notices() -> Vec<Notice> {
+    NOTICES.with(|n| n.borrow().clone())
+}
+
+/// The notices as lines of a text report, in a language.
+pub fn notice_lines(lang: Lang) -> String {
+    notices().iter().map(|n| n.line(lang) + "\n").collect()
 }
 
 /// Writes beside and renames, so that a failure leaves the old file whole.
@@ -450,6 +479,7 @@ fn make_plan(p: &Prepared) -> Result<Planned, String> {
 
 fn stop_on_errors(p: &Prepared, planned: &Planned, partial: bool) -> Result<(), String> {
     print!("{}", to_text(&planned.checks));
+    print!("{}", notice_lines(p.c.lang));
     if has_errors(&planned.checks) && !partial {
         return Err(crate::cmd_nodes::not_passed(
             PnpError::new(
@@ -1213,6 +1243,7 @@ pub fn simulate(mut args: Vec<String>) -> Result<(), String> {
             .collect(),
         life: life_before,
         machine: Some(eh3d_phoenix_pnp::machsheet::from_config(&p.c.cfg)),
+        notices: notices(),
     };
     let mut job = Job::new(planned.plan, p.feeders.clone(), p.c.cfg.clone()).map_err(l)?;
     if let Some(settings) = vision {

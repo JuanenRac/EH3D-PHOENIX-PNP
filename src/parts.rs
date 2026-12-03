@@ -218,26 +218,43 @@ pub fn csv_field(text: &str) -> String {
     }
 }
 
-/// The text of the bytes of a file, which must be UTF-8: a byte order mark of UTF-8 is taken off without a word, and an empty file is an empty text. UTF-16 (with a byte order mark, or
+/// The text of the bytes of a file, which must be UTF-8: a byte order mark of UTF-8 is taken off (`decode_text_noted` says that it was), and an empty file is an empty text. UTF-16 (with a byte order mark, or
 /// found by its NUL bytes), Latin-1 and any other bytes that are not UTF-8 are refused with `PHOENIX-PNP-072` (`Code::NotUtf8`): a file saved in another encoding has to be saved again as
 /// UTF-8, so that a value with an omega or a micro sign is never read as something else.
 pub fn decode_text(bytes: Vec<u8>) -> Result<String, PnpError> {
+    decode_text_noted(bytes).map(|d| d.text)
+}
+
+/// A text read from the bytes of a file, and whether a UTF-8 byte order mark was taken off its start.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Decoded {
+    pub text: String,
+    pub bom_removed: bool,
+}
+
+/// What `decode_text` does, and it says whether the byte order mark of UTF-8 was taken off, so that a command can tell it in its report. The text is the same.
+pub fn decode_text_noted(bytes: Vec<u8>) -> Result<Decoded, PnpError> {
     let refuse =
-        |why: String| -> Result<String, PnpError> { Err(PnpError::new(Code::NotUtf8, why)) };
+        |why: String| -> Result<Decoded, PnpError> { Err(PnpError::new(Code::NotUtf8, why)) };
     if matches!(bytes.as_slice(), [0xFF, 0xFE, ..] | [0xFE, 0xFF, ..]) {
         return refuse(
             "the file is UTF-16 text (it starts with a byte order mark); save it again as UTF-8"
                 .to_string(),
         );
     }
-    let body = bytes.strip_prefix(&[0xEF, 0xBB, 0xBF]).unwrap_or(&bytes);
+    let stripped = bytes.strip_prefix(&[0xEF, 0xBB, 0xBF]);
+    let bom_removed = stripped.is_some();
+    let body = stripped.unwrap_or(&bytes);
     if let Some(at) = body.iter().position(|&b| b == 0) {
         return refuse(format!(
             "the file has a NUL byte at byte {at}, as UTF-16 text has; save it again as UTF-8"
         ));
     }
     match std::str::from_utf8(body) {
-        Ok(text) => Ok(text.to_string()),
+        Ok(text) => Ok(Decoded {
+            text: text.to_string(),
+            bom_removed,
+        }),
         Err(e) => refuse(format!(
             "the file is not UTF-8 (byte {} is not valid, as in Latin-1 text); save it again as UTF-8",
             e.valid_up_to()

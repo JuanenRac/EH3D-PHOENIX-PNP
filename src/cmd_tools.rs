@@ -5,7 +5,7 @@
 
 use crate::cli_args::{finish, flag, num, switch};
 use crate::cmd_nodes::fail;
-use crate::commands::{read_text, refuse_same_file, write_atomic};
+use crate::commands::{notice_lines, read_text, refuse_same_file, write_atomic};
 use eh3d_phoenix_pnp::bom::{
     buy_after_stock, buy_csv, compare, order as bom_order_lines, order_csv, Bom,
 };
@@ -832,6 +832,7 @@ pub fn bom_feeders(mut args: Vec<String>) -> Result<(), String> {
         )
     );
     print!("{}", found.text());
+    print!("{}", notice_lines(lang));
     if let Some(out) = out_path {
         let mut inputs = vec![bom_path, feeders_path];
         inputs.extend(parts_path);
