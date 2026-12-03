@@ -37,3 +37,7 @@ Thumbs.db
 .DS_Store
 .idea/
 .vscode/
+
+# private samples for the tests that read them (EH3D_CORPUS): never in the repository
+corpus_privado/
+*.sample.local
