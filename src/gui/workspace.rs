@@ -209,8 +209,8 @@ pub fn file_name(path: &Path) -> String {
         .map_or_else(|| "file".to_string(), |n| n.to_string_lossy().into_owned())
 }
 
-/// A text file no larger than `max` bytes. UTF-16 with a byte order mark is decoded; text that is not UTF-8 is read as Latin-1, and the second value says so.
-pub fn read_file(path: &Path, max: u64) -> Result<(String, bool), String> {
+/// A text file no larger than `max` bytes. It must be UTF-8 (a byte order mark of UTF-8 is taken off); UTF-16 and Latin-1 are refused with `PHOENIX-PNP-072`.
+pub fn read_file(path: &Path, max: u64) -> Result<String, String> {
     let name = file_name(path);
     let meta = std::fs::metadata(path).map_err(|e| format!("{name}: {e}"))?;
     if meta.len() > max {
@@ -221,7 +221,8 @@ pub fn read_file(path: &Path, max: u64) -> Result<(String, bool), String> {
         .to_string());
     }
     let bytes = std::fs::read(path).map_err(|e| format!("{name}: {e}"))?;
-    Ok(crate::parts::decode_text(bytes))
+    crate::parts::decode_text(bytes)
+        .map_err(|e| PnpError::new(e.code, format!("{name}: {}", e.detail)).to_string())
 }
 
 /// The plan with what it was made from and the checks of it.
@@ -418,7 +419,7 @@ impl Workspace {
     /// Takes a file by its path. A panel brings its boards, which are read from the folder of the panel.
     pub fn load_path(&mut self, path: &Path) -> Result<FileKind, String> {
         let name = file_name(path);
-        let (text, _latin1) = read_file(path, self.cfg.max_file_bytes)?;
+        let text = read_file(path, self.cfg.max_file_bytes)?;
         let kind = classify(&name, &text).ok_or_else(|| format!("{name}: empty"))?;
         if kind == FileKind::Panel {
             self.load_panel(path, &text)?;
@@ -436,7 +437,7 @@ impl Workspace {
         let profile = self.cfg.profile.clone();
         let left_out: RefCell<Vec<Part>> = RefCell::new(Vec::new());
         let load = |file: &str| -> Result<Vec<Part>, String> {
-            let (board, _) = read_file(&base.join(file), max)?;
+            let board = read_file(&base.join(file), max)?;
             let parsed = parse_all(&board, &profile)?;
             left_out.borrow_mut().extend(parsed.dnp);
             Ok(parsed.parts)

@@ -607,7 +607,7 @@ impl Toolbox {
         self.notice.clear();
     }
 
-    /// Reads the text of the tool that is open from the file at `path_text`. A file over `MAX_TOOL_BYTES` is refused, and so is anything that is not text.
+    /// Reads the text of the tool that is open from the file at `path_text`. A file over `MAX_TOOL_BYTES` is refused, and so is anything that is not UTF-8 text.
     pub fn read_file(&mut self) -> bool {
         let path = self.path_text.trim().to_string();
         self.read_path(&path, false)
@@ -635,10 +635,8 @@ impl Toolbox {
                 ));
             }
             let bytes = std::fs::read(&path).map_err(|e| format!("{path}: {e}"))?;
-            match crate::parts::decode_text(bytes) {
-                (_, true) => Err(format!("{path}: the file is not UTF-8 or UTF-16 text")),
-                (text, false) => Ok(text),
-            }
+            crate::parts::decode_text(bytes)
+                .map_err(|e| PnpError::new(e.code, format!("{path}: {}", e.detail)).to_string())
         })();
         match read {
             Ok(text) => match if second {

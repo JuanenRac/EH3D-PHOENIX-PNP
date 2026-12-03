@@ -218,33 +218,30 @@ pub fn csv_field(text: &str) -> String {
     }
 }
 
-/// The text of the bytes of a file. UTF-16 with a byte order mark (what Windows programs and spreadsheets write as "Unicode text") is decoded, UTF-8 is taken as it is, and anything else is
-/// read as Latin-1; the second value says whether it was that last one, for the note.
-pub fn decode_text(bytes: Vec<u8>) -> (String, bool) {
-    let utf16 = |rest: &[u8], little: bool| -> String {
-        let (pairs, _) = rest.as_chunks::<2>();
-        let units: Vec<u16> = pairs
-            .iter()
-            .map(|c| {
-                if little {
-                    u16::from_le_bytes(*c)
-                } else {
-                    u16::from_be_bytes(*c)
-                }
-            })
-            .collect();
-        String::from_utf16_lossy(&units)
-    };
-    match bytes.as_slice() {
-        [0xFF, 0xFE, rest @ ..] => (utf16(rest, true), false),
-        [0xFE, 0xFF, rest @ ..] => (utf16(rest, false), false),
-        _ => match String::from_utf8(bytes) {
-            Ok(text) => (text, false),
-            Err(e) => (
-                e.into_bytes().iter().map(|&b| char::from(b)).collect(),
-                true,
-            ),
-        },
+/// The text of the bytes of a file, which must be UTF-8: a byte order mark of UTF-8 is taken off without a word, and an empty file is an empty text. UTF-16 (with a byte order mark, or
+/// found by its NUL bytes), Latin-1 and any other bytes that are not UTF-8 are refused with `PHOENIX-PNP-072` (`Code::NotUtf8`): a file saved in another encoding has to be saved again as
+/// UTF-8, so that a value with an omega or a micro sign is never read as something else.
+pub fn decode_text(bytes: Vec<u8>) -> Result<String, PnpError> {
+    let refuse =
+        |why: String| -> Result<String, PnpError> { Err(PnpError::new(Code::NotUtf8, why)) };
+    if matches!(bytes.as_slice(), [0xFF, 0xFE, ..] | [0xFE, 0xFF, ..]) {
+        return refuse(
+            "the file is UTF-16 text (it starts with a byte order mark); save it again as UTF-8"
+                .to_string(),
+        );
+    }
+    let body = bytes.strip_prefix(&[0xEF, 0xBB, 0xBF]).unwrap_or(&bytes);
+    if let Some(at) = body.iter().position(|&b| b == 0) {
+        return refuse(format!(
+            "the file has a NUL byte at byte {at}, as UTF-16 text has; save it again as UTF-8"
+        ));
+    }
+    match std::str::from_utf8(body) {
+        Ok(text) => Ok(text.to_string()),
+        Err(e) => refuse(format!(
+            "the file is not UTF-8 (byte {} is not valid, as in Latin-1 text); save it again as UTF-8",
+            e.valid_up_to()
+        )),
     }
 }
 

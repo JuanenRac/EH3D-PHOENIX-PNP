@@ -766,7 +766,7 @@ impl AppState {
     pub fn load_marks_path(&mut self, path: &Path) -> bool {
         let lang = self.ui.lang;
         let text = match super::workspace::read_file(path, self.ws.cfg.max_file_bytes) {
-            Ok((text, _)) => text,
+            Ok(text) => text,
             Err(e) => {
                 self.log.error(e);
                 return false;
