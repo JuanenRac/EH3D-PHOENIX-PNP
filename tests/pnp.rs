@@ -767,13 +767,25 @@ fn the_command_line_names_a_missing_file_a_bad_number_and_a_bad_side() {
 }
 
 #[test]
-fn the_parts_command_prints_every_part_in_millimetres_and_reads_a_file_that_is_not_utf8() {
+fn the_parts_command_prints_every_part_in_millimetres_and_refuses_a_file_that_is_not_utf8() {
     let dir = scratch("cli_parts");
     let file = dir.join("p.pos");
     let mut bytes = b"## Unit = inch, Angle = deg.\nR1 caf".to_vec();
     bytes.push(0xe9); // latin-1 e-acute: not UTF-8
     bytes.extend_from_slice(b" R_0603 1 1 0 top\n");
     std::fs::write(&file, bytes).unwrap();
+    let r = cli(&["parts", file.to_str().unwrap()]);
+    assert!(!r.status.success());
+    assert!(
+        String::from_utf8_lossy(&r.stderr).contains("PHOENIX-PNP-072"),
+        "{}",
+        String::from_utf8_lossy(&r.stderr)
+    );
+    // the same file in UTF-8 is read
+    let mut utf8 = b"## Unit = inch, Angle = deg.\nR1 caf".to_vec();
+    utf8.extend_from_slice("\u{e9}".as_bytes());
+    utf8.extend_from_slice(b" R_0603 1 1 0 top\n");
+    std::fs::write(&file, utf8).unwrap();
     let r = cli(&["parts", file.to_str().unwrap()]);
     assert!(r.status.success(), "{}", String::from_utf8_lossy(&r.stderr));
     let shown = String::from_utf8_lossy(&r.stdout).into_owned();
@@ -836,12 +848,12 @@ fn the_unit_in_the_header_of_a_position_column_is_the_unit_of_a_bare_number() {
 }
 
 #[test]
-fn a_latin1_file_is_noted_a_fractional_nozzle_count_is_refused_and_no_temporary_plan_is_left() {
+fn a_latin1_file_is_refused_a_fractional_nozzle_count_is_refused_and_no_temporary_plan_is_left() {
     let dir = scratch("cli_misc");
     let parts = dir.join("parts.csv");
     let feeders = dir.join("feeders.csv");
     let out = dir.join("plan.json");
-    // a value with the single byte 0xEA is not valid UTF-8 (it is a Latin-1 text)
+    // a value with the single byte 0xEA is not valid UTF-8 (it is a Latin-1 text): it is refused
     let mut bytes = format!("{HEAD}R1,10 k").into_bytes();
     bytes.push(0xEA);
     bytes.extend_from_slice(b",R,10,10,0,top\n");
@@ -853,8 +865,9 @@ fn a_latin1_file_is_noted_a_fractional_nozzle_count_is_refused_and_no_temporary_
         out.to_str().unwrap(),
     );
     let checked = cli(&["check", p, f]);
+    assert!(!checked.status.success());
     assert!(
-        String::from_utf8_lossy(&checked.stderr).contains("read as Latin-1"),
+        String::from_utf8_lossy(&checked.stderr).contains("PHOENIX-PNP-072"),
         "{}",
         String::from_utf8_lossy(&checked.stderr)
     );

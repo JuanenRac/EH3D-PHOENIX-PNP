@@ -124,10 +124,11 @@ pub enum Code {
     JobOrderBad = 69,
     JobTraceBroken = 70,
     JobNoTables = 71,
+    NotUtf8 = 72,
 }
 
 impl Code {
-    pub const ALL: [Code; 71] = [
+    pub const ALL: [Code; 72] = [
         Code::FileTooBig,
         Code::TooManyParts,
         Code::ConfigSyntax,
@@ -199,6 +200,7 @@ impl Code {
         Code::JobOrderBad,
         Code::JobTraceBroken,
         Code::JobNoTables,
+        Code::NotUtf8,
     ];
 
     pub fn number(self) -> u16 {
@@ -217,7 +219,7 @@ impl Code {
 }
 
 /// One row per code, in the order of `Code::ALL`; one column per language, in the order of `Lang::ALL`.
-static MESSAGES: [[&str; 8]; 71] = [
+static MESSAGES: [[&str; 8]; 72] = [
     [
         "The file is larger than the allowed size",
         "El archivo supera el tamaño permitido",
@@ -927,6 +929,16 @@ static MESSAGES: [[&str; 8]; 71] = [
         "ジョブにパッケージ表も部品表（--packages または --catalog）も与えられていないため、部品の高さとフットプリントが分かりません。ジョブは開始されません",
         "未给作业提供封装表或元件表（--packages 或 --catalog），因此不知道其元件的高度和封装：作业不会开始",
         "Não foi dada ao trabalho nenhuma tabela de encapsulamentos ou de peças (--packages ou --catalog), por isso não se conhecem a altura nem a pegada das suas peças: o trabalho não é iniciado",
+    ],
+    [
+        "The file is not UTF-8 text (UTF-16 and Latin-1 are refused): save it again as UTF-8",
+        "El fichero no es texto UTF-8 (se rechazan UTF-16 y Latin-1): guárdelo de nuevo en UTF-8",
+        "Die Datei ist kein UTF-8-Text (UTF-16 und Latin-1 werden abgelehnt): speichern Sie sie erneut als UTF-8",
+        "Le fichier n'est pas du texte UTF-8 (UTF-16 et Latin-1 sont refusés) : enregistrez-le de nouveau en UTF-8",
+        "Il file non è testo UTF-8 (UTF-16 e Latin-1 vengono rifiutati): salvatelo di nuovo in UTF-8",
+        "ファイルは UTF-8 のテキストではありません（UTF-16 と Latin-1 は受け付けません）：UTF-8 で保存し直してください",
+        "文件不是 UTF-8 文本（拒绝 UTF-16 和 Latin-1）：请重新另存为 UTF-8",
+        "O ficheiro não é texto UTF-8 (UTF-16 e Latin-1 são recusados): guarde-o de novo em UTF-8",
     ],
 ];
 

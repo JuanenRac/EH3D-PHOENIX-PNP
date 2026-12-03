@@ -122,7 +122,7 @@ pub fn queue_stock_text(
     if path.is_empty() {
         return Err("(type the path of the queue file)".to_string());
     }
-    let reader = |p: &str, max: u64| read_file(Path::new(p), max).map(|(text, _)| text);
+    let reader = |p: &str, max: u64| read_file(Path::new(p), max);
     let found = queuestock::from_queue(path, &ws.cfg, lang, &reader)?;
     Ok((shown(&found.text), found.csv.unwrap_or_default()))
 }
@@ -383,7 +383,7 @@ pub fn changeover_text(ws: &Workspace, path: &str, lang: Lang) -> Result<(String
     if path.is_empty() {
         return Err("(type the path of the queue file)".to_string());
     }
-    let reader = |p: &str, max: u64| read_file(Path::new(p), max).map(|(text, _)| text);
+    let reader = |p: &str, max: u64| read_file(Path::new(p), max);
     let found = changeover::from_queue(path, &ws.cfg, lang, &reader)?;
     Ok((shown(&found.text), found.csv))
 }

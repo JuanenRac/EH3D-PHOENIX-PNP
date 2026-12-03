@@ -2,10 +2,10 @@
 //! UTF-16 of both orders and in Latin-1) given to every reader of the files of the position tables, the placement lists, the bills of materials, the feeders, the settings and the files of
 //! another program, and to the command line. Nothing here reads a private file: the samples are the example files of the repository and a few written below, small and of plain ASCII.
 //!
-//! What a copy must get is what the design of the program says: a byte order mark and CR LF line ends change nothing (the copy is read as the sample is); a text in UTF-16 with a mark is
-//! decoded and read as the sample is, and a text in Latin-1 is read with a note (`tests/encoding.rs` holds that design); a file of XML is read as UTF-8 only, so UTF-16, Latin-1 and garbage
-//! are refused with a stable code; an empty file is refused (a settings file with nothing in it means the defaults); a cut copy is read or refused, and nothing panics or takes more than
-//! ten seconds. Nothing was run on a real machine.
+//! What a copy must get is what the design of the program says: a UTF-8 byte order mark and CR LF line ends change nothing (the copy is read as the sample is); a text in UTF-16, in Latin-1
+//! or with bytes that are not UTF-8 (garbage, zeros) is refused with the stable code `PHOENIX-PNP-072` (`tests/encoding.rs` holds that design); a file of XML is read as UTF-8 only, so
+//! UTF-16, Latin-1 and garbage are refused with a stable code of its own; an empty file is refused (a settings file with nothing in it means the defaults); a cut copy is read or refused, and
+//! nothing panics or takes more than ten seconds. Nothing was run on a real machine.
 
 mod corpus_helper;
 
@@ -16,6 +16,7 @@ use corpus_helper::{
 use eh3d_phoenix_pnp::bom::{Bom, MAX_BOM_ROWS};
 use eh3d_phoenix_pnp::config::MachineConfig;
 use eh3d_phoenix_pnp::cplconv;
+use eh3d_phoenix_pnp::error::Code;
 use eh3d_phoenix_pnp::feeders;
 use eh3d_phoenix_pnp::parts::{decode_text, parse_all, Profile};
 
@@ -185,56 +186,42 @@ fn the_text_of_a_copy_is_decoded_as_the_design_says() {
         let base = sample.text.as_bytes();
         let crlf = sample.text.replace("\r\n", "\n").replace('\n', "\r\n");
         for variant in ALL {
-            let (text, latin1) = decode_text(mutate(base, variant));
+            let decoded = decode_text(mutate(base, variant));
             let said = format!("{} / {}", sample.name, variant.name());
             match variant {
-                Variant::Empty => assert_eq!((text.as_str(), latin1), ("", false), "{said}"),
-                Variant::Utf16Le | Variant::Utf16Be => {
-                    assert_eq!((text.as_str(), latin1), (sample.text, false), "{said}");
+                Variant::Empty => assert_eq!(decoded, Ok(String::new()), "{said}"),
+                // the mark of UTF-8 is taken off without a word
+                Variant::BomUtf8 => assert_eq!(decoded, Ok(sample.text.to_string()), "{said}"),
+                Variant::Crlf => assert_eq!(decoded, Ok(crlf.clone()), "{said}"),
+                Variant::Utf16Le
+                | Variant::Utf16Be
+                | Variant::Latin1
+                | Variant::TrailingGarbage
+                | Variant::NulFill => {
+                    assert_eq!(decoded.unwrap_err().code, Code::NotUtf8, "{said}");
                 }
-                Variant::BomUtf8 => {
-                    assert_eq!(text, format!("\u{feff}{}", sample.text), "{said}");
-                    assert!(!latin1, "{said}");
-                }
-                Variant::Crlf => assert_eq!((text, latin1), (crlf.clone(), false), "{said}"),
-                Variant::Latin1 => {
-                    assert!(latin1, "{said}");
-                    assert!(text.contains("caf\u{e9} \u{f1} \u{fc}"), "{said}");
-                }
-                Variant::TrailingGarbage => assert!(latin1, "{said}"),
-                Variant::TruncatedHalf | Variant::Truncated10 | Variant::NulFill => {}
+                Variant::TruncatedHalf | Variant::Truncated10 => {}
             }
         }
     }
 }
 
 #[test]
-fn a_text_in_utf16_is_read_as_the_utf8_one_and_one_in_latin1_is_read_with_a_note() {
+fn a_text_in_utf16_or_in_latin1_is_refused_with_a_stable_code_and_never_read() {
     for sample in samples()
         .into_iter()
         .filter(|s| s.named.class != Class::Xml)
     {
-        let base = outcome(|| (sample.named.read)(sample.text.as_bytes()));
-        for variant in [Variant::Utf16Le, Variant::Utf16Be] {
+        for variant in [Variant::Utf16Le, Variant::Utf16Be, Variant::Latin1] {
             let copy = mutate(sample.text.as_bytes(), variant);
             assert_eq!(
                 outcome(|| (sample.named.read)(&copy)),
-                base,
+                Outcome::Refused("PHOENIX-PNP-072".to_string()),
                 "{} / {}",
                 sample.name,
                 variant.name()
             );
         }
-        // the Latin-1 copy is a text that the reader sees, and is never taken for UTF-16 or for nothing
-        let copy = mutate(sample.text.as_bytes(), Variant::Latin1);
-        assert!(decode_text(copy.clone()).1, "{}", sample.name);
-        let got = outcome(|| (sample.named.read)(&copy));
-        assert!(
-            !matches!(got, Outcome::Panic | Outcome::Slow),
-            "{}: {}",
-            sample.name,
-            got.shown()
-        );
     }
 }
 
@@ -296,13 +283,8 @@ fn a_copy_that_is_cut_or_padded_is_read_or_refused_and_nothing_panics() {
 
 #[test]
 fn a_byte_order_mark_and_cr_lf_line_ends_change_nothing_of_what_is_read() {
-    for variant in [
-        Variant::BomUtf8,
-        Variant::Crlf,
-        Variant::Utf16Le,
-        Variant::Utf16Be,
-    ] {
-        let text = |sample: &str| text_of(&mutate(sample.as_bytes(), variant));
+    for variant in [Variant::BomUtf8, Variant::Crlf] {
+        let text = |sample: &str| text_of(&mutate(sample.as_bytes(), variant)).unwrap();
         let said = variant.name();
         // the parts themselves, not only their number: the mark must not stay on the first name of the header, and CR must not stay on the last field of a row
         for sample in [BOARD_POS, CENTROID, JLCPCB_CPL] {
@@ -339,8 +321,8 @@ fn a_byte_order_mark_and_cr_lf_line_ends_change_nothing_of_what_is_read() {
     }
 }
 
-/// The command line does the same with the ten copies: it succeeds or fails as with the sample for a mark, for CR LF and, for a text, for UTF-16, it refuses what must be refused, and nothing
-/// crashes or hangs.
+/// The command line does the same with the ten copies: it succeeds or fails as with the sample for a mark and for CR LF, it refuses what must be refused (a text in UTF-16 or Latin-1, with
+/// zeros or with garbage), and nothing crashes or hangs.
 #[test]
 fn the_command_line_holds_to_the_same_rules() {
     let mut failed = Vec::new();

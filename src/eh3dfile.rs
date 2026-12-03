@@ -137,9 +137,9 @@ fn said(notices: Vec<Notice>) -> Vec<String> {
     notices.iter().map(ToString::to_string).collect()
 }
 
-/// The text of a file of the program, read as the commands read it (UTF-8, UTF-16 with its mark or Latin-1).
-fn text_of(bytes: &[u8]) -> String {
-    decode_text(bytes.to_vec()).0
+/// The text of a file of the program, read as the commands read it (UTF-8 only; UTF-16 and Latin-1 are refused with `PHOENIX-PNP-072`).
+fn text_of(name: &str, bytes: &[u8]) -> Result<String, String> {
+    decode_text(bytes.to_vec()).map_err(|e| pnp_text(name, e))
 }
 
 fn pnp_text(name: &str, e: PnpError) -> String {
@@ -167,7 +167,7 @@ fn count(
     cfg: &MachineConfig,
 ) -> Result<(usize, usize), String> {
     too_big(name, bytes.len(), cfg.max_file_bytes)?;
-    let text = text_of(bytes);
+    let text = text_of(name, bytes)?;
     match kind {
         Kind::Parts => parse_all(&text, &cfg.profile)
             .map(|p| (p.parts.len(), p.dnp.len()))
@@ -216,7 +216,7 @@ pub fn save(
                     "{name}: it holds server_token, the token of the server, so it is not put in the project (take the line out or leave the settings out)"
                 ));
             }
-            MachineConfig::parse(&text_of(&bytes)).map_err(|e| pnp_text(&name, e))?;
+            MachineConfig::parse(&text_of(&name, &bytes)?).map_err(|e| pnp_text(&name, e))?;
             Some(bytes)
         }
         None => None,
@@ -270,7 +270,7 @@ fn convert(
     match kind {
         Kind::Parts => {
             let imported = import::import(
-                &text_of(bytes),
+                &text_of(name, bytes)?,
                 positions.format,
                 positions.map.as_ref(),
                 &cfg.import_settings(),
@@ -482,7 +482,7 @@ pub fn open(path: &Path, into: Option<&Path>, cfg: &MachineConfig) -> Result<Ope
     let kept = match &opened.config {
         Some(rel) => {
             let bytes = copy.file(rel).ok_or_else(|| missing(rel))?;
-            Some(MachineConfig::parse(&text_of(bytes)).map_err(|e| pnp_text(rel, e))?)
+            Some(MachineConfig::parse(&text_of(rel, bytes)?).map_err(|e| pnp_text(rel, e))?)
         }
         None => None,
     };

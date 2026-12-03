@@ -4,8 +4,8 @@
 //! A copy of the table of the common helper of the suite, kept here on purpose: the tests need nothing else of the sibling folder. The behaviour is the same, variant by variant.
 //! The samples are never copied into the repository, and a failure shows the variant, a stable code and a short hash, never the name of a file.
 //!
-//! What the program does with a damaged copy is what its design says: a text in UTF-16 with a mark is decoded, a text in Latin-1 is read with a note, a UTF-8 mark is taken off; a file of
-//! XML is read as UTF-8 only and refused otherwise.
+//! What the program does with a damaged copy is what its design says: a UTF-8 mark is taken off, and a text in UTF-16 (with a mark or found by its NUL bytes), in Latin-1 or with any other
+//! byte that is not UTF-8 is refused with the stable code `PHOENIX-PNP-072`; a file of XML is read as UTF-8 only and refused otherwise.
 
 #![allow(dead_code)]
 
@@ -211,7 +211,7 @@ pub type Reader = fn(&[u8]) -> Result<usize, String>;
 /// How a kind of file is read, which says what it must make of each damaged copy.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Class {
-    /// A table or a list in text: the bytes go through the decoding of the program (UTF-16 with a mark decoded, anything else that is not UTF-8 read as Latin-1 with a note).
+    /// A table or a list in text: the bytes go through the decoding of the program (UTF-8 only: UTF-16 and Latin-1 are refused with `PHOENIX-PNP-072`).
     Table,
     /// A settings file: as a table, and an empty one means the defaults.
     Settings,
@@ -227,38 +227,38 @@ pub struct Named {
     pub read: Reader,
 }
 
-/// The text of the bytes of a file as the program decodes it.
-pub fn text_of(bytes: &[u8]) -> String {
-    decode_text(bytes.to_vec()).0
+/// The text of the bytes of a file as the program decodes it, or the words of its refusal (with the code `PHOENIX-PNP-072`).
+pub fn text_of(bytes: &[u8]) -> Result<String, String> {
+    decode_text(bytes.to_vec()).map_err(|e| e.to_string())
 }
 
 /// The reader of the positions of the parts (a CSV of any program or a KiCad `.pos`).
 pub fn read_positions(bytes: &[u8]) -> Result<usize, String> {
-    parse_all(&text_of(bytes), &Profile::default()).map(|p| p.parts.len() + p.dnp.len())
+    parse_all(&text_of(bytes)?, &Profile::default()).map(|p| p.parts.len() + p.dnp.len())
 }
 
 /// The reader of the placement lists of the assembly houses and of the CAD programs (the dialect is told from the text).
 pub fn read_cpl(bytes: &[u8]) -> Result<usize, String> {
-    cplconv::read(&text_of(bytes), None)
+    cplconv::read(&text_of(bytes)?, None)
         .map(|r| r.parts.len() + r.dnp.len())
         .map_err(|e| e.to_string())
 }
 
 /// The reader of the bill of materials.
 pub fn read_bom(bytes: &[u8]) -> Result<usize, String> {
-    Bom::parse(&text_of(bytes), MAX_BOM_ROWS)
+    Bom::parse(&text_of(bytes)?, MAX_BOM_ROWS)
         .map(|b| b.lines.len())
         .map_err(|e| e.to_string())
 }
 
 /// The reader of the table of feeders.
 pub fn read_feeders(bytes: &[u8]) -> Result<usize, String> {
-    feeders::from_csv(&text_of(bytes)).map(|f| f.len())
+    feeders::from_csv(&text_of(bytes)?).map(|f| f.len())
 }
 
 /// The loader of the settings (the text goes through the decoding of the program, as the command line does).
 pub fn read_config(bytes: &[u8]) -> Result<usize, String> {
-    MachineConfig::parse(&text_of(bytes))
+    MachineConfig::parse(&text_of(bytes)?)
         .map(|c| c.nozzles)
         .map_err(|e| e.to_string())
 }
@@ -377,7 +377,14 @@ pub fn want(class: Class, variant: Variant) -> Want {
             Variant::Utf16Le | Variant::Utf16Be | Variant::Latin1 | Variant::TrailingGarbage,
         ) => Want::Code("XML-NOTTEXT"),
         (Class::Xml, Variant::TruncatedHalf | Variant::NulFill) => Want::Refuse,
-        (_, Variant::Utf16Le | Variant::Utf16Be) => Want::Same,
+        (
+            _,
+            Variant::Utf16Le
+            | Variant::Utf16Be
+            | Variant::Latin1
+            | Variant::NulFill
+            | Variant::TrailingGarbage,
+        ) => Want::Code("PHOENIX-PNP-072"),
         _ => Want::Free,
     }
 }
