@@ -4,7 +4,7 @@
 use eh3d_phoenix_pnp::catalog::Catalog;
 use eh3d_phoenix_pnp::error::Code;
 use eh3d_phoenix_pnp::kicadmod::{
-    height_hint, package_spec, parse_footprint, BodySource, MAX_BYTES,
+    height_hint, package_spec, parse_footprint, parse_footprint_bytes, BodySource, MAX_BYTES,
 };
 use eh3d_phoenix_pnp::pkggen::table_csv;
 use std::path::{Path, PathBuf};
@@ -362,5 +362,60 @@ fn the_command_writes_a_table_that_part_inspect_reads_and_refuses_what_it_should
         text(&o.stderr)
     );
     assert!(text(&run(&["help"]).stdout).contains("package-kicad"));
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
+// ---- only UTF-8 is read
+
+fn utf16_le(text: &str) -> Vec<u8> {
+    text.encode_utf16().flat_map(u16::to_le_bytes).collect()
+}
+
+#[test]
+fn the_bytes_of_a_footprint_are_read_when_they_are_utf8_with_or_without_a_mark() {
+    let plain = parse_footprint_bytes(EXAMPLE.as_bytes().to_vec()).unwrap();
+    assert_eq!(plain, fp(EXAMPLE));
+    let mut marked = vec![0xEF, 0xBB, 0xBF];
+    marked.extend_from_slice(EXAMPLE.as_bytes());
+    assert_eq!(parse_footprint_bytes(marked).unwrap(), plain);
+    // an accent in the description is part of the text and does not change the body
+    let accented = EXAMPLE.replace("Resistor SMD", "R\u{e9}sistance CMS");
+    assert_eq!(parse_footprint_bytes(accented.into_bytes()).unwrap(), plain);
+}
+
+#[test]
+fn the_bytes_of_a_footprint_in_utf16_or_latin1_are_refused_with_their_code() {
+    // UTF-16 with a byte order mark, and without it (its NUL bytes give it away)
+    let mut marked = vec![0xFF, 0xFE];
+    marked.extend(utf16_le(EXAMPLE));
+    for bytes in [marked, utf16_le(EXAMPLE)] {
+        let e = parse_footprint_bytes(bytes).unwrap_err();
+        assert_eq!(e.code, Code::NotUtf8, "{}", e.detail);
+    }
+    // Latin-1: the byte of an e with an accent is not UTF-8
+    let mut latin = EXAMPLE
+        .replace("Resistor SMD", "R\u{1}sistance CMS")
+        .into_bytes();
+    let at = latin.iter().position(|&b| b == 1).unwrap();
+    latin[at] = 0xE9;
+    let e = parse_footprint_bytes(latin).unwrap_err();
+    assert_eq!(e.code, Code::NotUtf8, "{}", e.detail);
+    assert!(e.to_string().starts_with("PHOENIX-PNP-072: "), "{e}");
+}
+
+#[test]
+fn the_command_refuses_a_footprint_saved_in_utf16() {
+    let dir = scratch("utf16");
+    let file = dir.join("wide.kicad_mod");
+    let mut bytes = vec![0xFF, 0xFE];
+    bytes.extend(utf16_le(EXAMPLE));
+    std::fs::write(&file, bytes).unwrap();
+    let o = run(&["package-kicad", p(&file)]);
+    assert!(!o.status.success());
+    assert!(
+        text(&o.stderr).contains("PHOENIX-PNP-072"),
+        "{}",
+        text(&o.stderr)
+    );
     let _ = std::fs::remove_dir_all(&dir);
 }

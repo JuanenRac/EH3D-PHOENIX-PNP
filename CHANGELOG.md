@@ -9,6 +9,8 @@ All notable changes to this project are documented here.
 - **14 more tests**, for the above.
 - **Only UTF-8 text is read (change of behaviour):** a table or a settings file that is saved in UTF-16 (with a byte order mark or without it) or in Latin-1 is no longer read. `parts::decode_text`, the commands, the window and the tools refuse it, and any other bytes that are not UTF-8 or that hold a NUL byte, with the new code `PHOENIX-PNP-072` (in the eight languages) and the name of the file. The byte order mark of UTF-8 is taken off without a word, an empty file keeps its meaning (refused, except a settings file, which means the defaults) and the files of XML of OpenPnP stay UTF-8 only. A CSV saved in UTF-16 or Latin-1 has to be saved again as UTF-8.
 - **1 more test**, for the above.
+- **A footprint of KiCad is read from bytes and only as UTF-8:** `kicadmod::parse_footprint_bytes` takes the bytes of a `.kicad_mod` file, takes off a byte order mark of UTF-8 and refuses UTF-16 and Latin-1 with `PHOENIX-PNP-072`, as every table is refused. The reader of the lists no longer replaces a byte that is not UTF-8 by another character, so a name with an accent or a micro sign is never read as something else.
+- **3 more tests**, for the above.
 ## [0.1.8] - Jobs are checked as a whole before they are sent, a node can be stopped in the middle of an order, parts can be placed at their own height and a table of packages is required
 
 - **Parts given back to their reel:** `phoenix-pnp feeder-return FEEDERS ID [--parts N] [--out F] [--revision TOKEN]` adds back to the count of a tape, tube or bulk feeder the parts that were taken and not placed. A strip and a tray are refused, because their next place follows the count. The report is in the eight languages.
