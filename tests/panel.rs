@@ -529,3 +529,49 @@ fn the_fiducials_of_a_panel_move_its_parts_to_where_the_panel_really_is() {
     assert!(fid_near(c1.x, 40.5) && fid_near(c1.y, 9.75));
     assert!(angle_near(c1.rotation, 90.0));
 }
+
+#[test]
+fn a_child_may_name_a_variant_that_is_read_with_the_panel_and_a_bad_one_is_refused() {
+    // a panel that names none has none
+    assert!(Panel::parse(PANEL).unwrap().unit_variants().is_empty());
+    // a child that is marked as bad keeps its variant in the list, and a panel inside another one gives its variant to what it holds
+    let named = PANEL
+        .replace(
+            r#"{ "id": "A", "board": "main", "x": 0, "y": 0, "rotation": 0 }"#,
+            r#"{ "id": "A", "board": "main", "x": 0, "y": 0, "rotation": 0, "x_out": true, "variant": "radio" }"#,
+        )
+        .replace(
+            r#"{ "id": "B", "panel": "pair", "x": 60, "y": 0, "rotation": 90 }"#,
+            r#"{ "id": "B", "panel": "pair", "x": 60, "y": 0, "rotation": 90, "variant": "basic" }"#,
+        );
+    let panel = Panel::parse(&named).unwrap();
+    let units = panel.unit_variants();
+    assert_eq!(units.len(), 3, "{units:?}");
+    assert_eq!(
+        (
+            units["A"].as_str(),
+            units["B"].as_str(),
+            units["B/C"].as_str()
+        ),
+        ("radio", "basic", "basic")
+    );
+    // the variant does not move or turn anything
+    let plain = Panel::parse(PANEL).unwrap().expand(&loader).unwrap();
+    let with = Panel::parse(&named.replace(r#""x_out": true, "#, ""))
+        .unwrap()
+        .expand(&loader)
+        .unwrap();
+    assert_eq!(plain.parts, with.parts);
+    // a name that cannot be one, or that is not a text, is refused
+    for value in ["\"two words\"", "\"a/b\"", "\"\"", "3", "null"] {
+        let text = PANEL.replace(
+            r#"{ "id": "A", "board": "main", "x": 0, "y": 0, "rotation": 0 }"#,
+            &format!(
+                r#"{{ "id": "A", "board": "main", "x": 0, "y": 0, "rotation": 0, "variant": {value} }}"#
+            ),
+        );
+        let e = Panel::parse(&text).unwrap_err();
+        assert_eq!(e.code, Code::PanelBad, "{value}");
+        assert!(e.detail.contains("variant"), "{value}: {}", e.detail);
+    }
+}

@@ -11,7 +11,7 @@
 //! { "schema_version": 1,
 //!   "panel": { "width": 100, "height": 80, "rails": { "left": 5, "right": 5, "top": 5, "bottom": 5 } },
 //!   "boards": { "main": { "file": "board.pos", "width": 40, "height": 30 } },
-//!   "units": [ { "id": "A", "board": "main", "x": 5, "y": 5, "rotation": 0 } ],
+//!   "units": [ { "id": "A", "board": "main", "x": 5, "y": 5, "rotation": 0, "variant": "radio" } ],
 //!   "fiducials": [ { "id": "f1", "x": 2, "y": 2 } ] }
 //! ```
 
@@ -47,6 +47,8 @@ pub struct Unit {
     pub y: f64,
     /// Degrees, counter-clockwise, from 0 up to but not including 360.
     pub rotation: f64,
+    /// The variant of this unit (`radio`, `basic`), which the rules of `variant-build` can name; none when the unit says nothing. It goes to the panel file as it is.
+    pub variant: Option<String>,
 }
 
 /// The composition of a panel.
@@ -207,12 +209,26 @@ impl Composition {
                     "{what}: the board '{board}' is not in 'boards'"
                 )));
             }
+            let variant = u
+                .get("variant")
+                .map(|v| {
+                    v.as_str()
+                        .filter(|s| name_ok(s) && !s.chars().any(char::is_whitespace))
+                        .map(str::to_string)
+                        .ok_or_else(|| {
+                            bad(format!(
+                                "{what}: 'variant' is not a name that can be used (no spaces, no '/')"
+                            ))
+                        })
+                })
+                .transpose()?;
             units.push(Unit {
                 id: id.to_string(),
                 board: board.to_string(),
                 x: coord(u, "x", &what)?,
                 y: coord(u, "y", &what)?,
                 rotation: turn(u, &what)?,
+                variant,
             });
         }
         let mut fiducials: Vec<(String, f64, f64)> = Vec::new();
@@ -356,8 +372,13 @@ impl Composition {
         let kids: Vec<String> = units
             .iter()
             .map(|u| {
+                let variant = u
+                    .variant
+                    .as_ref()
+                    .map(|v| format!(", \"variant\": {}", quote(v)))
+                    .unwrap_or_default();
                 format!(
-                    "\n        {{ \"id\": {}, \"board\": {}, \"x\": {}, \"y\": {}, \"rotation\": {} }}",
+                    "\n        {{ \"id\": {}, \"board\": {}, \"x\": {}, \"y\": {}, \"rotation\": {}{variant} }}",
                     quote(&u.id),
                     quote(&u.board),
                     num(u.x),

@@ -17,6 +17,9 @@
 //! A part of a board in the panel is named `child/reference` (`B/C/R1` for a board inside a panel inside the panel); the position of a child is where the origin of its board or
 //! panel goes, and its rotation turns it, counter-clockwise, about that origin.
 //!
+//! A child may say `"variant": "radio"`: the variant of that board, which the rules of `variant-build` can name (a different design or a different build in each unit of one panel). What is
+//! inside a panel that names a variant has it too, unless it names another of its own (`Panel::unit_variants`).
+//!
 //! A child with `"x_out": true` is a board (or a panel) marked as bad, an X-out: it is left out with everything inside it, and `expand_with` leaves out more by their path (`A`, `B/C`).
 
 use crate::error::{Code, PnpError};
@@ -46,6 +49,8 @@ struct Child {
     rotation: f64,
     /// Marked as bad (X-out): the board, or everything in the panel, is not placed.
     x_out: bool,
+    /// The variant of the board or panel that this child is (`radio`, `basic`), for the rules of `variant-build` that name a variant; none when the child says nothing.
+    variant: Option<String>,
 }
 
 #[derive(Debug, Clone, PartialEq, Default)]
@@ -194,6 +199,19 @@ impl Panel {
                         .as_bool()
                         .ok_or_else(|| bad(format!("{here}: 'x_out' is not true or false")))?,
                 };
+                let variant = k
+                    .get("variant")
+                    .map(|v| {
+                        v.as_str()
+                            .filter(|s| name_ok(s) && !s.chars().any(char::is_whitespace))
+                            .map(str::to_string)
+                            .ok_or_else(|| {
+                                bad(format!(
+                                    "{here}: 'variant' is not a name that can be used (no spaces, no '/')"
+                                ))
+                            })
+                    })
+                    .transpose()?;
                 d.children.push(Child {
                     id: id.to_string(),
                     what,
@@ -201,6 +219,7 @@ impl Panel {
                     y: coord(k, "y", &here)?,
                     rotation: coord(k, "rotation", &here)?,
                     x_out,
+                    variant,
                 });
             }
             if let Some(fs) = def.get("fiducials") {
@@ -319,6 +338,46 @@ impl Panel {
             match &c.what {
                 What::Board(b) => *out.entry(b.clone()).or_insert(0) += 1,
                 What::Panel(p) => self.count_boards(p, depth + 1, budget, out),
+            }
+        }
+    }
+
+    /// The variant of every child that has one, by its path (`A`, `B/C`): a child that names a variant has it, and what is inside a panel that names one has it too unless it names another of
+    /// its own. A child with no variant, in a panel with none, is not in the list. A child that is marked as bad (X-out) is in it as well: leaving it out is the business of `expand_with`.
+    pub fn unit_variants(&self) -> BTreeMap<String, String> {
+        let mut out = BTreeMap::new();
+        let mut budget = MAX_VISITS;
+        self.collect_variants(&self.root, "", None, 0, &mut budget, &mut out);
+        out
+    }
+
+    fn collect_variants(
+        &self,
+        name: &str,
+        prefix: &str,
+        inherited: Option<&str>,
+        depth: usize,
+        budget: &mut usize,
+        out: &mut BTreeMap<String, String>,
+    ) {
+        let Some(def) = self.panels.get(name) else {
+            return;
+        };
+        if depth > MAX_DEPTH {
+            return;
+        }
+        for c in &def.children {
+            if *budget == 0 {
+                return;
+            }
+            *budget -= 1;
+            let path = format!("{prefix}{}", c.id);
+            let own = c.variant.as_deref().or(inherited);
+            if let Some(v) = own {
+                out.insert(path.clone(), v.to_string());
+            }
+            if let What::Panel(p) = &c.what {
+                self.collect_variants(p, &format!("{path}/"), own, depth + 1, budget, out);
             }
         }
     }

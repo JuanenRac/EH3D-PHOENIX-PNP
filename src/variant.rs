@@ -16,6 +16,9 @@
 //! * `match` is a list of words separated by spaces; a part is matched when any of them matches it. A word is a reference with `*` and `?` (`C1*`, `A/R5` for a unit of a panel), `value=4k7`
 //!   (the value, as `10 kΩ` and `10k` are the same) or `package=R_06*` (the package, with `*` and `?`). Case never matters.
 //! * The rules are applied one after the other, so a later rule wins over an earlier one; a rule that matches no part is told, because it is usually a mistake in a reference.
+//! * A column `variant` is for a panel whose units are not all built the same way: a rule with a variant is only for the parts of the units that the panel file gives that variant
+//!   (`"variant": "radio"` in a child of the panel, or in a unit of a composition), whatever the board of the unit is, so one table of rules can fit a design with the radio in one unit and
+//!   a design without it in the next. A rule with no variant is for every part, as before. A part that is not in a unit with a variant is never matched by a rule that names one.
 //!
 //! The variant is the table of parts and (when one is given) the bill of materials after the rules: a reference that is not mounted is taken out of the bill, a line whose parts end up
 //! with different values is split in lines, and a quantity that the line declared is the number of its references again. Nothing is written over a file that exists; the rules never move
@@ -25,12 +28,14 @@ use crate::bom::{normalize_value, Bom, BomLine};
 use crate::error::{Code, PnpError};
 use crate::parts::{csv_field, detect_delimiter, read_records_numbered, Parsed, Part, Side};
 use crate::rotation::glob_match;
-use std::collections::HashMap;
+use std::collections::{BTreeMap, HashMap};
 
 /// The most rules of a table.
 pub const MAX_RULES: usize = 10_000;
 /// The most words in the `match` cell of a rule.
 pub const MAX_WORDS: usize = 200;
+/// The most characters in the name of a variant.
+pub const MAX_VARIANT_CHARS: usize = 64;
 
 fn bad(line: usize, detail: impl Into<String>) -> PnpError {
     PnpError::new(Code::BomBad, format!("line {line}: {}", detail.into()))
@@ -79,6 +84,8 @@ pub struct Rule {
     pub field: Option<Field>,
     /// For `set`: the new text.
     pub value: String,
+    /// The variant of the units of a panel that the rule is for (none: every part).
+    pub variant: Option<String>,
 }
 
 /// Reads the table of rules. The header names the columns `action`, `match`, `field` and `value` (the last two are only needed by `set`); every error says the line.
@@ -106,7 +113,7 @@ pub fn parse_rules(text: &str) -> Result<Vec<Rule>, PnpError> {
             "the header has no column 'match' (what the rule is for)",
         )
     })?;
-    let (field_at, value_at) = (at("field"), at("value"));
+    let (field_at, value_at, variant_at) = (at("field"), at("value"), at("variant"));
     let cell = |row: &[String], at: Option<usize>| -> String {
         at.and_then(|i| row.get(i))
             .map(|c| c.trim().to_string())
@@ -174,12 +181,28 @@ pub fn parse_rules(text: &str) -> Result<Vec<Rule>, PnpError> {
             }
             None
         };
+        let variant_text = cell(&row, variant_at);
+        let variant = if variant_text.is_empty() {
+            None
+        } else if variant_text.chars().count() > MAX_VARIANT_CHARS
+            || variant_text
+                .chars()
+                .any(|c| c.is_whitespace() || c == '/' || c.is_control())
+        {
+            return Err(bad(
+                line,
+                format!("'{variant_text}' is not a name of a variant (no spaces, no '/', up to {MAX_VARIANT_CHARS} characters)"),
+            ));
+        } else {
+            Some(variant_text)
+        };
         rules.push(Rule {
             line,
             action,
             words,
             field,
             value,
+            variant,
         });
     }
     Ok(rules)
@@ -253,6 +276,33 @@ struct Over {
 
 /// Applies the rules, in order, to the parts (the ones to mount first, then the ones that are not to be mounted, each group in its own order) and to the bill of materials.
 pub fn apply(parsed: &Parsed, bom: Option<&Bom>, rules: &[Rule]) -> Variant {
+    apply_in(parsed, bom, rules, &BTreeMap::new())
+}
+
+/// The variant of the unit that a part is in: the unit is what comes before the last `/` of its reference (`B/C` for `B/C/R1`), and `units` gives the variant of each unit
+/// (`Panel::unit_variants`). A part of a single board, or of a unit with no variant, has none.
+fn variant_of<'a>(part: &Part, units: &'a BTreeMap<String, String>) -> Option<&'a str> {
+    let (unit, _) = part.reference.rsplit_once('/')?;
+    units.get(unit).map(String::as_str)
+}
+
+/// Whether the rule is for the part: a rule with no variant is for every part, and one with a variant only for the parts of the units that have it (the case of the letters does not matter).
+fn rule_is_for(rule: &Rule, part: &Part, units: &BTreeMap<String, String>) -> bool {
+    match &rule.variant {
+        None => true,
+        Some(wanted) => {
+            variant_of(part, units).is_some_and(|have| have.eq_ignore_ascii_case(wanted))
+        }
+    }
+}
+
+/// `apply` for a panel: `units` gives the variant of each unit by its path (`A`, `B/C`), so that the rules with a `variant` are only for the parts of the units that have it.
+pub fn apply_in(
+    parsed: &Parsed,
+    bom: Option<&Bom>,
+    rules: &[Rule],
+    units: &BTreeMap<String, String>,
+) -> Variant {
     let mut entries: Vec<(Part, bool)> = parsed
         .parts
         .iter()
@@ -264,7 +314,8 @@ pub fn apply(parsed: &Parsed, bom: Option<&Bom>, rules: &[Rule]) -> Variant {
     for rule in rules {
         let mut hit = false;
         for (part, mounted) in &mut entries {
-            if !rule.words.iter().any(|w| word_matches(w, part)) {
+            if !rule.words.iter().any(|w| word_matches(w, part)) || !rule_is_for(rule, part, units)
+            {
                 continue;
             }
             hit = true;

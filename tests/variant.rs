@@ -3,8 +3,10 @@
 
 use eh3d_phoenix_pnp::bom::{Bom, MAX_BOM_ROWS};
 use eh3d_phoenix_pnp::error::Code;
+use eh3d_phoenix_pnp::panel::Panel;
 use eh3d_phoenix_pnp::parts::{parse_all, Parsed, Part, Profile, Side};
-use eh3d_phoenix_pnp::variant::{apply, bom_csv, parse_rules, parts_csv, Action, Field};
+use eh3d_phoenix_pnp::variant::{apply, apply_in, bom_csv, parse_rules, parts_csv, Action, Field};
+use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
 use std::process::{Command, Output};
 
@@ -517,5 +519,269 @@ fn the_command_ends_with_2_when_a_rule_matches_no_part_and_with_1_when_it_cannot
         text(&o.stderr)
     );
     assert!(text(&run(&["help"]).stdout).contains("variant-build"));
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
+// ---- a variant for each unit of a panel
+
+const VHEAD: &str = "action,match,field,value,variant\n";
+
+/// A panel of four units made of the same board: two named by the children, one that names nothing and a panel inside it that names one and holds a board of its own variant.
+const PANEL: &str = r#"{
+  "schema_version": 1,
+  "boards": { "main": "board.pos" },
+  "panels": {
+    "top": { "children": [
+      { "id": "A", "board": "main", "variant": "radio" },
+      { "id": "B", "board": "main", "x": 50, "variant": "Basic" },
+      { "id": "C", "board": "main", "x": 100 },
+      { "id": "D", "panel": "pair", "x": 150, "variant": "radio" } ] },
+    "pair": { "children": [
+      { "id": "E", "board": "main" },
+      { "id": "F", "board": "main", "x": 50, "variant": "basic" } ] }
+  },
+  "root": "top"
+}"#;
+
+const PANEL_REFS: [&str; 9] = [
+    "A/R1", "A/C1", "B/R1", "B/C1", "C/R1", "C/C1", "D/E/R1", "D/F/R1", "D/F/C1",
+];
+
+/// The value of a part of the panel: the capacitors (their name, after the last `/`, starts with `C`) are 100n and the rest 10k.
+fn panel_value(reference: &str) -> &'static str {
+    let name = reference.rsplit('/').next().unwrap_or(reference);
+    if name.starts_with('C') {
+        "100n"
+    } else {
+        "10k"
+    }
+}
+
+fn panel_parts() -> Parsed {
+    let part = |r: &str| Part {
+        reference: r.to_string(),
+        value: panel_value(r).to_string(),
+        package: "P_0603".to_string(),
+        x: 1.0,
+        y: 2.0,
+        rotation: 0.0,
+        side: Side::Top,
+    };
+    Parsed {
+        parts: PANEL_REFS.iter().map(|r| part(r)).collect(),
+        dnp: Vec::new(),
+    }
+}
+
+fn vrules(body: &str) -> Vec<eh3d_phoenix_pnp::variant::Rule> {
+    parse_rules(&format!("{VHEAD}{body}")).unwrap_or_else(|e| panic!("{e}"))
+}
+
+#[test]
+fn a_rule_may_name_a_variant_and_a_name_that_cannot_be_one_is_refused() {
+    let r = vrules("dnp,R1,,,radio\nset,R2,value,1k,\nfit,R3,,,\n");
+    assert_eq!(r[0].variant.as_deref(), Some("radio"));
+    assert_eq!(
+        (r[1].variant.as_deref(), r[2].variant.as_deref()),
+        (None, None)
+    );
+    // a table with no column of variants gives rules for every part, as before
+    assert!(rules("dnp,R1,,\n")[0].variant.is_none());
+    let long = "x".repeat(65);
+    for (variant, what) in [
+        ("two words", "two words"),
+        ("a/b", "a/b"),
+        (long.as_str(), "64"),
+    ] {
+        let detail = refused(&format!("action,match,variant\ndnp,R1,{variant}\n"));
+        assert!(
+            detail.contains("line 2") && detail.contains(what),
+            "{variant}: {detail}"
+        );
+    }
+}
+
+#[test]
+fn the_variant_of_a_unit_is_the_one_it_names_or_the_one_of_the_panel_it_is_in() {
+    let units = Panel::parse(PANEL).unwrap().unit_variants();
+    let expected: BTreeMap<String, String> = [
+        ("A", "radio"),
+        ("B", "Basic"),
+        ("D", "radio"),
+        ("D/E", "radio"),
+        ("D/F", "basic"),
+    ]
+    .iter()
+    .map(|(a, b)| (a.to_string(), b.to_string()))
+    .collect();
+    assert_eq!(units, expected);
+    // a panel that names none has none
+    let none = PANEL
+        .replace(", \"variant\": \"radio\"", "")
+        .replace(", \"variant\": \"basic\"", "")
+        .replace(", \"variant\": \"Basic\"", "");
+    assert!(
+        Panel::parse(&none).unwrap().unit_variants().is_empty(),
+        "{none}"
+    );
+}
+
+#[test]
+fn a_rule_with_a_variant_is_only_for_the_parts_of_the_units_that_have_it() {
+    let units = Panel::parse(PANEL).unwrap().unit_variants();
+    let v = apply_in(
+        &panel_parts(),
+        None,
+        &vrules("dnp,*/C?,,,basic\nset,*/R1,value,22k,RADIO\nset,C/C?,value,1u,\n"),
+        &units,
+    );
+    // the capacitors of B (Basic) and of D/F (basic) are left out, the ones of A (radio) and of C (no variant) stay
+    assert_eq!(refs(&v.dnp), ["B/C1", "D/F/C1"]);
+    assert_eq!(v.report.left_out, 2);
+    // the resistors of the units with the radio get the new value, the case of the letters does not matter, and a rule with no variant reaches every unit
+    let value = |r: &str| {
+        v.parts
+            .iter()
+            .find(|p| p.reference == r)
+            .unwrap()
+            .value
+            .clone()
+    };
+    assert_eq!(value("A/R1"), "22k");
+    assert_eq!(value("D/E/R1"), "22k");
+    for r in ["B/R1", "C/R1", "D/F/R1"] {
+        assert_eq!(value(r), "10k", "{r}");
+    }
+    assert_eq!(
+        (value("C/R1"), value("C/C1")),
+        ("10k".to_string(), "1u".to_string())
+    );
+    assert_eq!(v.report.set, 2 + 1);
+    assert_eq!(v.report.problems(), 0);
+    // a variant that no unit has matches nothing and is told with its line
+    let v = apply_in(
+        &panel_parts(),
+        None,
+        &vrules("dnp,*,,,none\nfit,A/R1,,,\n"),
+        &units,
+    );
+    assert_eq!(v.report.unmatched, [2]);
+    assert!(v.dnp.is_empty());
+}
+
+#[test]
+fn a_rule_with_a_variant_matches_nothing_when_no_panel_gives_the_variants() {
+    let r = vrules("dnp,*,,,radio\ndnp,A/R1,,,\n");
+    let v = apply(&panel_parts(), None, &r);
+    assert_eq!(refs(&v.dnp), ["A/R1"]);
+    assert_eq!(v.report.unmatched, [2]);
+    // a part of a single board has no unit and so no variant
+    let single = apply(&parsed(), None, &vrules("dnp,*,,,radio\n"));
+    assert!(single.dnp.is_empty() && single.report.unmatched == [2]);
+}
+
+#[test]
+fn whatever_the_variants_a_rule_for_one_leaves_out_exactly_the_parts_of_its_units() {
+    let names = ["A", "B", "C", "D"];
+    let kinds = [None, Some("x"), Some("y")];
+    let mut random = Lcg(11);
+    for case in 0..200 {
+        let units: BTreeMap<String, String> = names
+            .iter()
+            .filter_map(|n| kinds[random.pick(kinds.len())].map(|k| (n.to_string(), k.to_string())))
+            .collect();
+        let mut table = parsed();
+        let part = |r: String| Part {
+            reference: r,
+            value: "1".to_string(),
+            package: "P".to_string(),
+            x: 0.0,
+            y: 0.0,
+            rotation: 0.0,
+            side: Side::Top,
+        };
+        table.parts = names
+            .iter()
+            .flat_map(|n| [part(format!("{n}/R1")), part(format!("{n}/R2"))])
+            .chain([part("Z1".to_string())])
+            .collect();
+        table.dnp = Vec::new();
+        let r = vrules("dnp,*,,,X\n");
+        let v = apply_in(&table, None, &r, &units);
+        let mut expected: Vec<String> = Vec::new();
+        for n in names {
+            if units.get(n).is_some_and(|k| k.eq_ignore_ascii_case("x")) {
+                expected.push(format!("{n}/R1"));
+                expected.push(format!("{n}/R2"));
+            }
+        }
+        let mut got: Vec<String> = v.dnp.iter().map(|p| p.reference.clone()).collect();
+        got.sort();
+        expected.sort();
+        assert_eq!(got, expected, "{case}: {units:?}");
+        assert_eq!(v.parts.len() + v.dnp.len(), 9, "{case}");
+        // a second pass changes nothing
+        let again = apply_in(
+            &parse_all(&parts_csv(&v), &Profile::default()).unwrap(),
+            None,
+            &r,
+            &units,
+        );
+        assert_eq!(parts_csv(&again), parts_csv(&v), "{case}");
+    }
+}
+
+#[test]
+fn the_command_takes_the_variants_of_the_units_from_the_panel_file() {
+    let dir = scratch("panel");
+    let mut csv = String::from("ref,val,package,x,y,rot,side,dnp\n");
+    for r in PANEL_REFS {
+        csv.push_str(&format!("{r},{},P_0603,1,2,0,top,\n", panel_value(r)));
+    }
+    let parts = put(&dir, "parts.csv", &csv);
+    let rules = put(&dir, "rules.csv", &format!("{VHEAD}dnp,*/C?,,,basic\n"));
+    let panel = put(&dir, "panel.json", PANEL);
+    let o = run(&["variant-build", &parts, &rules, "--panel", &panel]);
+    assert!(o.status.success(), "{}", text(&o.stderr));
+    let out = text(&o.stdout);
+    for left_out in [
+        "B/C1,100n,P_0603,1,2,0,top,yes\n",
+        "D/F/C1,100n,P_0603,1,2,0,top,yes\n",
+    ] {
+        assert!(out.contains(left_out), "{out}");
+    }
+    assert!(out.contains("A/C1,100n,P_0603,1,2,0,top,\n"), "{out}");
+    assert!(
+        text(&o.stderr).contains("2 parts left out"),
+        "{}",
+        text(&o.stderr)
+    );
+    // without the panel no unit has a variant: the rule matches no part
+    let o = run(&["variant-build", &parts, &rules]);
+    assert_eq!(o.status.code(), Some(2), "{}", text(&o.stderr));
+    // a panel that is not there or is not a panel is an error, and the panel is never written over
+    let o = run(&[
+        "variant-build",
+        &parts,
+        &rules,
+        "--panel",
+        &format!("{panel}.none"),
+    ]);
+    assert_eq!(o.status.code(), Some(1));
+    let wrong = put(&dir, "wrong.json", "{ \"schema_version\": 1 }");
+    let o = run(&["variant-build", &parts, &rules, "--panel", &wrong]);
+    assert_eq!(o.status.code(), Some(1), "{}", text(&o.stderr));
+    assert!(text(&o.stderr).starts_with("error:"), "{}", text(&o.stderr));
+    let o = run(&[
+        "variant-build",
+        &parts,
+        &rules,
+        "--panel",
+        &panel,
+        "--parts-out",
+        &panel,
+    ]);
+    assert!(!o.status.success());
+    assert_eq!(std::fs::read_to_string(&panel).unwrap(), PANEL);
     let _ = std::fs::remove_dir_all(&dir);
 }
