@@ -103,7 +103,7 @@ impl Reader<'_> {
         while let Some(&b) = self.bytes.get(self.at) {
             self.at += 1;
             match b {
-                b'"' => return Ok(Node::Text(String::from_utf8_lossy(&out).into_owned())),
+                b'"' => return Ok(Node::Text(utf8(out)?)),
                 b'\\' => {
                     if let Some(&n) = self.bytes.get(self.at) {
                         self.at += 1;
@@ -125,10 +125,21 @@ impl Reader<'_> {
             }
             self.at += 1;
         }
-        Ok(Node::Word(
-            String::from_utf8_lossy(&self.bytes[start..self.at]).into_owned(),
-        ))
+        Ok(Node::Word(utf8(self.bytes[start..self.at].to_vec())?))
     }
+}
+
+/// The text of the bytes of one item, which must be UTF-8: a byte that is not is never replaced by another character (`PHOENIX-PNP-072`, as for every table that is read).
+fn utf8(bytes: Vec<u8>) -> Result<String, PnpError> {
+    String::from_utf8(bytes).map_err(|e| {
+        PnpError::new(
+            Code::NotUtf8,
+            format!(
+                "the footprint is not UTF-8 (byte {} of an item is not valid); save it again as UTF-8",
+                e.utf8_error().valid_up_to()
+            ),
+        )
+    })
 }
 
 fn parse_tree(text: &str) -> Result<Vec<Node>, PnpError> {
@@ -290,6 +301,12 @@ fn add_graphic(kind: &str, items: &[Node], b: &mut Bounds) -> Result<(), PnpErro
         }
         _ => Ok(()),
     }
+}
+
+/// Reads a footprint of KiCad from the bytes of its file. Only UTF-8 is read (a byte order mark of UTF-8 is taken off): UTF-16, Latin-1 and any other bytes are refused with
+/// `PHOENIX-PNP-072`, so that a name with an accent or a micro sign is never read as something else.
+pub fn parse_footprint_bytes(bytes: Vec<u8>) -> Result<Footprint, PnpError> {
+    parse_footprint(&crate::parts::decode_text(bytes)?)
 }
 
 /// Reads a footprint of KiCad (the text of a `.kicad_mod` file): its name, the box of the drawing of its body and how many pads it has.
