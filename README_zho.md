@@ -18,7 +18,7 @@
 
 ---
 
-**诚实检查 - 当前真正能运行的内容：** 一个 Rust 库和一个命令行程序（`phoenix-pnp`），有 2125 个可在计算机上运行的测试：读取电路板的位置文件，为每个元件分配供料器（支持优先级、托盘和料带），从文件读取机器设置，为最多六个吸嘴的贴装头规划贴装顺序（等级、吸嘴头、角度限制、移动时间、拼板），写出上料表，并在模拟机器上逐步执行计划，可注入故障。它还有一个窗口（用 `--features gui` 构建），其逻辑在没有屏幕的情况下经过测试；绘制本身不在测试范围内；程序会拍摄自己窗口的图片（`--shot`），但没有人在屏幕上检查过绘制。它不控制任何机器：没有在机器上试过，也没有用真实文件集合检查过。
+**诚实检查 - 当前真正能运行的内容：** 一个 Rust 库和一个命令行程序（`phoenix-pnp`），有 2140 个可在计算机上运行的测试：读取电路板的位置文件，为每个元件分配供料器（支持优先级、托盘和料带），从文件读取机器设置，为最多六个吸嘴的贴装头规划贴装顺序（等级、吸嘴头、角度限制、移动时间、拼板），写出上料表，并在模拟机器上逐步执行计划，可注入故障。它还有一个窗口（用 `--features gui` 构建），其逻辑在没有屏幕的情况下经过测试；绘制本身不在测试范围内；程序会拍摄自己窗口的图片（`--shot`），但没有人在屏幕上检查过绘制。它不控制任何机器：没有在机器上试过，也没有用真实文件集合检查过。
 
 ---
 
@@ -31,7 +31,7 @@
 |---|---|
 | 版本 | `0.1.8` |
 | 成熟度 | 脚手架 |
-| 测试 | 2125 |
+| 测试 | 2140 |
 | 技术栈 | Rust |
 | 真实硬件 | 未试过：这里的任何内容都没有在机器上运行过 |
 
@@ -47,7 +47,7 @@
 |---|---|---|
 | 核心 | 🟡 | 读取电路板的位置文件，为每个元件分配供料器（优先级、托盘、料带），为最多六个吸嘴的贴装头规划贴装顺序（等级、吸嘴头、角度限制和移动时间），规划拼板并写出上料表；已在计算机上用正常和损坏的输入测试，但没有用真实文件集合测试。 |
 | 命令行 | 🟡 | `phoenix-pnp` 运行与库相同的函数（`parts`、`check`、`plan`、`schedule`、`preflight`、`simulate`、`loadsheet`、`config-check`, `check-bottom`, `tables-check`, `recipe-check`, `import-centroid`, `vision-test`）并打印结果；每个错误都以带 `PHOENIX-PNP-NNN` 代码的消息和非零退出码返回。 |
-| 测试 | 🟡 | 2125 个测试通过（`cargo test`），包括正常情况、边界情况、损坏的输入和小型生成的用例。 |
+| 测试 | 🟡 | 2140 个测试通过（`cargo test`），包括正常情况、边界情况、损坏的输入和小型生成的用例。 |
 | 机器配置 | 🟡 | 带版本号的 `键 = 值` 文件、会指出行号的校验器以及安全限制（Z 行程、X 和 Y 的限位、重试次数、吸嘴角度）；这些值没有与真实机器比对过。 |
 | 模拟器与作业 | 🟡 | 虚拟时钟、按概率（带种子）或在选定位置注入的故障、重试、警报与搁置两种策略、反复故障后停用的供料器、暂停、单步执行以及可用于恢复的已保存状态；只是模拟，没有驱动过任何机器。 |
 | 安全 | 🟡 | 纯安全 Rust（`forbid(unsafe_code)`）：处理收到的文件时不会 panic，错误的值会返回带原因的错误；没有独立审查。 |
@@ -119,6 +119,7 @@
 * **作业之后的供料器表** (`src/deplete.rs`, `src/cmd_more.rs`)：`phoenix-pnp feeder-deplete FEEDERS --state F [--out F]` 读取 `simulate --state` 保存的状态，写出当前的表：每个供料器的数量是剩余数量，料条的下一个位置按已取走的零件数前移，托盘保持原位（它的下一格由数量决定），其他列保持不变。它会指出哪些供料器不足或已空（低于 `warn_below`）；属于另一张表的状态会被拒绝。有供料器不足时退出码为 2。
 * **更换料盘后的供料器表** (`src/refill.rs`, `src/cmd_more.rs`)：`phoenix-pnp feeder-refill FEEDERS REFILLS [--out F]` 读取表 `id,count[,x,y]`（每个换了新料盘的供料器一行），写出带有新数量的供料器表；料条从 `x,y` 重新开始（未给出则保持原位），托盘所装零件不能超过格数；表中没有的供料器、数量为 0、为非料条的供料器给出位置、同一供料器出现两次，都会以代码 `PHOENIX-PNP-013` 被拒绝，且不改动任何内容。其他列和分隔符保持不变。
 * **元件退回料盘与停靠位置** (`src/refill.rs`, `src/gcodedriver.rs`)：`phoenix-pnp feeder-return FEEDERS ID [--parts N] [--out F]` 把取出但未贴装的元件加回编带、管装或散料供料器的数量（料条和托盘会被拒绝，因为它们的下一个位置由数量决定）。驱动配置档可以指定停靠位置（`park_x_mm` 和 `park_y_mm`，要么都给，要么都不给，默认不给）：最后一次贴装后贴装头先抬起再移到该位置，然后才释放电机，作业的指令行和指纹包含这些移动。仅在模拟控制器上试过。
+* **板子的变体** (`src/variant.rs`, `src/cmd_more.rs`)：`phoenix-pnp variant-build PARTS RULES [--parts-out F] [--bom BOM --bom-out F]` 把规则表 `action,match,field,value` 应用到元件表和物料清单：`dnp` 排除元件，`fit` 把它们加回，`set` 赋予另一个值、封装或料号；规则用带 `*` 和 `?` 的位号（也可以是拼板的单元，`B/*`）、`value=...` 或 `package=...` 指定元件，后面的规则优先。物料清单会去掉不贴装的位号，元件变得不同的行会被拆开，若有规则匹配不到任何元件，命令以 2 结束。表按程序其余部分能读取的格式写出，绝不覆盖已存在的文件。
 * **留给人工处理的零件** (`src/asidesheet.rs`, `src/commands.rs`)：`phoenix-pnp aside-sheet PARTS FEEDERS --state F [--pending] [--out F]` 在已保存状态的作业之后，列出被搁置和被跳过的零件（加 `--pending` 还包括作业尚未做到的零件），按值和封装排序，使同一料盘只需取一次，并给出表中的位置和旋转、每个零件被留下的原因，以及它原本应取自的供料器。清单上有零件时退出码为 2。
 * **两个作业的差异** (`src/jobdiff.rs`, `src/cmd_more.rs`)：`phoenix-pnp job-diff FIRST SECOND [--out F]` 比较两个 `job-export` 文件：新增和移除的零件、供料器、吸嘴、批次、吸嘴头、每个零件的取料和贴装位置（千分之一毫米以内的位置和百分之一度以内的旋转视为相同）、结果、零件顺序，以及整个计划（批次、换吸嘴头、行程、秒数、阶段）。作业不同时退出码为 2。
 * **供料器该放在哪里** (`src/slots.rs`, `src/commands.rs`)：`phoenix-pnp feeder-slots PARTS FEEDERS [--max-plans N] [--out F]` 只要计划变快，就交换两个同类供料器（编带、料管或散料，已启用）的位置，每次交换都重新规划电路板（最多 N 个计划，默认 5000），并说明哪些供料器移动（含槽位名称）以及节省的秒数和行程；`--out` 写出带新位置的表。供料器只是互换位置，编带能否装进新槽位由人确认。存在更好的摆放时退出码为 2。
@@ -286,6 +287,7 @@ phoenix-pnp board-stats PARTS [--near MM] [--limit N]      零件表里有什么
 phoenix-pnp queue-stock QUEUE [--out F]                    供料器够不够做完队列中尚未完成的全部作业，以及每个料盘在哪个作业中用完（不够则以 2 退出）
 phoenix-pnp feeder-deplete FEEDERS --state F [--out F]     保存状态对应的作业之后的供料器表：剩余零件数和料条的下一个位置（有供料器不足或已空则以 2 退出）
 phoenix-pnp feeder-return FEEDERS ID [--parts N]          把取出但未贴装的元件退回料盘之后的供料器表
+phoenix-pnp variant-build PARTS RULES [--parts-out F] [--bom BOM --bom-out F]  按规则表得到的变体元件表（和物料清单）：排除、恢复元件或更改其值（有规则匹配不到元件时以 2 结束）
 phoenix-pnp feeder-refill FEEDERS REFILLS [--out F]        更换料盘后的供料器表：新的数量，以及料带重新开始的位置
 phoenix-pnp aside-sheet PARTS FEEDERS --state F [--pending] [--out F]  已保存状态的作业之后需人工贴装的零件：搁置、跳过，加 --pending 还包括尚未贴装的（有则以 2 退出）
 phoenix-pnp job-diff FIRST SECOND [--out F]                两个 job-export 文件的差异：逐个零件及整个计划（作业不同则以 2 退出）
@@ -474,7 +476,7 @@ cargo run --release --features gui
 
 ## 🧪 测试
 
-测试套件共有 2125 个测试（`cargo test`，在 CI 中于 Windows 和 Linux 上运行）。它们检查正常情况、边界情况和损坏的输入：空文件、乱码和被截断的文件绝不会引发 panic。由固定种子生成的小型用例（每次运行得到相同的数字）检查：计划不依赖文件顺序，路径绝不会变长，在任意位置保存并恢复的作业与从未停止的作业结果相同，长度和角度可来回换算。CI 还会运行 `cargo fmt --check`、把警告当作错误的 `cargo clippy` 以及 `python -I tools/ci_validate.py`。
+测试套件共有 2140 个测试（`cargo test`，在 CI 中于 Windows 和 Linux 上运行）。它们检查正常情况、边界情况和损坏的输入：空文件、乱码和被截断的文件绝不会引发 panic。由固定种子生成的小型用例（每次运行得到相同的数字）检查：计划不依赖文件顺序，路径绝不会变长，在任意位置保存并恢复的作业与从未停止的作业结果相同，长度和角度可来回换算。CI 还会运行 `cargo fmt --check`、把警告当作错误的 `cargo clippy` 以及 `python -I tools/ci_validate.py`。
 
 ## 🏗️ 构建与发布
 
@@ -658,6 +660,7 @@ EH3D-PHOENIX-PNP/
 │   ├── tower.rs                                 模拟作业信号灯塔每秒的灯色
 │   ├── units.rs                                 带单位的长度和位置
 │   ├── vacuumcal.rs                             根据读数得出真空阈值，在间隔内留出余量
+│   ├── variant.rs                               变体规则：排除、恢复元件或更改其值
 │   ├── vision.rs                                视觉处理：滤波、阈值、斑块、最小旋转矩形
 │   ├── visionsim.rs                             供 part-inspect 和 fiducial-check 使用的模拟相机读数
 │   ├── wiring.rs                                从驱动配置读取的接线表和气路图
@@ -798,6 +801,7 @@ EH3D-PHOENIX-PNP/
 │   ├── toolvalues.rs                            表单值作为设置项的测试：范围、默认值、命令、保存到文件
 │   ├── vacuum.rs                                真空、执行器和供料器故障窗口的测试
 │   ├── vacuumcal.rs                             真空阈值和种子生成虚拟板的测试
+│   ├── variant.rs                               变体测试：规则、物料清单、始终成立的性质、命令
 │   ├── vis_cli.rs                               命令 part-inspect、fiducial-check、feeder-check 和 --report-feeders 的测试
 │   ├── vision.rs                                视觉处理测试：手算图像、失败和设置
 │   ├── vision_job.rs                            作业与 vision-test 的视觉测试：读数、失败、已保存状态

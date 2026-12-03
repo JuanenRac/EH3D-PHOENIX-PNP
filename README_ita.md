@@ -18,7 +18,7 @@
 
 ---
 
-**Verifica di onestà - cosa funziona oggi:** una libreria Rust e un programma a riga di comando (`phoenix-pnp`) con 2125 test che girano su un computer: legge il file delle posizioni di una scheda, assegna a ogni componente il suo alimentatore (con priorità, vassoi e strisce), legge le impostazioni della macchina da un file, pianifica l'ordine di posizionamento per una testa fino a sei ugelli (ranghi, punte degli ugelli, limiti d'angolo, tempo dei movimenti, pannelli), scrive un foglio di carico e, su una macchina simulata, esegue il piano passo dopo passo con guasti iniettati. Ha anche una finestra (compilata con `--features gui`) la cui logica è testata senza schermo; il disegno in sé non è coperto da test e, sebbene il programma acquisisca immagini della propria finestra (`--shot`), nessuna persona ha verificato il disegno su uno schermo. Non controlla nessuna macchina: non è stato provato su una macchina e non è stato verificato con una raccolta di file reali.
+**Verifica di onestà - cosa funziona oggi:** una libreria Rust e un programma a riga di comando (`phoenix-pnp`) con 2140 test che girano su un computer: legge il file delle posizioni di una scheda, assegna a ogni componente il suo alimentatore (con priorità, vassoi e strisce), legge le impostazioni della macchina da un file, pianifica l'ordine di posizionamento per una testa fino a sei ugelli (ranghi, punte degli ugelli, limiti d'angolo, tempo dei movimenti, pannelli), scrive un foglio di carico e, su una macchina simulata, esegue il piano passo dopo passo con guasti iniettati. Ha anche una finestra (compilata con `--features gui`) la cui logica è testata senza schermo; il disegno in sé non è coperto da test e, sebbene il programma acquisisca immagini della propria finestra (`--shot`), nessuna persona ha verificato il disegno su uno schermo. Non controlla nessuna macchina: non è stato provato su una macchina e non è stato verificato con una raccolta di file reali.
 
 ---
 
@@ -31,7 +31,7 @@
 |---|---|
 | Versione | `0.1.8` |
 | Maturità | Impalcatura |
-| Test | 2125 |
+| Test | 2140 |
 | Stack tecnologico | Rust |
 | Su hardware reale | Non provato: nulla di questo ha girato su una macchina |
 
@@ -47,7 +47,7 @@ Ogni riga è una parte di questo repository e il semaforo dice a che punto è og
 |---|---|---|
 | Nucleo | 🟡 | legge il file delle posizioni di una scheda, assegna a ogni componente il suo alimentatore (priorità, vassoio, striscia), pianifica l'ordine di posizionamento per una testa fino a sei ugelli con ranghi, punte degli ugelli, limiti d'angolo e il tempo dei movimenti, pianifica pannelli e scrive il foglio di carico; provato su un computer con ingressi normali e danneggiati, non con una raccolta di file reali. |
 | Riga di comando | 🟡 | `phoenix-pnp` esegue le stesse funzioni della libreria (`parts`, `check`, `plan`, `schedule`, `preflight`, `simulate`, `loadsheet`, `config-check`, `check-bottom`, `tables-check`, `recipe-check`, `import-centroid`, `vision-test`) e stampa il risultato; ogni errore torna come messaggio con il suo codice `PHOENIX-PNP-NNN` e un codice di uscita diverso da zero. |
-| Test | 🟡 | 2125 test passano (`cargo test`), con casi normali, casi limite, ingressi danneggiati e piccoli casi generati. |
+| Test | 🟡 | 2140 test passano (`cargo test`), con casi normali, casi limite, ingressi danneggiati e piccoli casi generati. |
 | Configurazione della macchina | 🟡 | un file `chiave = valore` con versione, un validatore che nomina la riga e i limiti di sicurezza (corsa di Z, limiti di X e Y, nuovi tentativi, angoli dell'ugello); i valori non sono stati confrontati con una macchina reale. |
 | Simulatore e lavoro | 🟡 | un orologio virtuale, guasti iniettati a caso (con un seme) o in un punto scelto, nuovi tentativi, le politiche allerta e rinvio, alimentatori che si spengono dopo guasti ripetuti, pausa, passo dopo passo e uno stato salvato da cui riprendere; simula soltanto, nulla ha mosso una macchina. |
 | Sicurezza | 🟡 | Rust sicuro e semplice (`forbid(unsafe_code)`): nulla va in panico con i file ricevuti e un valore errato è un errore con il suo motivo; nessuna revisione indipendente. |
@@ -119,6 +119,7 @@ Ogni riga è una parte di questo repository e il semaforo dice a che punto è og
 * **La tabella dei feeder dopo un lavoro** (`src/deplete.rs`, `src/cmd_more.rs`): `phoenix-pnp feeder-deplete FEEDERS --state F [--out F]` legge lo stato salvato di `simulate --state` e scrive la tabella com'è adesso: il conteggio di ogni feeder è quello che resta, il posto successivo di una striscia avanza delle parti prese, un vassoio mantiene il suo posto (la cella successiva viene dal conteggio) e le altre colonne si conservano. Dice quali feeder sono bassi o vuoti (sotto `warn_below`); uno stato di un'altra tabella viene rifiutato. Esce con 2 se un feeder è basso.
 * **La tabella dei feeder dopo il cambio delle bobine** (`src/refill.rs`, `src/cmd_more.rs`): `phoenix-pnp feeder-refill FEEDERS REFILLS [--out F]` legge una tabella `id,count[,x,y]` con una riga per ogni feeder che ha ricevuto una bobina nuova e scrive la tabella dei feeder con i nuovi conteggi; una striscia ricomincia in `x,y` (mantiene il suo posto se non è dato), un vassoio non può contenere più parti che celle, e un feeder che non è nella tabella, un conteggio di 0, un posto per un feeder che non è una striscia e un feeder nominato due volte vengono rifiutati con il codice `PHOENIX-PNP-013`, senza cambiare nulla. Le altre colonne e il delimitatore si conservano.
 * **Parti restituite alla bobina e posizione di riposo** (`src/refill.rs`, `src/gcodedriver.rs`): `phoenix-pnp feeder-return FEEDERS ID [--parts N] [--out F]` risomma al conteggio di un feeder a nastro, a tubo o sfuso le parti prese e non posate (una striscia o un vassoio vengono rifiutati, perché il loro posto successivo segue il conteggio). Un profilo del driver può indicare una posizione di riposo (`park_x_mm` e `park_y_mm`, entrambe o nessuna, nessuna di norma): dopo l'ultima posa la testa sale e vi si porta prima che i motori siano rilasciati, e le righe e l'impronta del lavoro contengono quei movimenti. Provato solo con il controllore simulato.
+* **Una variante di una scheda** (`src/variant.rs`, `src/cmd_more.rs`): `phoenix-pnp variant-build PARTS RULES [--parts-out F] [--bom BOM --bom-out F]` applica una tabella di regole `action,match,field,value` alla tabella dei componenti e alla distinta base: `dnp` esclude componenti, `fit` li rimette e `set` dà un altro valore, package o codice componente; una regola nomina riferimenti con `*` e `?` (anche l'unità di un pannello, `B/*`), `value=...` o `package=...`, e la regola successiva prevale. La distinta perde i riferimenti che non si montano, una riga i cui componenti diventano diversi viene divisa, e il comando termina con 2 se una regola non corrisponde a nessun componente. La tabella è scritta come la legge il resto del programma; non si scrive mai sopra un file esistente.
 * **Le parti che restano a una persona** (`src/asidesheet.rs`, `src/commands.rs`): `phoenix-pnp aside-sheet PARTS FEEDERS --state F [--pending] [--out F]` elenca, dopo il lavoro di uno stato salvato, le parti messe da parte e quelle escluse (con `--pending` anche quelle a cui il lavoro non è arrivato), ordinate per valore e package perché una bobina si prenda una volta sola, con il posto e la rotazione della tabella, perché ognuna è rimasta indietro e il feeder da cui doveva venire. Esce con 2 se c'è una parte nel foglio.
 * **Cosa differisce tra due lavori** (`src/jobdiff.rs`, `src/cmd_more.rs`): `phoenix-pnp job-diff FIRST SECOND [--out F]` confronta due file di `job-export`: le parti che entrano e escono, il feeder, l'ugello, il lotto, la punta, dove ogni parte viene prelevata e posizionata (un posto entro un millesimo di millimetro e una rotazione entro un centesimo di grado sono uguali), cosa ne è stato, l'ordine delle parti e il piano nel suo insieme (lotti, cambi di punta, percorso, secondi, fase). Esce con 2 se i lavori differiscono.
 * **Dove mettere i feeder** (`src/slots.rs`, `src/commands.rs`): `phoenix-pnp feeder-slots PARTS FEEDERS [--max-plans N] [--out F]` scambia i posti di due feeder dello stesso tipo (nastro, tubo o sfuso, attivi) finché il piano accelera, pianificando di nuovo la scheda a ogni scambio (al massimo N piani, 5000 per impostazione predefinita), e dice quali feeder si spostano, con i nomi degli slot, e quanto fa risparmiare in secondi e percorso; `--out` scrive la tabella con i posti nuovi. I feeder si limitano a scambiarsi i posti, e controllare che un nastro entri nello slot in cui va resta alla persona. Esce con 2 se esiste un modo migliore.
@@ -286,6 +287,7 @@ phoenix-pnp board-stats PARTS [--near MM] [--limit N]      che cosa contiene una
 phoenix-pnp queue-stock QUEUE [--out F]                    se i feeder bastano per tutti i lavori di una coda ancora da fare, e in quale lavoro finisce ogni bobina (esce con 2 se una non basta)
 phoenix-pnp feeder-deplete FEEDERS --state F [--out F]     la tabella dei feeder dopo il lavoro di uno stato salvato: le parti rimaste e il posto successivo delle strisce (esce con 2 se un feeder è basso o vuoto)
 phoenix-pnp feeder-return FEEDERS ID [--parts N]          la tabella dei feeder dopo il ritorno alla bobina delle parti prese e non posate
+phoenix-pnp variant-build PARTS RULES [--parts-out F] [--bom BOM --bom-out F]  la tabella dei componenti (e la distinta) di una variante dopo le regole di una tabella: componenti esclusi, rimessi o con un altro valore (termina con 2 se una regola non corrisponde a nessun componente)
 phoenix-pnp feeder-refill FEEDERS REFILLS [--out F]        la tabella dei feeder dopo il cambio delle bobine: i nuovi conteggi e dove ricomincia una striscia
 phoenix-pnp aside-sheet PARTS FEEDERS --state F [--pending] [--out F]  le parti da posizionare a mano dopo il lavoro di uno stato salvato: messe da parte, escluse, con --pending non ancora posizionate (esce con 2 se ce ne sono)
 phoenix-pnp job-diff FIRST SECOND [--out F]                cosa differisce tra due file di job-export, parte per parte e nel piano nel suo insieme (esce con 2 se i lavori differiscono)
@@ -474,7 +476,7 @@ L'ultima riga apre la finestra; lo fa anche `phoenix-pnp` senza comando se è st
 
 ## 🧪 Test
 
-La suite ha 2125 test (`cargo test`, eseguiti su Windows e Linux nella CI). Verificano i casi normali, i casi limite e gli ingressi danneggiati: file vuoti, spazzatura e file tagliati non provocano mai un panic. Piccoli casi generati (da un seme fisso, quindi con gli stessi numeri a ogni esecuzione) verificano che il piano non dipenda dall'ordine dei file, che un percorso non si allunghi mai, che un lavoro salvato e ripreso in qualsiasi punto finisca come quello che non si è mai fermato, e che lunghezze e angoli si convertano avanti e indietro. La CI esegue anche `cargo fmt --check`, `cargo clippy` con gli avvisi come errori e `python -I tools/ci_validate.py`.
+La suite ha 2140 test (`cargo test`, eseguiti su Windows e Linux nella CI). Verificano i casi normali, i casi limite e gli ingressi danneggiati: file vuoti, spazzatura e file tagliati non provocano mai un panic. Piccoli casi generati (da un seme fisso, quindi con gli stessi numeri a ogni esecuzione) verificano che il piano non dipenda dall'ordine dei file, che un percorso non si allunghi mai, che un lavoro salvato e ripreso in qualsiasi punto finisca come quello che non si è mai fermato, e che lunghezze e angoli si convertano avanti e indietro. La CI esegue anche `cargo fmt --check`, `cargo clippy` con gli avvisi come errori e `python -I tools/ci_validate.py`.
 
 ## 🏗️ Compilazione e rilascio
 
@@ -658,6 +660,7 @@ EH3D-PHOENIX-PNP/
 │   ├── tower.rs                                 la torretta di segnalazione di un lavoro simulato: la luce a ogni secondo, dal diario
 │   ├── units.rs                                 lunghezze e posizioni che portano la loro unità
 │   ├── vacuumcal.rs                             le soglie del vuoto da letture, con un margine dentro lo scarto
+│   ├── variant.rs                               le regole di una variante: componenti esclusi, rimessi o con un altro valore
 │   ├── vision.rs                                la catena di visione: filtro, soglia, macchie, rettangolo ruotato minimo
 │   ├── visionsim.rs                             le letture della telecamera simulata per part-inspect e fiducial-check
 │   ├── wiring.rs                                il foglio di cablaggio e il disegno pneumatico, letti da un profilo del driver
@@ -798,6 +801,7 @@ EH3D-PHOENIX-PNP/
 │   ├── toolvalues.rs                            test dei valori dei moduli come impostazioni: intervalli, predefiniti, comandi, salvataggio nel file
 │   ├── vacuum.rs                                test del vuoto, degli attuatori e della finestra dei guasti di un alimentatore
 │   ├── vacuumcal.rs                             test delle soglie del vuoto e delle schede inventate da un seme
+│   ├── variant.rs                               test delle varianti: regole, distinta base, ciò che vale sempre, il comando
 │   ├── vis_cli.rs                               test dei comandi part-inspect, fiducial-check, feeder-check e --report-feeders
 │   ├── vision.rs                                test della visione: immagini calcolate a mano, errori, impostazioni
 │   ├── vision_job.rs                            test della visione nel lavoro, vision-test: misure, errori, stato salvato

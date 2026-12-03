@@ -2186,6 +2186,19 @@
           }
         },
         {
+          "name": "variant.rs",
+          "desc": {
+            "en": "the rules of a variant: parts left out, brought back or given another value",
+            "es": "las reglas de una variante: piezas fuera, devueltas o con otro valor",
+            "de": "die Regeln einer Variante: Teile ausgelassen, zurückgeholt oder mit anderem Wert",
+            "fr": "les règles d'une variante : pièces écartées, remises ou avec une autre valeur",
+            "it": "le regole di una variante: componenti esclusi, rimessi o con un altro valore",
+            "ja": "バリアントの規則：部品の除外・復帰・値の変更",
+            "zh": "变体规则：排除、恢复元件或更改其值",
+            "pt": "as regras de uma variante: componentes de fora, repostos ou com outro valor"
+          }
+        },
+        {
           "name": "vision.rs",
           "desc": {
             "en": "the vision pipeline: filter, threshold, spots and the smallest turned rectangle",
@@ -3997,6 +4010,19 @@
             "ja": "真空しきい値とシードから作る仮想基板のテスト",
             "zh": "真空阈值和种子生成虚拟板的测试",
             "pt": "testes dos limiares do vácuo e das placas inventadas a partir de uma semente"
+          }
+        },
+        {
+          "name": "variant.rs",
+          "desc": {
+            "en": "tests of the variants: the rules, the bill of materials, what always holds, the command",
+            "es": "pruebas de las variantes: reglas, lista de materiales, lo que siempre se cumple, el comando",
+            "de": "Tests der Varianten: Regeln, Stückliste, was immer gilt, der Befehl",
+            "fr": "tests des variantes : règles, nomenclature, ce qui tient toujours, la commande",
+            "it": "test delle varianti: regole, distinta base, ciò che vale sempre, il comando",
+            "ja": "バリアントのテスト：規則、部品表、常に成り立つ性質、コマンド",
+            "zh": "变体测试：规则、物料清单、始终成立的性质、命令",
+            "pt": "testes das variantes: regras, lista de materiais, o que se mantém sempre, o comando"
           }
         },
         {
