@@ -989,3 +989,49 @@ impl From<PnpError> for String {
         e.to_string()
     }
 }
+
+/// The stable code of the notice that a UTF-8 byte order mark was taken off the start of a text file.
+pub const UTF8_BOM_REMOVED: &str = "utf8_bom_removed";
+
+/// Something that was found in a file that was read and that is told in the reports of the commands (not in the window): what was read does not change. It has a stable code
+/// and the name of the file, and it is told once for each file.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Notice {
+    pub code: &'static str,
+    pub file: String,
+}
+
+impl Notice {
+    /// The byte order mark of UTF-8 was taken off the start of `file`.
+    pub fn utf8_bom_removed(file: &str) -> Notice {
+        Notice {
+            code: UTF8_BOM_REMOVED,
+            file: file.to_string(),
+        }
+    }
+
+    /// The text of the notice in a language, with the name of the file.
+    pub fn text(&self, lang: Lang) -> String {
+        const ROW: [&str; 8] = [
+            "{file}: the byte order mark of UTF-8 at the start of the file was taken off; what was read does not change",
+            "{file}: se quitó la marca de orden de bytes de UTF-8 del principio del fichero; lo leído no cambia",
+            "{file}: die Byte-Order-Mark von UTF-8 am Dateianfang wurde entfernt; was gelesen wurde, ändert sich nicht",
+            "{file} : la marque d'ordre des octets UTF-8 au début du fichier a été retirée ; ce qui a été lu ne change pas",
+            "{file}: il byte order mark di UTF-8 all'inizio del file è stato rimosso; ciò che è stato letto non cambia",
+            "{file}：ファイルの先頭にある UTF-8 のバイト順マークを取り除きました。読み取った内容は変わりません",
+            "{file}：已去掉文件开头的 UTF-8 字节顺序标记；读取的内容不变",
+            "{file}: a marca de ordem de bytes do UTF-8 no início do ficheiro foi retirada; o que foi lido não muda",
+        ];
+        crate::msg8::say(lang, &ROW, &[("file", self.file.clone())])
+    }
+
+    /// The notice as a line of a text report: `notice CODE: TEXT`.
+    pub fn line(&self, lang: Lang) -> String {
+        format!("notice {}: {}", self.code, self.text(lang))
+    }
+
+    /// The notice as JSON, with the English text.
+    pub fn json(&self) -> serde_json::Value {
+        serde_json::json!({"code": self.code, "file": self.file, "message": self.text(Lang::En)})
+    }
+}
