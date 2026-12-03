@@ -1630,3 +1630,77 @@ fn the_park_place_is_where_the_head_rests() {
         "park_y_mm"
     );
 }
+
+#[test]
+fn the_height_of_a_tip_is_added_to_the_pick_and_the_place_of_its_nozzle() {
+    let flat = two_nozzles("nozzle_select = T{index}\nnozzle_offset = 2 | 24.5 | 0");
+    let p = two_nozzles("nozzle_select = T{index}\nnozzle_offset = 2 | 24.5 | 0 | 0.4");
+    assert_eq!((p.nozzle_tip_z(0), p.nozzle_tip_z(1)), (0.0, 0.4));
+    assert_eq!(flat.nozzle_tip_z(1), 0.0);
+    let mut pl = placement("R1", (50.0, 10.0), (100.0, 40.0), 0.0);
+    // the first nozzle writes the same lines as with no height
+    assert_eq!(lines_of(&p, &pl), lines_of(&flat, &pl));
+    pl.nozzle = 1;
+    let has = |lines: &[String], z: &str| lines.iter().any(|l| l.contains(z));
+    // the example picks at 0.7 and places at 2.3: a tip that hangs 0.4 lower is driven 0.4 higher, and the height of travel is as it was
+    let before = lines_of(&flat, &pl);
+    assert!(
+        has(&before, "Z0.700") && has(&before, "Z2.300"),
+        "{before:?}"
+    );
+    let after = lines_of(&p, &pl);
+    assert!(has(&after, "Z1.100") && has(&after, "Z2.700"), "{after:?}");
+    assert!(
+        !has(&after, "Z0.700") && !has(&after, "Z2.300"),
+        "{after:?}"
+    );
+    assert!(has(&after, "Z10.000"), "{after:?}");
+    // a height of the place of its own gets the same correction
+    pl.z_place = Some(3.0);
+    assert!(has(&lines_of(&p, &pl), "Z3.400"));
+    // a shorter tip is driven lower
+    pl.z_place = None;
+    let short = two_nozzles("nozzle_select = T{index}\nnozzle_offset = 2 | 24.5 | 0 | -0.2");
+    let lines = lines_of(&short, &pl);
+    assert!(has(&lines, "Z0.500") && has(&lines, "Z2.100"), "{lines:?}");
+    // and the job runs on the simulated controller
+    let mut s = ready(&p, Faults::default());
+    let report = s.run_placements(&[pl]);
+    assert!(report.failed.is_none(), "{report:?}");
+    assert_eq!(report.placed, 1);
+}
+
+#[test]
+fn a_height_of_a_tip_that_cannot_be_driven_is_refused_by_the_profile() {
+    let two = |extra: &str| {
+        DriverProfile::parse(&format!(
+            "{}\n{extra}\n",
+            MARLIN.replace("nozzles = 1", "nozzles = 2")
+        ))
+    };
+    for bad in [
+        "nozzle_offset = 2 | 1 | 1 | 51",
+        "nozzle_offset = 2 | 1 | 1 | -51",
+        "nozzle_offset = 2 | 1 | 1 | nan",
+        "nozzle_offset = 2 | 1 | 1 | x",
+        "nozzle_offset = 2 | 1 | 1 |",
+        "nozzle_offset = 2 | 1 | 1 | 1 | 1",
+    ] {
+        assert!(two(bad).is_err(), "{bad}");
+    }
+    // a place over the height of travel, and a pick under the least height
+    for bad in [
+        "nozzle_offset = 2 | 0 | 0 | 9.5",
+        "nozzle_offset = 2 | 0 | 0 | -1",
+    ] {
+        let e = two(bad).unwrap_err();
+        assert!(matches!(e.fault, Fault::Order(_)), "{bad}: {e:?}");
+    }
+    // a list written again with no height leaves none behind
+    let ok = two("nozzle_offset = 2 | 5 | 6 | 0.5").unwrap();
+    assert_eq!(ok.nozzle_z_offsets, vec![(2, 0.5)]);
+    assert!(two("nozzle_offset = 2 | 5 | 6")
+        .unwrap()
+        .nozzle_z_offsets
+        .is_empty());
+}
