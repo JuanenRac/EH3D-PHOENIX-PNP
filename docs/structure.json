@@ -119,6 +119,19 @@
           }
         },
         {
+          "name": "bomfeed.rs",
+          "desc": {
+            "en": "the bill against the feeders and the packages: covered, short or with no feeder",
+            "es": "la lista frente a alimentadores y encapsulados: cubierta, escasa o sin alimentador",
+            "de": "die Stückliste gegen Zuführungen und Gehäuse: gedeckt, knapp oder ohne Zuführung",
+            "fr": "la nomenclature face aux alimentateurs et boîtiers : couverte, insuffisante ou sans alimentateur",
+            "it": "la distinta rispetto a feeder e package: coperta, scarsa o senza feeder",
+            "ja": "フィーダーとパッケージに対する部品表：充足・不足・フィーダーなし",
+            "zh": "物料清单与供料器、封装的核对：足够、不足或无供料器",
+            "pt": "a lista face aos alimentadores e encapsulamentos: coberta, escassa ou sem alimentador"
+          }
+        },
+        {
           "name": "bommerge.rs",
           "desc": {
             "en": "the bills of materials of several boards added up into one list to buy",
@@ -2372,6 +2385,19 @@
             "ja": "購入部品リストのテスト",
             "zh": "采购清单的测试",
             "pt": "testes da lista de peças a comprar"
+          }
+        },
+        {
+          "name": "bomfeed.rs",
+          "desc": {
+            "en": "tests of the bill against the feeders: short, off, shared, packages, the table, the command",
+            "es": "pruebas de la lista frente a los alimentadores: escasa, apagados, compartidos, encapsulados, tabla, comando",
+            "de": "Tests der Stückliste gegen die Zuführungen: knapp, aus, geteilt, Gehäuse, Tabelle, Befehl",
+            "fr": "tests de la nomenclature face aux alimentateurs : insuffisante, éteints, partagés, boîtiers, table, commande",
+            "it": "test della distinta rispetto ai feeder: scarsa, spenti, condivisi, package, tabella, comando",
+            "ja": "フィーダーに対する部品表のテスト：不足・オフ・共有・パッケージ・表・コマンド",
+            "zh": "物料清单与供料器核对的测试：不足、关闭、共用、封装、表、命令",
+            "pt": "testes da lista face aos alimentadores: escassa, desligados, partilhados, encapsulamentos, tabela, comando"
           }
         },
         {

@@ -9,10 +9,12 @@ use crate::commands::{read_text, refuse_same_file, write_atomic};
 use eh3d_phoenix_pnp::bom::{
     buy_after_stock, buy_csv, compare, order as bom_order_lines, order_csv, Bom,
 };
+use eh3d_phoenix_pnp::bomfeed;
 use eh3d_phoenix_pnp::calibrate::{
     calibrate_camera, fit_runout, parse_camera_points, parse_runout_samples, taught_csv,
     teach_file, teach_strip, teach_tray, Taught,
 };
+use eh3d_phoenix_pnp::catalog::Catalog;
 use eh3d_phoenix_pnp::combined::{
     allowed, calibrate_combined, parse_combined_touch, resolve_origin,
 };
@@ -756,4 +758,92 @@ pub fn feeder_teach(mut args: Vec<String>) -> Result<(), String> {
         other => return Err(format!("feeder-teach '{other}' is not strip or tray")),
     }
     Ok(())
+}
+
+/// `bom-feeders BOM FEEDERS [--boards N] [--spare-percent P] [--parts PARTS] [--packages F] [--out F]`: whether the feeders that are switched on hold what a bill of materials needs for N boards
+/// (with a spare, none by default) and, with `--packages`, whether the table of packages has a row for each package of the bill. `--parts` leaves out the parts that table marks as not to be
+/// mounted. The lines to put right go to the screen, or the whole table to `--out` (a file that exists, or that was read, is never written over). The exit code is 2 when a line is short,
+/// has no feeder or has no package.
+pub fn bom_feeders(mut args: Vec<String>) -> Result<(), String> {
+    let (lang, cfg) = language_and_config(&mut args)?;
+    let boards = whole(&mut args, "--boards", 1)?;
+    let spare_percent = match flag(&mut args, "--spare-percent")? {
+        Some(v) => num(&v, "--spare-percent")?,
+        None => 0.0,
+    };
+    let parts_path = flag(&mut args, "--parts")?;
+    let packages_path = flag(&mut args, "--packages")?;
+    let out_path = flag(&mut args, "--out")?;
+    finish(&args, 2)?;
+    let (bom_path, feeders_path) = match (args.first(), args.get(1)) {
+        (Some(a), Some(b)) => (a.clone(), b.clone()),
+        _ => return Err("bom-feeders needs a BOM and a table of feeders".into()),
+    };
+    let l = |e: PnpError| e.localized(lang);
+    let bom = Bom::parse(&read_text(&bom_path, cfg.max_file_bytes)?, cfg.max_parts).map_err(l)?;
+    let skipped: Vec<String> = match &parts_path {
+        Some(p) => parse_all(&read_text(p, cfg.max_file_bytes)?, &cfg.profile)?
+            .dnp
+            .into_iter()
+            .map(|p| p.reference)
+            .collect(),
+        None => Vec::new(),
+    };
+    let lines = bom_order_lines(&bom, boards, spare_percent, 0, &skipped).map_err(l)?;
+    let feeders = feeding::from_csv_with(
+        &read_text(&feeders_path, cfg.max_file_bytes)?,
+        cfg.tray_fill,
+    )
+    .map_err(l)?;
+    let catalog = match &packages_path {
+        Some(p) => {
+            let mut c = Catalog::new();
+            c.add_packages(&read_text(p, cfg.max_file_bytes)?)
+                .map_err(l)?;
+            Some(c)
+        }
+        None => None,
+    };
+    let found = bomfeed::check(&lines, &feeders, catalog.as_ref());
+    let row: [&str; 8] = [
+        "{lines} lines for {boards} boards: {ok} covered, {short} short, {missing} without a feeder, {nopkg} without a package; {unused} feeders hold nothing this bill needs",
+        "{lines} líneas para {boards} placas: {ok} cubiertas, {short} escasas, {missing} sin alimentador, {nopkg} sin encapsulado; {unused} alimentadores no sirven a esta lista",
+        "{lines} Zeilen für {boards} Platinen: {ok} gedeckt, {short} knapp, {missing} ohne Zuführung, {nopkg} ohne Gehäuse; {unused} Zuführungen werden von dieser Stückliste nicht gebraucht",
+        "{lines} lignes pour {boards} cartes : {ok} couvertes, {short} insuffisantes, {missing} sans alimentateur, {nopkg} sans boîtier ; {unused} alimentateurs ne servent pas à cette nomenclature",
+        "{lines} righe per {boards} schede: {ok} coperte, {short} scarse, {missing} senza feeder, {nopkg} senza package; {unused} feeder non servono a questa distinta",
+        "{boards} 枚分 {lines} 行：充足 {ok}、不足 {short}、フィーダーなし {missing}、パッケージなし {nopkg}。この部品表に使われないフィーダー {unused} 台",
+        "{boards} 块板共 {lines} 行：足够 {ok}，不足 {short}，无供料器 {missing}，无封装 {nopkg}；有 {unused} 个供料器不被此物料清单使用",
+        "{lines} linhas para {boards} placas: {ok} cobertas, {short} escassas, {missing} sem alimentador, {nopkg} sem encapsulamento; {unused} alimentadores não servem a esta lista",
+    ];
+    println!(
+        "{}",
+        eh3d_phoenix_pnp::msg8::say(
+            lang,
+            &row,
+            &[
+                ("lines", found.rows.len().to_string()),
+                ("boards", boards.to_string()),
+                ("ok", found.covered().to_string()),
+                ("short", found.short().to_string()),
+                ("missing", found.missing().to_string()),
+                ("nopkg", found.without_package().to_string()),
+                ("unused", found.unused.len().to_string()),
+            ]
+        )
+    );
+    print!("{}", found.text());
+    if let Some(out) = out_path {
+        let mut inputs = vec![bom_path, feeders_path];
+        inputs.extend(parts_path);
+        inputs.extend(packages_path);
+        refuse_same_file(&inputs, &out)?;
+        report::write_new(&out, &found.csv()).map_err(l)?;
+        println!("written to {out}");
+    }
+    match found.problems() {
+        0 => Ok(()),
+        n => fail(format!(
+            "{n} lines of the bill cannot be built as the feeders and the packages are"
+        )),
+    }
 }

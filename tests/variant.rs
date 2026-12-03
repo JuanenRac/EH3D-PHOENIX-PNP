@@ -192,7 +192,14 @@ fn no_rule_gives_back_the_same_parts_and_the_same_bill() {
     let (p, b) = (parsed(), bom());
     let v = apply(&p, Some(&b), &[]);
     assert_eq!((&v.parts, &v.dnp), (&p.parts, &p.dnp));
-    assert_eq!(v.bom.as_ref(), Some(&b));
+    // the bill is the same but for the line of C3, which the table of parts marks as not to be mounted
+    let kept: Vec<_> = b
+        .lines
+        .iter()
+        .filter(|l| l.references != ["C3"])
+        .cloned()
+        .collect();
+    assert_eq!(v.bom.as_ref().map(|x| x.lines.clone()), Some(kept));
     assert_eq!(v.report.problems(), 0);
 }
 
@@ -230,7 +237,8 @@ fn the_references_that_are_not_mounted_leave_the_bill_and_a_line_with_none_goes(
 fn a_line_whose_parts_get_other_values_is_split_in_lines() {
     let v = apply(&parsed(), Some(&bom()), &rules("set,R1,value,22k\n"));
     let b = v.bom.unwrap();
-    assert_eq!(b.lines.len(), 7);
+    // six lines, one of them split in two, and the line of C3 (not to be mounted) gone
+    assert_eq!(b.lines.len(), 6);
     assert_eq!(
         (b.lines[0].value.as_str(), b.lines[0].references.len()),
         ("22k", 1)
