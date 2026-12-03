@@ -774,6 +774,7 @@ pub fn bom_feeders(mut args: Vec<String>) -> Result<(), String> {
     let parts_path = flag(&mut args, "--parts")?;
     let packages_path = flag(&mut args, "--packages")?;
     let out_path = flag(&mut args, "--out")?;
+    let want_directions = switch(&mut args, "--directions");
     finish(&args, 2)?;
     let (bom_path, feeders_path) = match (args.first(), args.get(1)) {
         (Some(a), Some(b)) => (a.clone(), b.clone()),
@@ -832,6 +833,43 @@ pub fn bom_feeders(mut args: Vec<String>) -> Result<(), String> {
         )
     );
     print!("{}", found.text());
+    if want_directions {
+        let found_dir = bomfeed::directions(
+            &lines,
+            &cfg.polarity_refs,
+            &cfg.polarity_packages,
+            &cfg.rotation_rules,
+        );
+        let row: [&str; 8] = [
+            "{n} lines of the bill have a direction; {m} of them have no rule of rotation for their package",
+            "{n} líneas de la lista tienen sentido; {m} de ellas no tienen regla de giro para su encapsulado",
+            "{n} Zeilen der Stückliste haben eine Ausrichtung; {m} davon haben keine Drehregel für ihr Gehäuse",
+            "{n} lignes de la nomenclature ont un sens ; {m} d'entre elles n'ont pas de règle de rotation pour leur boîtier",
+            "{n} righe della distinta hanno un verso; {m} di esse non hanno una regola di rotazione per il loro package",
+            "部品表の {n} 行に向きがあります。そのうち {m} 行はパッケージに対する回転ルールがありません",
+            "物料清单中有 {n} 行有方向；其中 {m} 行的封装没有旋转规则",
+            "{n} linhas da lista têm sentido; {m} delas não têm regra de rotação para o seu encapsulamento",
+        ];
+        println!(
+            "{}",
+            eh3d_phoenix_pnp::msg8::say(
+                lang,
+                &row,
+                &[
+                    ("n", found_dir.len().to_string()),
+                    (
+                        "m",
+                        found_dir
+                            .iter()
+                            .filter(|d| d.without_rule())
+                            .count()
+                            .to_string()
+                    ),
+                ]
+            )
+        );
+        print!("{}", bomfeed::directions_text(&found_dir));
+    }
     print!("{}", notice_lines(lang));
     if let Some(out) = out_path {
         let mut inputs = vec![bom_path, feeders_path];

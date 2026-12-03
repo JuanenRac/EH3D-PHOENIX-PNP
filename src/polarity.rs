@@ -8,8 +8,12 @@ use crate::rotation::glob_match;
 
 /// Whether a part has a direction under these lists.
 pub fn is_polarized(part: &Part, refs: &[String], packages: &[String]) -> bool {
-    refs.iter().any(|p| glob_match(p, &part.reference))
-        || packages.iter().any(|p| glob_match(p, &part.package))
+    has_direction(&part.reference, &part.package, refs, packages)
+}
+
+/// Whether a part with this reference and this package has a direction under these lists.
+pub fn has_direction(reference: &str, package: &str, refs: &[String], packages: &[String]) -> bool {
+    refs.iter().any(|p| glob_match(p, reference)) || packages.iter().any(|p| glob_match(p, package))
 }
 
 /// The parts that have a direction, the top side before the bottom side and each side in the order of the numbers inside the references (`D2` before `D10`).

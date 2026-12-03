@@ -2,7 +2,7 @@
 
 This register is the single source of the state of each capability: `STATUS.md`, the README files and the capability matrix of the documentation hub cite it and never state a state that it does not. A state is one of `planned`, `prototype`, `implemented` and `validated`. `validated` means that a person has run the capability on a real machine and the evidence of the manifest says `bench` or `field`; nothing here is validated, because nothing of this program has moved a real machine.
 
-The register has 220 requirements: 155 implemented, 47 prototype, 18 planned and 0 validated. By progress: 155 done, 47 partial, 12 pending and 6 blocked. High coverage is not proof of correctness, so each row says how it is checked: the test that names it, and what it shows.
+The register has 221 requirements: 156 implemented, 47 prototype, 18 planned and 0 validated. By progress: 156 done, 47 partial, 12 pending and 6 blocked. High coverage is not proof of correctness, so each row says how it is checked: the test that names it, and what it shows.
 
 ## How to read the register
 
@@ -324,3 +324,4 @@ The check is `tests/reqs.rs`: it reads this table, finds each test and fails whe
 | PPNP-218 | A line that no feeder holds names the feeders that hold it and are switched off, `10k` and `10 kΩ` are the same part, and the feeders that hold nothing the bill needs are listed. | implemented | done | host-test | `bomfeed::a_part_that_no_feeder_holds_is_missing_and_the_feeders_that_are_off_are_named` | - |
 | PPNP-219 | With a table of packages (also the one that `import-openpnp` writes) a line whose package has no row is told, whatever the feeders hold. | implemented | done | host-test | `bomfeed::a_package_that_the_table_does_not_know_is_told_even_when_a_feeder_holds_the_part` | - |
 | PPNP-220 | `bom-feeders` writes the table of the check, never over a file that exists or that was read, and exits with 2 when a line is short, has no feeder or has no package. | implemented | done | host-test | `bomfeed::the_command_ends_with_2_when_the_feeders_fall_short_and_names_what_is_wrong` | - |
+| PPNP-221 | With `--directions`, `bom-feeders` says which lines of the bill have a direction (the lists `polarity_refs` and `polarity_packages`) and which of them have no rule `rotation` for their package; it only tells, and the exit code does not change. | implemented | done | host-test | `bomfeed::the_directions_of_the_bill_say_which_lines_have_no_rule_of_rotation_for_their_package` | Whether a line with a direction and no rule of rotation must stop the check is for the owner to decide. |

@@ -2,7 +2,7 @@
 //! that has no row, the table that is written, what always holds and the command `bom-feeders`.
 
 use eh3d_phoenix_pnp::bom::{order, Bom, OrderLine, MAX_BOM_ROWS};
-use eh3d_phoenix_pnp::bomfeed::{check, Feed, Report};
+use eh3d_phoenix_pnp::bomfeed::{check, directions, directions_text, Feed, Report};
 use eh3d_phoenix_pnp::catalog::Catalog;
 use eh3d_phoenix_pnp::feeding::{from_csv, FeederSpec};
 use std::path::{Path, PathBuf};
@@ -367,4 +367,123 @@ fn the_command_that_cannot_run_ends_with_1_and_says_why() {
         );
     }
     assert!(text(&run(&["help"]).stdout).contains("bom-feeders"));
+}
+
+fn strings(items: &[&str]) -> Vec<String> {
+    items.iter().map(|s| s.to_string()).collect()
+}
+
+#[test]
+fn the_directions_of_the_bill_say_which_lines_have_no_rule_of_rotation_for_their_package() {
+    let refs = strings(&["d*", "led*", "u*"]);
+    let packages = strings(&["*qfn*", "*led*"]);
+    let bill = lines(BOM, 1, 0.0);
+    // the chip (reference U1, package QFN-32) and the diode (D1, LED_0603) have a direction; the resistors and the capacitors do not
+    let found = directions(&bill, &refs, &packages, &[]);
+    let names: Vec<(&str, Vec<&str>)> = found
+        .iter()
+        .map(|d| {
+            (
+                d.package.as_str(),
+                d.references.iter().map(String::as_str).collect(),
+            )
+        })
+        .collect();
+    assert_eq!(
+        names,
+        vec![("LED_0603", vec!["D1"]), ("QFN-32", vec!["U1"])]
+    );
+    assert!(found.iter().all(|d| d.without_rule()));
+    // a rule that names the package gives its angle, the first rule that matches wins and a rule for another package changes nothing
+    let rules = vec![
+        ("qfn*".to_string(), 90.0),
+        ("QFN-32".to_string(), 180.0),
+        ("R_*".to_string(), 45.0),
+    ];
+    let found = directions(&bill, &refs, &packages, &rules);
+    assert_eq!(found[0].rotation_deg, None);
+    assert_eq!(found[1].rotation_deg, Some(90.0));
+    let said = directions_text(&found);
+    assert!(
+        said.contains(
+            "LED LED_0603: has a direction (D1) and no rule of rotation names its package"
+        ),
+        "{said}"
+    );
+    assert!(!said.contains("QFN-32"), "{said}");
+    // with no list of what has a direction, nothing has one
+    assert!(directions(&bill, &[], &[], &rules).is_empty());
+}
+
+#[test]
+fn only_the_references_with_a_direction_are_named_and_a_line_with_none_is_left_out() {
+    let line = |references: &[&str], package: &str| OrderLine {
+        value: "x".into(),
+        package: package.into(),
+        part_number: String::new(),
+        per_board: references.len(),
+        boards: 1,
+        spare: 0,
+        total: references.len(),
+        references: strings(references),
+    };
+    let bill = vec![
+        line(&["R1", "D9", "D10"], "SOT-23"),
+        line(&["R2", "R3"], "R_0603"),
+    ];
+    // the package of the first line has a direction (SOT) and so do all its references; with the list of references only, D9 and D10 are named
+    let by_reference = directions(&bill, &strings(&["d*"]), &[], &[]);
+    assert_eq!(by_reference.len(), 1);
+    assert_eq!(by_reference[0].references, strings(&["D9", "D10"]));
+    let by_package = directions(&bill, &[], &strings(&["*sot*"]), &[]);
+    assert_eq!(by_package.len(), 1);
+    assert_eq!(by_package[0].references, strings(&["R1", "D9", "D10"]));
+}
+
+#[test]
+fn the_command_tells_the_directions_only_when_asked_and_the_exit_code_does_not_change() {
+    let dir = scratch("directions");
+    let (b, f) = ("examples/bom.csv", "examples/feeders.csv");
+    let plain = run(&["bom-feeders", b, f, "--packages", "examples/packages.csv"]);
+    assert!(plain.status.success());
+    assert!(!text(&plain.stdout).contains("direction"));
+    let o = run(&[
+        "bom-feeders",
+        b,
+        f,
+        "--packages",
+        "examples/packages.csv",
+        "--directions",
+    ]);
+    assert!(o.status.success(), "{}", text(&o.stderr));
+    let out = text(&o.stdout);
+    assert!(
+        out.contains(
+            "2 lines of the bill have a direction; 2 of them have no rule of rotation for their package"
+        ),
+        "{out}"
+    );
+    assert!(out.contains("QFN-32: has a direction (U1)"), "{out}");
+    // a rule of the settings for the chip leaves the diode alone
+    let cfg = put(&dir, "machine.cfg", "rotation = QFN* : 90\n");
+    let o = run(&["bom-feeders", b, f, "--directions", "--config", &cfg]);
+    let out = text(&o.stdout);
+    assert!(
+        out.contains("2 lines of the bill have a direction; 1 of them have no rule"),
+        "{out}"
+    );
+    assert!(!out.contains("QFN-32: has a direction"), "{out}");
+    assert!(out.contains("LED_0603: has a direction (D1)"), "{out}");
+    // the summary is in the language asked
+    let o = run(&["bom-feeders", b, f, "--directions", "--lang", "pt"]);
+    assert!(text(&o.stdout).contains("linhas da lista têm sentido"));
+    // a line that is short still ends the command with 2, with or without the directions
+    let few = put(
+        &dir,
+        "few.csv",
+        "id,value,package,x,y,count\nF1,10k,R_0603,-20,10,1\n",
+    );
+    let o = run(&["bom-feeders", b, &few, "--directions"]);
+    assert_eq!(o.status.code(), Some(2), "{}", text(&o.stdout));
+    let _ = std::fs::remove_dir_all(&dir);
 }
