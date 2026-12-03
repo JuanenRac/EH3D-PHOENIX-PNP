@@ -397,3 +397,39 @@ fn the_command_checks_prints_and_writes_the_panel_file_but_never_over_a_file_or_
     assert_eq!(run(&["no_such_file.json"]).0, 1);
     let _ = std::fs::remove_dir_all(&dir);
 }
+
+#[test]
+fn the_variant_of_a_unit_goes_to_the_panel_file_and_comes_back_as_the_variant_of_its_parts() {
+    let c = comp(&[
+        r#"{ "id": "A", "board": "m", "x": 5, "y": 5, "rotation": 0, "variant": "radio" }"#
+            .to_string(),
+        unit("B", "s", 60.0, 10.0, 90.0),
+        r#"{ "id": "C", "board": "m", "x": 95, "y": 75, "rotation": 180, "variant": "basic" }"#
+            .to_string(),
+    ]);
+    assert_eq!(c.units[0].variant.as_deref(), Some("radio"));
+    assert_eq!(c.units[1].variant, None);
+    let json = c.to_panel_json();
+    assert_eq!(json.matches("\"variant\"").count(), 2, "{json}");
+    assert!(json.contains("\"variant\": \"radio\""), "{json}");
+    let units = Panel::parse(&json).unwrap().unit_variants();
+    assert_eq!(units.len(), 2);
+    assert_eq!(
+        (units["A"].as_str(), units["C"].as_str()),
+        ("radio", "basic")
+    );
+    // a composition that names no variant writes the panel file as before
+    let plain = comp(&[unit("A", "m", 5.0, 5.0, 0.0)]).to_panel_json();
+    assert!(!plain.contains("variant"), "{plain}");
+    // a name that cannot be one is refused with what is wrong
+    for name in ["two words", "a/b", ""] {
+        let u = format!(
+            r#"{{ "id": "A", "board": "m", "x": 5, "y": 5, "rotation": 0, "variant": "{name}" }}"#
+        );
+        let e = Composition::parse(&spec(&u)).unwrap_err().to_string();
+        assert!(
+            e.contains("variant") && e.contains("unit A"),
+            "{name:?}: {e}"
+        );
+    }
+}

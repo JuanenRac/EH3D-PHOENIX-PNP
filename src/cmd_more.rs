@@ -11,12 +11,14 @@ use eh3d_phoenix_pnp::bom::Bom;
 use eh3d_phoenix_pnp::config::MAX_CONFIG_BYTES;
 use eh3d_phoenix_pnp::error::{Lang, PnpError};
 use eh3d_phoenix_pnp::msg8::say;
+use eh3d_phoenix_pnp::panel::Panel;
 use eh3d_phoenix_pnp::parts::parse_all;
 use eh3d_phoenix_pnp::revision;
 use eh3d_phoenix_pnp::{
     boardstats, changeover, configdiff, deplete, exchange, fwdiff, jobdiff, machsheet, partsdiff,
     queuestock, refill, report, variant,
 };
+use std::collections::BTreeMap;
 
 /// `parts-diff FIRST SECOND [--tol MM] [--rot-tol DEG] [--out F]`: what changed between two tables of parts, part by part (added, removed, moved, turned, another value, another package,
 /// the other side). The report goes to the screen, or the changes as a CSV to `--out` (never over a file that exists). The exit code is 2 when the tables differ.
@@ -439,12 +441,13 @@ pub fn queue_changeover(mut args: Vec<String>) -> Result<(), String> {
 
 /// `variant-build PARTS RULES [--bom BOM --bom-out F] [--parts-out F]`: the table of parts (and, with `--bom`, the bill of materials) of a variant of a board, after the rules of a table
 /// (`dnp`, `fit` and `set`). The table goes to the screen or to `--parts-out`, the bill to `--bom-out` (never over a file that exists or that was read). The exit code is 2 when a rule
-/// matches no part.
+/// matches no part. With `--panel F` the rules that have a `variant` are only for the parts of the units of that panel file that have it.
 pub fn variant_build(mut args: Vec<String>) -> Result<(), String> {
     let (lang, cfg) = language_and_config(&mut args)?;
     let parts_out = flag(&mut args, "--parts-out")?;
     let bom_path = flag(&mut args, "--bom")?;
     let bom_out = flag(&mut args, "--bom-out")?;
+    let panel_path = flag(&mut args, "--panel")?;
     finish(&args, 2)?;
     let (parts_path, rules_path) = match (args.first(), args.get(1)) {
         (Some(a), Some(b)) => (a.clone(), b.clone()),
@@ -462,7 +465,13 @@ pub fn variant_build(mut args: Vec<String>) -> Result<(), String> {
         Some(p) => Some(Bom::parse(&read_text(p, cfg.max_file_bytes)?, cfg.max_parts).map_err(l)?),
         None => None,
     };
-    let made = variant::apply(&parsed, bom.as_ref(), &rules);
+    let units = match &panel_path {
+        Some(p) => Panel::parse(&read_text(p, cfg.max_file_bytes)?)
+            .map_err(l)?
+            .unit_variants(),
+        None => BTreeMap::new(),
+    };
+    let made = variant::apply_in(&parsed, bom.as_ref(), &rules, &units);
     let r = &made.report;
     let summary_row: [&str; 8] = [
         "{left} parts left out, {brought} brought in, {set} fields set; {refs} references and {lines} lines taken out of the bill of materials",
@@ -501,6 +510,9 @@ pub fn variant_build(mut args: Vec<String>) -> Result<(), String> {
     said.extend(notices().iter().map(|n| n.line(lang)));
     let mut inputs = vec![parts_path.clone(), rules_path.clone()];
     if let Some(p) = &bom_path {
+        inputs.push(p.clone());
+    }
+    if let Some(p) = &panel_path {
         inputs.push(p.clone());
     }
     let csv = variant::parts_csv(&made);
