@@ -21,7 +21,7 @@ pub const MAX_CONFIG_BYTES: usize = 262_144;
 const MAX_LINE_CHARS: usize = 4096;
 
 /// Every key that the file knows, in the order of the example `examples/machine.cfg`.
-pub const KEYS: [&str; 276] = [
+pub const KEYS: [&str; 277] = [
     "schema_version",
     "language",
     "max_file_bytes",
@@ -152,6 +152,7 @@ pub const KEYS: [&str; 276] = [
     "nozzle_runout_deg",
     "polarity_refs",
     "polarity_packages",
+    "polarity_without_rotation",
     "backlash_x_mm",
     "backlash_y_mm",
     "backlash_mode",
@@ -444,6 +445,33 @@ impl HeadSpec {
     }
 }
 
+/// What `bom-feeders` does with a line of the bill whose parts have a direction and whose package no rule `rotation` names.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub enum PolarityWithoutRotation {
+    /// The line is named in a warning and the exit code does not change.
+    #[default]
+    Warn,
+    /// The check fails (exit code 2).
+    Fail,
+}
+
+impl PolarityWithoutRotation {
+    pub fn name(self) -> &'static str {
+        match self {
+            PolarityWithoutRotation::Warn => "warn",
+            PolarityWithoutRotation::Fail => "fail",
+        }
+    }
+
+    pub fn parse(text: &str) -> Option<Self> {
+        match text.trim().to_ascii_lowercase().as_str() {
+            "warn" => Some(PolarityWithoutRotation::Warn),
+            "fail" => Some(PolarityWithoutRotation::Fail),
+            _ => None,
+        }
+    }
+}
+
 /// Where the simulated camera takes what it reports about a part from.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
 pub enum VisionMode {
@@ -637,6 +665,8 @@ pub struct MachineConfig {
     pub polarity_refs: Vec<String>,
     /// A part whose package matches one of these patterns has a direction too.
     pub polarity_packages: Vec<String>,
+    /// What `bom-feeders` does with a line that has a direction and no rule of rotation for its package: warn (the default) or fail.
+    pub polarity_without_rotation: PolarityWithoutRotation,
     /// The slack of the X and Y axes, in millimetres; 0 is an axis with none.
     pub backlash_x_mm: f64,
     pub backlash_y_mm: f64,
@@ -1029,6 +1059,7 @@ impl Default for MachineConfig {
             ]
             .map(String::from)
             .to_vec(),
+            polarity_without_rotation: PolarityWithoutRotation::Warn,
             backlash_x_mm: 0.0,
             backlash_y_mm: 0.0,
             backlash_mode: BacklashMode::Off,
@@ -1952,6 +1983,10 @@ impl MachineConfig {
             }
             "polarity_refs" => self.polarity_refs = names(line, key, v)?,
             "polarity_packages" => self.polarity_packages = names(line, key, v)?,
+            "polarity_without_rotation" => {
+                self.polarity_without_rotation = PolarityWithoutRotation::parse(v)
+                    .ok_or_else(|| bad(line, key, v, "warn or fail"))?
+            }
             "tip_compat_mode" => {
                 self.tip_choice = TipChoice::parse(&v.to_ascii_lowercase())
                     .ok_or_else(|| bad(line, key, v, "fewest_changes or preferred"))?

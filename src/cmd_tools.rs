@@ -18,7 +18,7 @@ use eh3d_phoenix_pnp::catalog::Catalog;
 use eh3d_phoenix_pnp::combined::{
     allowed, calibrate_combined, parse_combined_touch, resolve_origin,
 };
-use eh3d_phoenix_pnp::config::{MachineConfig, MAX_CONFIG_BYTES};
+use eh3d_phoenix_pnp::config::{MachineConfig, PolarityWithoutRotation, MAX_CONFIG_BYTES};
 use eh3d_phoenix_pnp::error::{Lang, PnpError};
 use eh3d_phoenix_pnp::exchange;
 use eh3d_phoenix_pnp::feeding;
@@ -762,8 +762,9 @@ pub fn feeder_teach(mut args: Vec<String>) -> Result<(), String> {
 
 /// `bom-feeders BOM FEEDERS [--boards N] [--spare-percent P] [--parts PARTS] [--packages F] [--out F]`: whether the feeders that are switched on hold what a bill of materials needs for N boards
 /// (with a spare, none by default) and, with `--packages`, whether the table of packages has a row for each package of the bill. `--parts` leaves out the parts that table marks as not to be
-/// mounted. The lines to put right go to the screen, or the whole table to `--out` (a file that exists, or that was read, is never written over). The exit code is 2 when a line is short,
-/// has no feeder or has no package.
+/// mounted. The lines to put right go to the screen, or the whole table to `--out` (a file that exists, or that was read, is never written over). A line with a direction and no rule of
+/// rotation for its package is warned about, or fails the check with `polarity_without_rotation = fail`. The exit code is 2 when a line is short, has no feeder or has no package, and
+/// for such a line when the setting says fail.
 pub fn bom_feeders(mut args: Vec<String>) -> Result<(), String> {
     let (lang, cfg) = language_and_config(&mut args)?;
     let boards = whole(&mut args, "--boards", 1)?;
@@ -833,13 +834,14 @@ pub fn bom_feeders(mut args: Vec<String>) -> Result<(), String> {
         )
     );
     print!("{}", found.text());
+    let found_dir = bomfeed::directions(
+        &lines,
+        &cfg.polarity_refs,
+        &cfg.polarity_packages,
+        &cfg.rotation_rules,
+    );
+    let without_rule = found_dir.iter().filter(|d| d.without_rule()).count();
     if want_directions {
-        let found_dir = bomfeed::directions(
-            &lines,
-            &cfg.polarity_refs,
-            &cfg.polarity_packages,
-            &cfg.rotation_rules,
-        );
         let row: [&str; 8] = [
             "{n} lines of the bill have a direction; {m} of them have no rule of rotation for their package",
             "{n} líneas de la lista tienen sentido; {m} de ellas no tienen regla de giro para su encapsulado",
@@ -857,14 +859,7 @@ pub fn bom_feeders(mut args: Vec<String>) -> Result<(), String> {
                 &row,
                 &[
                     ("n", found_dir.len().to_string()),
-                    (
-                        "m",
-                        found_dir
-                            .iter()
-                            .filter(|d| d.without_rule())
-                            .count()
-                            .to_string()
-                    ),
+                    ("m", without_rule.to_string()),
                 ]
             )
         );
@@ -879,7 +874,45 @@ pub fn bom_feeders(mut args: Vec<String>) -> Result<(), String> {
         report::write_new(&out, &found.csv()).map_err(l)?;
         println!("written to {out}");
     }
+    let must_fail =
+        without_rule > 0 && cfg.polarity_without_rotation == PolarityWithoutRotation::Fail;
+    if without_rule > 0 {
+        let row: [&str; 8] = if must_fail {
+            [
+                "error polarity_without_rotation: {m} lines of the bill have a direction and no rule of rotation for their package",
+                "error polarity_without_rotation: {m} líneas de la lista tienen sentido y ninguna regla de giro para su encapsulado",
+                "Fehler polarity_without_rotation: {m} Zeilen der Stückliste haben eine Ausrichtung und keine Drehregel für ihr Gehäuse",
+                "erreur polarity_without_rotation : {m} lignes de la nomenclature ont un sens et aucune règle de rotation pour leur boîtier",
+                "errore polarity_without_rotation: {m} righe della distinta hanno un verso e nessuna regola di rotazione per il loro package",
+                "エラー polarity_without_rotation: 部品表の {m} 行は向きがあり、パッケージに対する回転ルールがありません",
+                "错误 polarity_without_rotation：物料清单中有 {m} 行有方向，但其封装没有旋转规则",
+                "erro polarity_without_rotation: {m} linhas da lista têm sentido e nenhuma regra de rotação para o seu encapsulamento",
+            ]
+        } else {
+            [
+                "warning polarity_without_rotation: {m} lines of the bill have a direction and no rule of rotation for their package",
+                "aviso polarity_without_rotation: {m} líneas de la lista tienen sentido y ninguna regla de giro para su encapsulado",
+                "Warnung polarity_without_rotation: {m} Zeilen der Stückliste haben eine Ausrichtung und keine Drehregel für ihr Gehäuse",
+                "avertissement polarity_without_rotation : {m} lignes de la nomenclature ont un sens et aucune règle de rotation pour leur boîtier",
+                "avviso polarity_without_rotation: {m} righe della distinta hanno un verso e nessuna regola di rotazione per il loro package",
+                "警告 polarity_without_rotation: 部品表の {m} 行は向きがあり、パッケージに対する回転ルールがありません",
+                "警告 polarity_without_rotation：物料清单中有 {m} 行有方向，但其封装没有旋转规则",
+                "aviso polarity_without_rotation: {m} linhas da lista têm sentido e nenhuma regra de rotação para o seu encapsulamento",
+            ]
+        };
+        eprintln!(
+            "{}",
+            eh3d_phoenix_pnp::msg8::say(lang, &row, &[("m", without_rule.to_string())])
+        );
+        // with --directions the lines are already named above
+        if !want_directions {
+            eprint!("{}", bomfeed::directions_text(&found_dir));
+        }
+    }
     match found.problems() {
+        0 if must_fail => fail(format!(
+            "{without_rule} lines of the bill have a direction and no rule of rotation (polarity_without_rotation = fail)"
+        )),
         0 => Ok(()),
         n => fail(format!(
             "{n} lines of the bill cannot be built as the feeders and the packages are"

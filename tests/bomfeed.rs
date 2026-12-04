@@ -487,3 +487,57 @@ fn the_command_tells_the_directions_only_when_asked_and_the_exit_code_does_not_c
     assert_eq!(o.status.code(), Some(2), "{}", text(&o.stdout));
     let _ = std::fs::remove_dir_all(&dir);
 }
+
+#[test]
+fn a_line_with_a_direction_and_no_rule_is_warned_about_by_default() {
+    let (b, f) = ("examples/bom.csv", "examples/feeders.csv");
+    let o = run(&["bom-feeders", b, f]);
+    assert!(o.status.success(), "{}", text(&o.stderr));
+    let err = text(&o.stderr);
+    assert!(
+        err.contains("warning polarity_without_rotation: 2 lines"),
+        "{err}"
+    );
+    assert!(err.contains("QFN-32: has a direction (U1)"), "{err}");
+    // with --directions the lines are named once, on the output
+    let o = run(&["bom-feeders", b, f, "--directions"]);
+    assert!(text(&o.stderr).contains("polarity_without_rotation"));
+    assert!(!text(&o.stderr).contains("has a direction (U1)"));
+    let o = run(&["bom-feeders", b, f, "--lang", "es"]);
+    assert!(text(&o.stderr).contains("aviso polarity_without_rotation"));
+}
+
+#[test]
+fn the_setting_fail_ends_with_2_and_a_rule_for_every_package_clears_it() {
+    let dir = scratch("polarity-fail");
+    let (b, f) = ("examples/bom.csv", "examples/feeders.csv");
+    let cfg = put(
+        &dir,
+        "fail.cfg",
+        "polarity_without_rotation = fail
+",
+    );
+    let o = run(&["bom-feeders", b, f, "--config", &cfg]);
+    assert_eq!(o.status.code(), Some(2), "{}", text(&o.stderr));
+    assert!(text(&o.stderr).contains("error polarity_without_rotation: 2 lines"));
+    let ruled = put(
+        &dir,
+        "ruled.cfg",
+        "polarity_without_rotation = fail\nrotation = QFN* : 90\nrotation = LED* : 0\n",
+    );
+    let o = run(&["bom-feeders", b, f, "--config", &ruled]);
+    assert!(o.status.success(), "{}", text(&o.stderr));
+    assert!(!text(&o.stderr).contains("polarity_without_rotation"));
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
+#[test]
+fn the_setting_of_the_line_without_a_rule_takes_warn_or_fail_only() {
+    use eh3d_phoenix_pnp::config::{MachineConfig, PolarityWithoutRotation, KEYS};
+    assert!(KEYS.contains(&"polarity_without_rotation"));
+    let d = MachineConfig::parse("").unwrap();
+    assert_eq!(d.polarity_without_rotation, PolarityWithoutRotation::Warn);
+    let c = MachineConfig::parse("polarity_without_rotation = FAIL").unwrap();
+    assert_eq!(c.polarity_without_rotation, PolarityWithoutRotation::Fail);
+    assert!(MachineConfig::parse("polarity_without_rotation = stop").is_err());
+}
