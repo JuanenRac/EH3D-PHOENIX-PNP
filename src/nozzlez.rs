@@ -8,6 +8,8 @@
 //! arithmetic on a simulated head, not of a real one.
 
 use crate::error::{Code, PnpError};
+use crate::gcodedriver::{DriverProfile, MAX_NOZZLES as PROFILE_NOZZLES, MAX_TIP_MM};
+use crate::msg8::num;
 use crate::parts::{csv_field, detect_delimiter, read_records_numbered};
 use crate::sim::Rng;
 use std::collections::BTreeMap;
@@ -243,6 +245,69 @@ impl Report {
         }
         out
     }
+}
+
+/// The `nozzle_offset` lines of a driver profile with the height of each tip (the fourth cell: how much lower it hangs than the first one), from the probings. A tip that hangs lower
+/// touches the bed with the head higher, so the cell is its mean height less the one of the first nozzle. X and Y are the ones the profile has (0 when it has none). A nozzle is named
+/// by its number, with or without an `N` before it. Nothing is given when a tip was probed once or its probings disagree, when the first nozzle was not probed, when a nozzle that the
+/// profile has an offset for was not probed (the lines replace all the lines of the profile) or when a height is out of the range of the profile.
+pub fn profile_lines(report: &Report, profile: &DriverProfile) -> Result<Vec<String>, PnpError> {
+    let refused = |m: String| PnpError::new(Code::CalibrationBad, m);
+    let highest = profile.nozzles.min(PROFILE_NOZZLES);
+    let mut tips: BTreeMap<usize, f64> = BTreeMap::new();
+    for r in &report.rows {
+        // a tip probed once may be told as out of line, so the number of probings is looked at, not only the state
+        if r.probes < 2 || r.status == Status::Noisy {
+            return Err(refused(format!(
+                "the nozzle {} was probed once or its probings disagree ({}): probe it again",
+                r.nozzle,
+                r.status.name()
+            )));
+        }
+        let name = r.nozzle.strip_prefix(['N', 'n']).unwrap_or(&r.nozzle);
+        let number = name
+            .parse::<usize>()
+            .ok()
+            .filter(|n| (1..=highest).contains(n))
+            .ok_or_else(|| {
+                refused(format!(
+                    "'{}' is not one of the {highest} nozzles of the profile",
+                    r.nozzle
+                ))
+            })?;
+        if tips.insert(number, r.mean_mm).is_some() {
+            return Err(refused(format!("the nozzle {number} has two names")));
+        }
+    }
+    let first = *tips
+        .get(&1)
+        .ok_or_else(|| refused("the first nozzle was not probed".into()))?;
+    if let Some((n, _, _)) = profile
+        .nozzle_offsets
+        .iter()
+        .find(|(n, _, _)| !tips.contains_key(n))
+    {
+        return Err(refused(format!(
+            "the profile has an offset for the nozzle {n}, which was not probed"
+        )));
+    }
+    tips.iter()
+        .map(|(&n, &mean)| {
+            let tip = mean - first;
+            if tip.abs() > MAX_TIP_MM {
+                return Err(refused(format!(
+                    "the nozzle {n} is {tip:.3} mm from the first one, over {MAX_TIP_MM} mm"
+                )));
+            }
+            let (dx, dy) = profile.nozzle_offset(n - 1);
+            Ok(format!(
+                "nozzle_offset = {n}|{}|{}|{}",
+                num(dx),
+                num(dy),
+                num(tip)
+            ))
+        })
+        .collect()
 }
 
 /// What a simulation is made of.

@@ -105,10 +105,10 @@ const LISTS: [&str; 7] = [
 ];
 
 /// The most nozzles a head has (the same range as `nozzles`).
-const MAX_NOZZLES: usize = 6;
+pub(crate) const MAX_NOZZLES: usize = 6;
 
 /// The most that the tip of a nozzle may hang lower or higher than the reference tip, in millimetres.
-const MAX_TIP_MM: f64 = 50.0;
+pub(crate) const MAX_TIP_MM: f64 = 50.0;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Dialect {

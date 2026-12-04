@@ -443,8 +443,13 @@ fn number_text(v: f64) -> String {
 
 /// The table of parts of the variant as the rest of the program reads it: `ref,val,package,x,y,rot,side,dnp`, the parts to mount first and then the ones that are not (with `yes` in the last column).
 pub fn parts_csv(v: &Variant) -> String {
+    table_of_parts(&v.parts, &v.dnp)
+}
+
+/// `parts_csv` for the two lists of a table of parts.
+pub fn table_of_parts(parts: &[Part], dnp: &[Part]) -> String {
     let mut out = String::from("ref,val,package,x,y,rot,side,dnp\n");
-    for (list, mark) in [(&v.parts, ""), (&v.dnp, "yes")] {
+    for (list, mark) in [(parts, ""), (dnp, "yes")] {
         for p in list {
             out.push_str(&format!(
                 "{},{},{},{},{},{},{},{}\n",

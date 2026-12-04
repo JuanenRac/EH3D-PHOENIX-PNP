@@ -21,7 +21,7 @@ pub const MAX_CONFIG_BYTES: usize = 262_144;
 const MAX_LINE_CHARS: usize = 4096;
 
 /// Every key that the file knows, in the order of the example `examples/machine.cfg`.
-pub const KEYS: [&str; 277] = [
+pub const KEYS: [&str; 279] = [
     "schema_version",
     "language",
     "max_file_bytes",
@@ -176,6 +176,8 @@ pub const KEYS: [&str; 277] = [
     "fiducial_max_shift_mm",
     "fiducial_level_turn_deg",
     "fiducial_reject",
+    "local_fid_max_shift_mm",
+    "local_fid_max_turn_deg",
     "feeder_fail_percent",
     "feeder_fail_min_picks",
     "feeder_pitch_step_mm",
@@ -703,6 +705,10 @@ pub struct MachineConfig {
     pub fiducial_level_turn_deg: f64,
     /// What is done with a fit whose worst mark is too far from it: refuse it, or leave out the one mark that alone explains it.
     pub fiducial_reject: FiducialReject,
+    /// The most that the marks next to a part may move it (`local-fids`).
+    pub local_fid_max_shift_mm: f64,
+    /// The most that the marks next to a part may turn it (`local-fids`).
+    pub local_fid_max_turn_deg: f64,
     /// A feeder that fails more than this share of its picks (per cent) is marked in the report of the feeders, once it was tried `feeder_fail_min_picks` times.
     pub feeder_fail_percent: f64,
     pub feeder_fail_min_picks: u32,
@@ -1083,6 +1089,8 @@ impl Default for MachineConfig {
             fiducial_max_shift_mm: 5.0,
             fiducial_level_turn_deg: 2.0,
             fiducial_reject: FiducialReject::Refuse,
+            local_fid_max_shift_mm: 0.5,
+            local_fid_max_turn_deg: 2.0,
             feeder_fail_percent: 20.0,
             feeder_fail_min_picks: 10,
             feeder_pitch_step_mm: 2.0,
@@ -1799,6 +1807,8 @@ impl MachineConfig {
             "fiducial_shear_tol_deg" => self.fiducial_shear_tol_deg = n(0.01, 45.0)?,
             "fiducial_max_shift_mm" => self.fiducial_max_shift_mm = n(0.1, 1000.0)?,
             "fiducial_level_turn_deg" => self.fiducial_level_turn_deg = n(0.1, 180.0)?,
+            "local_fid_max_shift_mm" => self.local_fid_max_shift_mm = n(0.01, 10.0)?,
+            "local_fid_max_turn_deg" => self.local_fid_max_turn_deg = n(0.1, 45.0)?,
             "fiducial_reject" => {
                 self.fiducial_reject = FiducialReject::parse(&v.to_ascii_lowercase())
                     .ok_or_else(|| bad(line, key, v, "refuse or drop_worst"))?
