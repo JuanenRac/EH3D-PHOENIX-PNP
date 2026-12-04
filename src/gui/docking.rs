@@ -7,7 +7,8 @@
 
 use super::app::Tab;
 use super::cmdpanel::Command;
-use super::texts::{tr, Text};
+use super::texts::{lang_name, tr, Text};
+use super::theme::ThemeId;
 use crate::error::Lang;
 use eh3d_dock::about::{AboutBrand, Phoenix};
 use eh3d_dock::core::{AboutInfo, PanelDef};
@@ -199,6 +200,10 @@ pub enum Cmd {
     Pause,
     Step,
     Reset,
+    /// Change the colours of the window.
+    Theme(ThemeId),
+    /// Change the language of the window.
+    Language(Lang),
 }
 
 impl From<StdAction> for Cmd {
@@ -216,6 +221,23 @@ fn own(word: Text) -> Label {
 fn suite_word(word: S) -> Label {
     let [en, es, de, fr, it, ja, zh, pt] = word.words();
     Label::Own(Text8([en, es, it, de, fr, pt, zh, ja]))
+}
+
+/// The id of the entry of the View menu that chooses a theme.
+fn theme_id(theme: ThemeId) -> String {
+    format!("view.theme.{}", theme.key())
+}
+
+/// The id of the entry of the View menu that chooses a language.
+fn language_id(lang: Lang) -> String {
+    format!("view.language.{}", lang_name(lang))
+}
+
+/// The entries of the View menu that are ticked: the theme and the language in use.
+pub fn look_checks(theme: ThemeId, lang: Lang) -> Vec<(String, bool)> {
+    let themes = ThemeId::ALL.map(|t| (theme_id(t), t == theme));
+    let languages = Lang::ALL.map(|l| (language_id(l), l == lang));
+    themes.into_iter().chain(languages).collect()
 }
 
 /// The menu bar: File (with the samples), Edit, View (one entry for each panel), Tools (plan and run, and the panels of the driver and the assistants), Window (the workspaces) and Help.
@@ -286,10 +308,24 @@ pub fn menu_bar() -> MenuBar<Cmd> {
         .sep()
         .submenu(commands);
 
+    let mut view = view_menu::<Cmd>().sep();
+    for t in ThemeId::ALL {
+        view = view.entry(Entry::app(&theme_id(t), own(t.text()), Cmd::Theme(t)));
+    }
+    let mut languages = Menu::new("view.language", own(Text::Language));
+    for l in Lang::ALL {
+        languages = languages.entry(Entry::app(
+            &language_id(l),
+            Label::Own(Text8([lang_name(l); 8])),
+            Cmd::Language(l),
+        ));
+    }
+    view = view.submenu(languages);
+
     MenuBar::new(vec![
         file,
         edit_menu(),
-        view_menu(),
+        view,
         tools,
         window_menu(),
         help_menu(HelpOptions {

@@ -16,7 +16,7 @@ concurrency:
 
 env:
   # The tags of the sibling repositories the window is built against.
-  COMMON_REF: "v0.3.7"
+  COMMON_REF: "v0.4.4"
 
 jobs:
   pictures:
@@ -65,6 +65,8 @@ jobs:
               shot_at --shot "$out/narrow_${width}_feeders_$lang.png" --window feeders --lang "$lang"
             done
           done
+          # one picture of the light look, to see that both read
+          xvfb-run -a -s "-screen 0 1920x1080x24" timeout 120 "$exe" gui --theme light --size 1640x940 --wait 20 --shot "$out/light_job_en.png" --window job --steps 9 --lang en examples/board.pos examples/feeders.csv examples/machine.cfg
           ls -l "$out"
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:

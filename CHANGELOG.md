@@ -4,6 +4,7 @@ All notable changes to this project are documented here.
 
 ## [Unreleased]
 
+- **The window has the shared look of the family:** a tool bar with drawn tools (files, undo, plan, start, pause, step, reset, theme, guide), the language and the theme in the View menu, and a status bar with the units and the simulator notice. Dark and light themes use the colours of the family; the high contrast theme stays. The sibling `EH3D-COMMON` is the release 0.4.4
 - **A line with a direction and no rule of rotation is warned about, or fails, as the settings say:** `bom-feeders` now looks for these lines every time, with or without `--directions`. The new key `polarity_without_rotation` is `warn` by default: the lines are named on the error output with the stable code `polarity_without_rotation` and the exit code does not change; `fail` makes the command end with 2. The warning and the error are in the eight languages (the translations have not been reviewed by a native speaker). `examples/machine.cfg` shows the key. The window does not run this check. 3 new tests.
 
 ## [0.1.9] - Variant builds, BOM against feeders, nozzle heights, variants per panel unit, and every reader held to damaged copies of a file
