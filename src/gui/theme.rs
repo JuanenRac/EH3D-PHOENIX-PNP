@@ -1,6 +1,7 @@
 // EH3D-PHOENIX-PNP - the colours of the window.
 // Copyright (C) 2026 JuanenRac (Electro Hobby 3D). GPL-3.0-or-later.
-//! The themes of the window: data, without any drawing. The default is the green of the phoenix on a very dark green, the colours of the icon of the program.
+//! The themes of the window: data, without any drawing. The default is the dark look of the family with the green of this program; the words of the
+//! panels take the same colours as the shared look.
 
 /// A colour as red, green and blue.
 pub type Rgb = (u8, u8, u8);
@@ -54,17 +55,17 @@ impl ThemeId {
     pub fn palette(self) -> Palette {
         match self {
             ThemeId::Phoenix => Palette {
-                background: (0x07, 0x14, 0x0f),
-                panel: (0x0d, 0x1f, 0x18),
-                raised: (0x14, 0x2d, 0x22),
-                line: (0x1f, 0x4d, 0x39),
-                text: (0xd8, 0xff, 0xde),
-                dim: (0x7f, 0xae, 0x93),
-                accent: (0x2f, 0xff, 0x94),
-                accent2: (0x8f, 0xff, 0xa4),
-                ok: (0x3f, 0xff, 0x88),
-                warn: (0xff, 0xb0, 0x00),
-                danger: (0xff, 0x54, 0x70),
+                background: (0x1e, 0x20, 0x24),
+                panel: (0x25, 0x27, 0x2c),
+                raised: (0x2c, 0x2f, 0x35),
+                line: (0x3a, 0x3e, 0x46),
+                text: (0xe4, 0xe6, 0xea),
+                dim: (0x9e, 0xa4, 0xae),
+                accent: (0x3f, 0xd6, 0x8c),
+                accent2: (0x8f, 0xe8, 0xb4),
+                ok: (0x6f, 0xcf, 0x7a),
+                warn: (0xf2, 0xb5, 0x44),
+                danger: (0xff, 0x7a, 0x7a),
                 board: (0x10, 0x3a, 0x2a),
                 grid: (0x18, 0x36, 0x2a),
                 feeder: (0x4c, 0xc9, 0xf0),
@@ -72,17 +73,17 @@ impl ThemeId {
                 dark: true,
             },
             ThemeId::Light => Palette {
-                background: (0xf3, 0xf7, 0xf4),
+                background: (0xf7, 0xf8, 0xfa),
                 panel: (0xff, 0xff, 0xff),
-                raised: (0xe4, 0xee, 0xe8),
-                line: (0xb5, 0xcc, 0xbf),
-                text: (0x14, 0x2b, 0x20),
-                dim: (0x5b, 0x74, 0x66),
-                accent: (0x0b, 0x8c, 0x64),
+                raised: (0xec, 0xee, 0xf2),
+                line: (0xc9, 0xcd, 0xd6),
+                text: (0x1d, 0x20, 0x26),
+                dim: (0x50, 0x57, 0x62),
+                accent: (0x0a, 0x72, 0x50),
                 accent2: (0x0a, 0x68, 0x48),
-                ok: (0x1b, 0x9e, 0x4b),
-                warn: (0xb3, 0x6b, 0x00),
-                danger: (0xc4, 0x1e, 0x3a),
+                ok: (0x17, 0x6a, 0x2c),
+                warn: (0x7c, 0x50, 0x00),
+                danger: (0xa8, 0x1f, 0x19),
                 board: (0xd3, 0xe8, 0xdb),
                 grid: (0xd6, 0xe2, 0xdb),
                 feeder: (0x1a, 0x6f, 0xa8),
