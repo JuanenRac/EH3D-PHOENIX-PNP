@@ -777,6 +777,142 @@ fn the_command_local_fids_writes_a_new_table_only_when_every_part_is_believed() 
 }
 
 #[test]
+fn a_plan_applies_the_local_marks_only_when_the_setting_is_on_and_all_are_believed() {
+    use eh3d_phoenix_pnp::config::MachineConfig;
+    use eh3d_phoenix_pnp::error::Lang;
+    use eh3d_phoenix_pnp::fidcheck::{apply_local, parse_local_marks, LocalInput};
+    let parts = [near_part("U1", 10.0, 10.0), near_part("U2", 30.0, 10.0)];
+    let input = |second: f64| LocalInput {
+        marks: parse_local_marks("reference,id,x,y\nU1,a,5,5\nU2,b,25,5\n").unwrap(),
+        measured: vec![mk("a", 5.2, 5.0), mk("b", second, 5.0)],
+    };
+    let off = MachineConfig::default();
+    assert!(!off.local_fid_apply);
+    assert!(apply_local(&parts, &input(25.1), &off, Lang::En).is_err());
+    let on = MachineConfig::parse("local_fid_apply = on").unwrap();
+    let r = apply_local(&parts, &input(25.1), &on, Lang::En).unwrap();
+    assert!((r.parts[0].x - 10.2).abs() < 1e-9 && (r.parts[1].x - 30.1).abs() < 1e-9);
+    // one part over the limit refuses the whole board and names that part
+    let e = apply_local(&parts, &input(26.0), &on, Lang::Es).unwrap_err();
+    assert_eq!(e.code, Code::FiducialBad);
+    let said = e.localized(Lang::Es);
+    assert!(
+        said.contains("U2: movida") && said.contains("no se coloca nada"),
+        "{said}"
+    );
+    let twice = [near_part("U1", 10.0, 10.0), near_part("U1", 30.0, 10.0)];
+    let one = LocalInput {
+        marks: parse_local_marks("reference,id,x,y\nU1,a,5,5\n").unwrap(),
+        measured: vec![mk("a", 5.0, 5.0)],
+    };
+    assert!(apply_local(&twice, &one, &on, Lang::En).is_err());
+}
+
+#[test]
+fn the_plan_and_the_driver_apply_the_local_marks_by_themselves() {
+    let dir = std::env::temp_dir().join(format!("phoenix_pnp_localplan_{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&dir);
+    std::fs::create_dir_all(&dir).unwrap();
+    let write = |name: &str, text: &str| {
+        let path = dir.join(name);
+        std::fs::write(&path, text).unwrap();
+        path.to_string_lossy().into_owned()
+    };
+    let on = write("on.cfg", "local_fid_apply = on\n");
+    // R1 is the first part of examples/board.pos that has marks here; its place is read from the file
+    let board = std::fs::read_to_string(
+        std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("examples/board.pos"),
+    )
+    .unwrap();
+    let part = eh3d_phoenix_pnp::parts::parse(&board)
+        .unwrap()
+        .into_iter()
+        .find(|p| p.side == eh3d_phoenix_pnp::parts::Side::Top)
+        .unwrap();
+    let marks = write(
+        "marks.csv",
+        &format!(
+            "reference,id,x,y\n{},m,{},{}\n",
+            part.reference, part.x, part.y
+        ),
+    );
+    let good = write(
+        "good.csv",
+        &format!("id,x,y\nm,{},{}\n", part.x + 0.2, part.y),
+    );
+    let far = write(
+        "far.csv",
+        &format!("id,x,y\nm,{},{}\n", part.x + 3.0, part.y),
+    );
+    let run = |extra: &[&str]| {
+        let o = std::process::Command::new(env!("CARGO_BIN_EXE_phoenix-pnp"))
+            .args([
+                "toolpath-hash",
+                "examples/board.pos",
+                "examples/feeders.csv",
+                "examples/driver_marlin.cfg",
+                "--packages",
+                "examples/packages.csv",
+            ])
+            .args(extra)
+            .current_dir(env!("CARGO_MANIFEST_DIR"))
+            .output()
+            .unwrap();
+        let out = String::from_utf8_lossy(&o.stdout).into_owned();
+        let hash = out
+            .lines()
+            .find(|l| l.starts_with("lines_sha256"))
+            .map(str::to_string);
+        (o.status.code(), hash)
+    };
+    let (code, plain) = run(&[]);
+    assert_eq!(code, Some(0));
+    let (code, moved) = run(&[
+        "--config",
+        &on,
+        "--local-marks",
+        &marks,
+        "--local-measured",
+        &good,
+    ]);
+    assert_eq!(code, Some(0));
+    assert!(moved.is_some() && moved != plain);
+    // off by default
+    let off = run(&["--local-marks", &marks, "--local-measured", &good]);
+    assert_eq!(off, (Some(1), None));
+    // one file alone, the bottom side and marks that are not believed
+    let alone = run(&["--config", &on, "--local-marks", &marks]);
+    assert_eq!(alone, (Some(1), None));
+    let refused = run(&[
+        "--config",
+        &on,
+        "--local-marks",
+        &marks,
+        "--local-measured",
+        &far,
+    ]);
+    assert_eq!(refused, (Some(2), None));
+    let plan = |measured: &str, out: &std::path::Path| {
+        std::process::Command::new(env!("CARGO_BIN_EXE_phoenix-pnp"))
+            .args(["schedule", "examples/board.pos", "examples/feeders.csv"])
+            .arg(out)
+            .args(["--partial", "--config", &on, "--local-marks", &marks])
+            .args(["--local-measured", measured])
+            .current_dir(env!("CARGO_MANIFEST_DIR"))
+            .output()
+            .unwrap()
+            .status
+            .code()
+    };
+    let (kept, none) = (dir.join("plan.json"), dir.join("no.json"));
+    assert_eq!(plan(&good, &kept), Some(0));
+    assert!(kept.exists());
+    assert_eq!(plan(&far, &none), Some(2));
+    assert!(!none.exists());
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
+#[test]
 fn the_settings_of_the_local_marks_are_in_the_example_with_the_defaults() {
     use eh3d_phoenix_pnp::config::{MachineConfig, KEYS};
     for k in ["local_fid_max_shift_mm", "local_fid_max_turn_deg"] {

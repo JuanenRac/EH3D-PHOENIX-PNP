@@ -852,6 +852,67 @@ pub fn refine_local(
     Ok(out)
 }
 
+/// The marks next to the parts and where they were measured, for a plan or a job of the driver that applies them.
+#[derive(Debug, Clone, PartialEq)]
+pub struct LocalInput {
+    pub marks: Vec<LocalMark>,
+    pub measured: Vec<(String, f64, f64)>,
+}
+
+/// The correction of `refine_local` for a plan, all or nothing: it is refused while `local_fid_apply` is off, when a marked reference is on more than one part (the marks would not
+/// say which one they are next to) and when the marks of any part are not believed, so that no part of the board is placed. The refusal names each part and why.
+pub fn apply_local(
+    parts: &[Part],
+    input: &LocalInput,
+    cfg: &MachineConfig,
+    lang: Lang,
+) -> Result<Refined, PnpError> {
+    if !cfg.local_fid_apply {
+        return Err(mark_bad(
+            "the marks next to the parts are not applied while local_fid_apply is off",
+        ));
+    }
+    if let Some(m) = input
+        .marks
+        .iter()
+        .find(|m| parts.iter().filter(|p| p.reference == m.reference).count() > 1)
+    {
+        return Err(mark_bad(format!(
+            "'{}' has local marks and is the reference of more than one part",
+            m.reference
+        )));
+    }
+    let refined = refine_local(
+        parts,
+        &input.marks,
+        &input.measured,
+        &LocalLimits::from_config(cfg),
+    )?;
+    if refined.refused.is_empty() {
+        return Ok(refined);
+    }
+    let head: [&str; 8] = [
+        "the marks of {n} parts are not believed: nothing is placed",
+        "las marcas de {n} piezas no son creíbles: no se coloca nada",
+        "den Marken von {n} Bauteilen wird nicht geglaubt: es wird nichts bestückt",
+        "les repères de {n} composants ne sont pas crus : rien n'est posé",
+        "i riferimenti di {n} componenti non sono credibili: non viene posato nulla",
+        "{n} 個の部品のマークは信頼できないため、何も実装しません",
+        "{n} 个元件的标记不可信：不贴装任何元件",
+        "as marcas de {n} componentes não são credíveis: nada é colocado",
+    ];
+    let reasons: Vec<String> = refined
+        .refused
+        .iter()
+        .map(|(reference, fault)| format!("{reference}: {}", fault.text(lang)))
+        .collect();
+    Err(mark_bad(format!(
+        "{}; {}",
+        say(lang, &head, &[("n", reasons.len().to_string())]),
+        reasons.join("; ")
+    )))
+}
+
 impl Refined {
     /// A line for each part that has marks, in the language asked for.
     pub fn text(&self, lang: Lang) -> String {

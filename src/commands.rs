@@ -133,6 +133,8 @@ pub struct Common {
     pub dnp: Vec<String>,
     /// The boards of the panel that `--x-out` marks as bad, by their path (`A`, `B/C`).
     pub x_out: Vec<String>,
+    /// The marks next to the parts that `--local-marks` and `--local-measured` give.
+    pub local: Option<fidcheck::LocalInput>,
     pub inputs: Vec<String>,
 }
 
@@ -236,7 +238,27 @@ pub fn common(args: &mut Vec<String>) -> Result<Common, String> {
             .collect(),
         None => Vec::new(),
     };
+    let local = match crate::cmd_drive::job_local(args, &cfg, lang)? {
+        Some((input, files)) => {
+            if panel.is_some() {
+                return Err("--local-marks cannot be used with --panel: the measured marks are in the coordinates of one position file".into());
+            }
+            if opts.side == Side::Bottom {
+                return Err(crate::cmd_nodes::not_passed(
+                    PnpError::new(
+                        Code::FiducialBad,
+                        "local marks are read for the top side only",
+                    )
+                    .localized(lang),
+                ));
+            }
+            inputs.extend(files);
+            Some(input)
+        }
+        None => None,
+    };
     Ok(Common {
+        local,
         cfg,
         catalog,
         opts,
@@ -382,6 +404,12 @@ fn load_parts(args: &[String], c: &Common) -> Result<Loaded, String> {
             format!("{} parts, the limit is {}", parts.len(), c.cfg.max_parts),
         )
         .localized(lang));
+    }
+    if let Some(input) = &c.local {
+        let refined = fidcheck::apply_local(&parts, input, &c.cfg, lang)
+            .map_err(|e| crate::cmd_nodes::not_passed(l(e)))?;
+        print!("{}", refined.text(lang));
+        parts = refined.parts;
     }
     c.cfg.rotation_table().map_err(l)?.apply(&mut parts);
     Ok((parts, used, dnp))

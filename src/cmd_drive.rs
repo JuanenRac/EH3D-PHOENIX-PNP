@@ -14,6 +14,8 @@ use eh3d_phoenix_pnp::config::MachineConfig;
 use eh3d_phoenix_pnp::driver::{Failure, Session};
 use eh3d_phoenix_pnp::drivertest;
 use eh3d_phoenix_pnp::error::{Code, Lang};
+use eh3d_phoenix_pnp::fidcheck::{self, LocalInput};
+use eh3d_phoenix_pnp::fiducial;
 use eh3d_phoenix_pnp::gcodedriver::{DriverProfile, HomingMode, Op, Transport, MAX_PROFILE_BYTES};
 use eh3d_phoenix_pnp::gcodesim::{Faults, GcodeSim, Link, MoonrakerLink, SimLink, SimMoonraker};
 use eh3d_phoenix_pnp::lottrace::{parse_lots, Lot};
@@ -303,6 +305,51 @@ pub fn job_lots(
     }
 }
 
+/// The marks next to the parts that `--local-marks` and `--local-measured` name, and the two files. They go together and need `local_fid_apply = on`; with the setting on and no file,
+/// a note says that no part is corrected.
+pub fn job_local(
+    args: &mut Vec<String>,
+    cfg: &MachineConfig,
+    lang: Lang,
+) -> Result<Option<(LocalInput, [String; 2])>, String> {
+    let marks = flag(args, "--local-marks")?;
+    let measured = flag(args, "--local-measured")?;
+    match (marks, measured) {
+        (None, None) => {
+            if cfg.local_fid_apply {
+                let row: [&str; 8] = [
+                    "note: local_fid_apply is on and no local marks were given: no part is corrected",
+                    "nota: local_fid_apply está activado y no se dieron marcas locales: no se corrige ninguna pieza",
+                    "Hinweis: local_fid_apply ist an und es wurden keine lokalen Marken angegeben: kein Bauteil wird berichtigt",
+                    "remarque : local_fid_apply est activé et aucun repère local n'a été donné : aucun composant n'est corrigé",
+                    "nota: local_fid_apply è attivo e non sono stati dati riferimenti locali: nessun componente viene corretto",
+                    "注意：local_fid_apply は有効ですが、ローカルマークが指定されていないため、部品は補正されません",
+                    "注意：local_fid_apply 已开启，但未给出局部标记：不修正任何元件",
+                    "nota: local_fid_apply está ligado e não foram dadas marcas locais: nenhum componente é corrigido",
+                ];
+                eprintln!("{}", say(lang, &row, &[]));
+            }
+            Ok(None)
+        }
+        (Some(marks), Some(measured)) => {
+            if !cfg.local_fid_apply {
+                return Err(
+                    "--local-marks needs local_fid_apply = on in the settings (it is off by default)"
+                        .into(),
+                );
+            }
+            let input = LocalInput {
+                marks: fidcheck::parse_local_marks(&read_text(&marks, cfg.max_file_bytes)?)
+                    .map_err(|e| e.localized(lang))?,
+                measured: fiducial::parse_measured(&read_text(&measured, cfg.max_file_bytes)?)
+                    .map_err(|e| e.localized(lang))?,
+            };
+            Ok(Some((input, [marks, measured])))
+        }
+        _ => Err("--local-marks and --local-measured go together".into()),
+    }
+}
+
 /// The placements of the job of the files `args[0]` (parts) and `args[1]` (feeders); the marks of the board that are left out are named. A job that does not pass the checks that can be
 /// made before anything is sent (the feeders, the footprints, the angles, the order, the trace of the lots and the heights) is refused here, before anything is run.
 pub fn job_of(
@@ -311,6 +358,7 @@ pub fn job_of(
     cfg: &MachineConfig,
     options: JobOptions,
     tables: toolpath::JobTables,
+    local: Option<&LocalInput>,
     lang: Lang,
 ) -> Result<eh3d_phoenix_pnp::plan::Plan, String> {
     // a job is never started without a table that says the height and the footprint of its parts: nothing is read or planned before that is known
@@ -319,30 +367,35 @@ pub fn job_of(
     }
     let parts = read_text(&args[0], cfg.max_file_bytes)?;
     let feeders = read_text(&args[1], cfg.max_file_bytes)?;
-    let job =
-        match toolpath::plan_job_traced(&parts, &feeders, profile, cfg, options, lang, &tables) {
-            Ok(job) => job,
-            // a job that a check refuses is a check that was not passed: the exit code is 2, as for the other checks of a job
-            Err(e)
-                if [
-                    Code::ZPartTooTall,
-                    Code::ZHeadWouldHit,
-                    Code::ZPickOffContact,
-                    Code::ZPlaceOffContact,
-                    Code::JobFeederNoStock,
-                    Code::JobPartNoFeeder,
-                    Code::JobPartNoFootprint,
-                    Code::JobRotationBad,
-                    Code::JobOrderBad,
-                    Code::JobTraceBroken,
-                ]
-                .iter()
-                .any(|c| e.starts_with(&c.label())) =>
-            {
-                return fail(e);
-            }
-            Err(e) => return Err(e),
-        };
+    let job = match toolpath::plan_job_local(
+        &parts, &feeders, profile, cfg, options, lang, &tables, local,
+    ) {
+        Ok(job) => job,
+        // a job that a check refuses is a check that was not passed: the exit code is 2, as for the other checks of a job
+        Err(e)
+            if [
+                Code::ZPartTooTall,
+                Code::ZHeadWouldHit,
+                Code::ZPickOffContact,
+                Code::ZPlaceOffContact,
+                Code::JobFeederNoStock,
+                Code::JobPartNoFeeder,
+                Code::JobPartNoFootprint,
+                Code::JobRotationBad,
+                Code::JobOrderBad,
+                Code::JobTraceBroken,
+                Code::FiducialBad,
+            ]
+            .iter()
+            .any(|c| e.starts_with(&c.label())) =>
+        {
+            return fail(e);
+        }
+        Err(e) => return Err(e),
+    };
+    if let Some(refined) = &job.local {
+        print!("{}", refined.text(lang));
+    }
     if !job.marks.is_empty() {
         let row: [&str; 8] = [
             "{n} parts are marks of the board and are not placed ({names})",
@@ -463,6 +516,7 @@ pub fn driver_run(mut args: Vec<String>) -> Result<(), String> {
     let options = job_options(&mut args)?;
     let catalog = job_catalog(&mut args, &cfg, lang)?;
     let lots = job_lots(&mut args, &cfg, lang)?;
+    let local = job_local(&mut args, &cfg, lang)?;
     finish(&args, 3)?;
     if args.len() < 3 {
         return Err("driver-run needs the parts, the feeders and a profile".into());
@@ -472,10 +526,19 @@ pub fn driver_run(mut args: Vec<String>) -> Result<(), String> {
         catalog: &catalog,
         lots: lots.as_deref(),
     };
-    let planned = job_of(&args, &profile, &cfg, options, tables, lang)?;
+    let planned = job_of(
+        &args,
+        &profile,
+        &cfg,
+        options,
+        tables,
+        local.as_ref().map(|l| &l.0),
+        lang,
+    )?;
     // the lines of the whole job, before anything is sent: a step the profile cannot write stops the command here
     let script = toolpath::script_in(&profile, &planned.placements, lang)?;
-    let inputs = vec![args[0].clone(), args[1].clone(), args[2].clone()];
+    let mut inputs = vec![args[0].clone(), args[1].clone(), args[2].clone()];
+    inputs.extend(local.into_iter().flat_map(|l| l.1));
     let result = match profile.transport {
         Transport::Serial => {
             let mut s = Session::new(
