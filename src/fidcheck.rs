@@ -6,9 +6,11 @@
 //! job still wrong. Plain arithmetic and text: no files, no screen.
 
 use crate::config::MachineConfig;
-use crate::error::{Code, PnpError};
+use crate::error::{Code, Lang, PnpError};
 use crate::fiducial::{fit_points, solve, Fit, FitMode, Transform};
 use crate::marks::LevelFit;
+use crate::msg8::{num, say};
+use crate::parts::{detect_delimiter, read_records, Part, Side};
 
 /// What a failed check does to the job.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
@@ -561,4 +563,324 @@ pub fn residual_table(a: &Analysis, ids: &[String], max_residual_mm: f64) -> Str
         ));
     }
     out
+}
+
+/// The most local marks of a table.
+pub const MAX_LOCAL_MARKS: usize = 20_000;
+
+/// A mark next to a part: the part it belongs to, the name of the mark and its place in the design, in the coordinates of the position file.
+#[derive(Debug, Clone, PartialEq)]
+pub struct LocalMark {
+    pub reference: String,
+    pub id: String,
+    pub x: f64,
+    pub y: f64,
+}
+
+/// What the marks next to a part may do to it.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct LocalLimits {
+    pub max_shift_mm: f64,
+    pub max_turn_deg: f64,
+    pub max_residual_mm: f64,
+    pub scale_tol_percent: f64,
+}
+
+impl LocalLimits {
+    pub fn from_config(cfg: &MachineConfig) -> LocalLimits {
+        LocalLimits {
+            max_shift_mm: cfg.local_fid_max_shift_mm,
+            max_turn_deg: cfg.local_fid_max_turn_deg,
+            max_residual_mm: cfg.fiducial_max_residual_mm,
+            scale_tol_percent: cfg.fiducial_scale_tol_percent,
+        }
+    }
+}
+
+/// What the marks of one part say: how far its centre moves and how much it turns (a single mark gives no turn).
+#[derive(Debug, Clone, PartialEq)]
+pub struct LocalFix {
+    pub reference: String,
+    pub marks: usize,
+    pub dx: f64,
+    pub dy: f64,
+    pub turn_deg: f64,
+    /// The farthest a mark is from where the fit puts it.
+    pub residual_mm: f64,
+    /// How far the scale of the fit is from the design, in per cent.
+    pub scale_percent: f64,
+}
+
+/// Why the marks of a part are not believed.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub enum LocalFault {
+    Shift(f64),
+    Turn(f64),
+    Residual(f64),
+    Scale(f64),
+}
+
+impl LocalFault {
+    pub fn text(self, lang: Lang) -> String {
+        let (row, value): (&[&'static str; 8], f64) = match self {
+            LocalFault::Shift(v) => (
+                &[
+                    "moved {v} mm, over the limit",
+                    "movida {v} mm, por encima del límite",
+                    "um {v} mm verschoben, über der Grenze",
+                    "déplacée de {v} mm, au-delà de la limite",
+                    "spostata di {v} mm, oltre il limite",
+                    "{v} mm の移動は上限を超えています",
+                    "移动了 {v} mm，超过上限",
+                    "movida {v} mm, acima do limite",
+                ],
+                v,
+            ),
+            LocalFault::Turn(v) => (
+                &[
+                    "turned {v} degrees, over the limit",
+                    "girada {v} grados, por encima del límite",
+                    "um {v} Grad gedreht, über der Grenze",
+                    "tournée de {v} degrés, au-delà de la limite",
+                    "ruotata di {v} gradi, oltre il limite",
+                    "{v} 度の回転は上限を超えています",
+                    "旋转了 {v} 度，超过上限",
+                    "rodada {v} graus, acima do limite",
+                ],
+                v,
+            ),
+            LocalFault::Residual(v) => (
+                &[
+                    "its marks disagree by {v} mm",
+                    "sus marcas discrepan en {v} mm",
+                    "ihre Marken weichen um {v} mm ab",
+                    "ses repères divergent de {v} mm",
+                    "i suoi riferimenti discordano di {v} mm",
+                    "マークが {v} mm 一致しません",
+                    "其标记相差 {v} mm",
+                    "as suas marcas divergem em {v} mm",
+                ],
+                v,
+            ),
+            LocalFault::Scale(v) => (
+                &[
+                    "its marks are {v} per cent off in scale",
+                    "sus marcas difieren un {v} por ciento en escala",
+                    "ihre Marken weichen im Maßstab um {v} Prozent ab",
+                    "ses repères diffèrent de {v} pour cent en échelle",
+                    "i suoi riferimenti differiscono del {v} per cento in scala",
+                    "マークの縮尺が {v} パーセントずれています",
+                    "其标记的比例偏差为百分之 {v}",
+                    "as suas marcas diferem {v} por cento na escala",
+                ],
+                v,
+            ),
+        };
+        say(lang, row, &[("v", num(value))])
+    }
+}
+
+/// The parts after the correction. `parts` holds every part in the order it was given; a part with no local mark, or one that is refused, is as it was.
+#[derive(Debug, Clone, PartialEq)]
+pub struct Refined {
+    pub parts: Vec<Part>,
+    pub fixes: Vec<LocalFix>,
+    pub refused: Vec<(String, LocalFault)>,
+}
+
+fn mark_bad(detail: impl Into<String>) -> PnpError {
+    PnpError::new(Code::FiducialBad, detail.into())
+}
+
+/// Reads the table of the local marks: the header is exactly `reference,id,x,y` and a name of a mark is used once.
+pub fn parse_local_marks(text: &str) -> Result<Vec<LocalMark>, PnpError> {
+    let text = text.trim_start_matches('\u{feff}');
+    let head = text.lines().find(|l| !l.trim().is_empty()).unwrap_or("");
+    let mut rows = read_records(text, detect_delimiter(head))
+        .map_err(mark_bad)?
+        .into_iter();
+    let header: Vec<String> = rows
+        .next()
+        .ok_or_else(|| mark_bad("the table of local marks is empty"))?
+        .iter()
+        .map(|h| h.trim().to_ascii_lowercase())
+        .collect();
+    if header != ["reference", "id", "x", "y"] {
+        return Err(mark_bad(
+            "the first row of the local marks must be exactly: reference,id,x,y",
+        ));
+    }
+    let mut out: Vec<LocalMark> = Vec::new();
+    let mut seen = std::collections::HashSet::new();
+    for (i, r) in rows.enumerate() {
+        let row = i + 2;
+        if out.len() >= MAX_LOCAL_MARKS {
+            return Err(mark_bad(format!("more than {MAX_LOCAL_MARKS} local marks")));
+        }
+        let [reference, id, x, y] = r.as_slice() else {
+            return Err(mark_bad(format!("local mark row {row}: not 4 fields")));
+        };
+        let number = |s: &str| {
+            s.trim()
+                .parse::<f64>()
+                .ok()
+                .filter(|v| v.is_finite() && v.abs() <= 10_000.0)
+                .ok_or_else(|| mark_bad(format!("local mark row {row}: '{s}' is not a place")))
+        };
+        let (reference, id) = (reference.trim(), id.trim());
+        if reference.is_empty() || id.is_empty() {
+            return Err(mark_bad(format!(
+                "local mark row {row}: a reference and a name are needed"
+            )));
+        }
+        if !seen.insert(id.to_string()) {
+            return Err(mark_bad(format!("the local mark '{id}' is there twice")));
+        }
+        out.push(LocalMark {
+            reference: reference.to_string(),
+            id: id.to_string(),
+            x: number(x)?,
+            y: number(y)?,
+        });
+    }
+    if out.is_empty() {
+        return Err(mark_bad("the table of local marks has no marks"));
+    }
+    Ok(out)
+}
+
+/// Moves each part that has marks of its own to where they say it is. `measured` holds the measured places of the marks by name, in the coordinates of the position file (after the
+/// marks of the panel). One mark moves the part; two or more also turn it (a turn, one scale and a shift). Every mark of the table must be measured and every measurement must be of a
+/// mark of the table. A part of the bottom side is not read, because the sense of its angle is not the same in every position file.
+pub fn refine_local(
+    parts: &[Part],
+    marks: &[LocalMark],
+    measured: &[(String, f64, f64)],
+    limits: &LocalLimits,
+) -> Result<Refined, PnpError> {
+    let design: Vec<(String, f64, f64)> =
+        marks.iter().map(|m| (m.id.clone(), m.x, m.y)).collect();
+    let (ids, _, _) = pair_marks(&design, measured)?;
+    if let Some(m) = marks.iter().find(|m| !ids.contains(&m.id)) {
+        return Err(mark_bad(format!("the local mark '{}' was not measured", m.id)));
+    }
+    if let Some(m) = marks
+        .iter()
+        .find(|m| !parts.iter().any(|p| p.reference == m.reference))
+    {
+        return Err(mark_bad(format!(
+            "the local mark '{}' is of '{}', which is not a part to mount",
+            m.id, m.reference
+        )));
+    }
+    let mut out = Refined {
+        parts: parts.to_vec(),
+        fixes: Vec::new(),
+        refused: Vec::new(),
+    };
+    for part in &mut out.parts {
+        let (mut from, mut to) = (Vec::new(), Vec::new());
+        for m in marks.iter().filter(|m| m.reference == part.reference) {
+            if let Some(w) = measured.iter().find(|w| w.0 == m.id) {
+                from.push((m.x, m.y));
+                to.push((w.1, w.2));
+            }
+        }
+        if from.is_empty() {
+            continue;
+        }
+        if part.side == Side::Bottom {
+            return Err(mark_bad(format!(
+                "'{}' is on the bottom side: local marks are read for the top side only",
+                part.reference
+            )));
+        }
+        let (x, y, turn_deg, residual_mm, scale_percent) = if from.len() == 1 {
+            (
+                part.x + to[0].0 - from[0].0,
+                part.y + to[0].1 - from[0].1,
+                0.0,
+                0.0,
+                0.0,
+            )
+        } else {
+            let fit = fit_points(&from, &to, FitMode::Similarity)?;
+            let taken = decompose(&fit.transform);
+            let (x, y) = fit.transform.apply(part.x, part.y);
+            (
+                x,
+                y,
+                taken.rotation_deg,
+                fit.max,
+                (taken.scale_x - 1.0) * 100.0,
+            )
+        };
+        let (dx, dy) = (x - part.x, y - part.y);
+        let shift = dx.hypot(dy);
+        let fault = if residual_mm > limits.max_residual_mm {
+            Some(LocalFault::Residual(residual_mm))
+        } else if scale_percent.abs() > limits.scale_tol_percent {
+            Some(LocalFault::Scale(scale_percent))
+        } else if turn_deg.abs() > limits.max_turn_deg {
+            Some(LocalFault::Turn(turn_deg))
+        } else if shift > limits.max_shift_mm {
+            Some(LocalFault::Shift(shift))
+        } else {
+            None
+        };
+        if let Some(f) = fault {
+            out.refused.push((part.reference.clone(), f));
+            continue;
+        }
+        part.x = x;
+        part.y = y;
+        if turn_deg != 0.0 {
+            part.rotation = (part.rotation + turn_deg).rem_euclid(360.0);
+        }
+        out.fixes.push(LocalFix {
+            reference: part.reference.clone(),
+            marks: from.len(),
+            dx,
+            dy,
+            turn_deg,
+            residual_mm,
+            scale_percent,
+        });
+    }
+    Ok(out)
+}
+
+impl Refined {
+    /// A line for each part that has marks, in the language asked for.
+    pub fn text(&self, lang: Lang) -> String {
+        let moved: [&str; 8] = [
+            "{ref}: marks {n}, moved {dx} {dy} mm, turned {t} degrees",
+            "{ref}: marcas {n}, movida {dx} {dy} mm, girada {t} grados",
+            "{ref}: Marken {n}, verschoben {dx} {dy} mm, gedreht {t} Grad",
+            "{ref} : repères {n}, déplacée de {dx} {dy} mm, tournée de {t} degrés",
+            "{ref}: riferimenti {n}, spostata di {dx} {dy} mm, ruotata di {t} gradi",
+            "{ref}: マーク {n}、移動 {dx} {dy} mm、回転 {t} 度",
+            "{ref}：标记 {n}，移动 {dx} {dy} mm，旋转 {t} 度",
+            "{ref}: marcas {n}, movida {dx} {dy} mm, rodada {t} graus",
+        ];
+        let mut out = String::new();
+        for f in &self.fixes {
+            out.push_str(&say(
+                lang,
+                &moved,
+                &[
+                    ("ref", f.reference.clone()),
+                    ("n", f.marks.to_string()),
+                    ("dx", num(f.dx)),
+                    ("dy", num(f.dy)),
+                    ("t", num(f.turn_deg)),
+                ],
+            ));
+            out.push('\n');
+        }
+        for (reference, fault) in &self.refused {
+            out.push_str(&format!("{reference}: {}\n", fault.text(lang)));
+        }
+        out
+    }
 }

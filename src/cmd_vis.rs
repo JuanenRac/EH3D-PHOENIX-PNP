@@ -260,6 +260,7 @@ pub fn vision_marks(mut args: Vec<String>) -> Result<(), String> {
 /// `fiducial-check`: what the measured places of the marks say about the panel (the turn, the scale along each axis, the shear, the shift) and whether the limits hold.
 pub fn fiducial_check(mut args: Vec<String>) -> Result<(), String> {
     let (lang, cfg) = language_and_config(&mut args)?;
+    let table_out = flag(&mut args, "--table-out")?;
     finish(&args, 2)?;
     let (design_path, measured_path) = match (args.first(), args.get(1)) {
         (Some(a), Some(b)) => (a, b),
@@ -272,6 +273,12 @@ pub fn fiducial_check(mut args: Vec<String>) -> Result<(), String> {
         fiducial::parse_measured(&read_text(measured_path, cfg.max_file_bytes)?).map_err(l)?;
     let (a, ids) = fidcheck::analyze_marks(&design, &measured, &cfg).map_err(l)?;
     print!("{}", fidcheck::report(&a, &ids));
+    if let Some(o) = &table_out {
+        refuse_same_file(&[design_path.clone(), measured_path.clone()], o)?;
+        let table = fidcheck::residual_table(&a, &ids, cfg.fiducial_max_residual_mm);
+        eh3d_phoenix_pnp::report::write_new(o, &table).map_err(l)?;
+        println!("written to {o}");
+    }
     if a.fit.max > cfg.fiducial_max_residual_mm {
         return fail(format!(
             "a mark is {:.3} mm from where the fit puts it, the limit is {} mm",
@@ -280,6 +287,43 @@ pub fn fiducial_check(mut args: Vec<String>) -> Result<(), String> {
     }
     if !a.check.ok() {
         return fail("the marks put the panel somewhere unexpected".into());
+    }
+    Ok(())
+}
+
+/// `local-fids`: the places of the parts that have marks of their own, corrected by where the marks were measured. The exit code is 2, and nothing is written, when the marks of a part
+/// would move or turn it more than the settings allow, or do not agree among them.
+pub fn local_fids(mut args: Vec<String>) -> Result<(), String> {
+    let (lang, cfg) = language_and_config(&mut args)?;
+    let out = flag(&mut args, "--out")?;
+    finish(&args, 3)?;
+    let [parts_path, marks_path, measured_path] = args.as_slice() else {
+        return Err(
+            "local-fids needs a position file, a table of local marks (reference,id,x,y) and the measured marks (id,x,y)"
+                .into(),
+        );
+    };
+    if let Some(o) = &out {
+        refuse_same_file(&args, o)?;
+    }
+    let l = |e: eh3d_phoenix_pnp::error::PnpError| e.localized(lang);
+    let table = parse_all(&read_text(parts_path, cfg.max_file_bytes)?, &cfg.profile)?;
+    let marks = fidcheck::parse_local_marks(&read_text(marks_path, cfg.max_file_bytes)?).map_err(l)?;
+    let measured = fiducial::parse_measured(&read_text(measured_path, cfg.max_file_bytes)?)
+        .map_err(l)?;
+    let limits = fidcheck::LocalLimits::from_config(&cfg);
+    let refined = fidcheck::refine_local(&table.parts, &marks, &measured, &limits).map_err(l)?;
+    print!("{}", refined.text(lang));
+    if !refined.refused.is_empty() {
+        return fail(format!(
+            "the marks of {} parts are not believed: nothing was written",
+            refined.refused.len()
+        ));
+    }
+    if let Some(o) = &out {
+        let csv = eh3d_phoenix_pnp::variant::table_of_parts(&refined.parts, &table.dnp);
+        eh3d_phoenix_pnp::report::write_new(o, &csv).map_err(l)?;
+        println!("written to {o}");
     }
     Ok(())
 }

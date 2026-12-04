@@ -1747,3 +1747,31 @@ fn the_new_commands_are_given_nothing_a_wrong_option_and_missing_files_and_never
         }
     }
 }
+
+#[test]
+fn the_probed_heights_become_the_nozzle_offset_lines_of_a_profile() {
+    use eh3d_phoenix_pnp::gcodedriver::DriverProfile;
+    let profile = DriverProfile::parse("nozzles = 2\nnozzle_select = T{index}\nnozzle_offset = 2|18|0.5\n").unwrap();
+    let reading = |nozzle: &str, z_mm: f64| Reading {
+        nozzle: nozzle.to_string(),
+        z_mm,
+    };
+    let probed = [reading("N1", 0.10), reading("N1", 0.10), reading("N2", 0.35), reading("N2", 0.35)];
+    let report = nozzlez::analyse(&probed, 0.05).unwrap();
+    let lines = nozzlez::profile_lines(&report, &profile).unwrap();
+    assert_eq!(lines, ["nozzle_offset = 1|0|0|0", "nozzle_offset = 2|18|0.5|0.25"]);
+    // the profile reads what was written
+    let again = DriverProfile::parse(&format!("nozzles = 2\n{}\n", lines.join("\n"))).unwrap();
+    assert!((again.nozzle_tip_z(1) - 0.25).abs() < 1e-9);
+    for bad in [
+        vec![reading("N1", 0.1), reading("N2", 0.2), reading("N2", 0.2)],
+        vec![reading("N2", 0.2), reading("N2", 0.2)],
+        vec![reading("N1", 0.1), reading("N1", 0.1)],
+        vec![reading("left", 0.1), reading("left", 0.1)],
+        vec![reading("N1", 0.1), reading("N1", 0.9), reading("N2", 0.2), reading("N2", 0.2)],
+        vec![reading("N1", 0.1), reading("N1", 0.1), reading("N3", 0.2), reading("N3", 0.2)],
+    ] {
+        let report = nozzlez::analyse(&bad, 0.05).unwrap();
+        assert!(nozzlez::profile_lines(&report, &profile).is_err(), "{bad:?}");
+    }
+}

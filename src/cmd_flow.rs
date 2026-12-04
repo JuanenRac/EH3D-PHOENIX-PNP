@@ -17,6 +17,7 @@ use eh3d_phoenix_pnp::config::MachineConfig;
 use eh3d_phoenix_pnp::error::{Code, Lang, PnpError};
 use eh3d_phoenix_pnp::failodds;
 use eh3d_phoenix_pnp::feeding::{self, FeederSpec, Picks};
+use eh3d_phoenix_pnp::gcodedriver::{DriverProfile, MAX_PROFILE_BYTES};
 use eh3d_phoenix_pnp::lottrace;
 use eh3d_phoenix_pnp::nozzlez;
 use eh3d_phoenix_pnp::panel::Panel;
@@ -409,6 +410,7 @@ pub fn nozzle_zcal(mut args: Vec<String>) -> Result<(), String> {
     };
     let out = flag(&mut args, "--out")?;
     let readings_out = flag(&mut args, "--readings-out")?;
+    let profile_path = flag(&mut args, "--profile-lines")?;
     finish(&args, 1)?;
     if simulate == !args.is_empty() {
         return Err("nozzle-zcal needs a file of probings or --simulate, and not both".into());
@@ -418,6 +420,12 @@ pub fn nozzle_zcal(mut args: Vec<String>) -> Result<(), String> {
     }
     refuse_existing(out.as_deref(), lang)?;
     refuse_existing(readings_out.as_deref(), lang)?;
+    let profile = profile_path
+        .map(|path| {
+            DriverProfile::parse(&read_text(&path, MAX_PROFILE_BYTES as u64)?)
+                .map_err(|e| e.localized(lang))
+        })
+        .transpose()?;
     let (readings, truth) = if simulate {
         let made = nozzlez::simulate(&plan).map_err(|e| e.localized(lang))?;
         (made.readings, Some(made.truth))
@@ -446,6 +454,12 @@ pub fn nozzle_zcal(mut args: Vec<String>) -> Result<(), String> {
     if let Some(o) = &out {
         report::write_new(o, &report.csv()).map_err(|e| e.localized(lang))?;
         println!("written to {o}");
+    }
+    if let Some(profile) = &profile {
+        match nozzlez::profile_lines(&report, profile) {
+            Ok(lines) => lines.iter().for_each(|l| println!("{l}")),
+            Err(e) => return fail(e.localized(lang)),
+        }
     }
     match report.problems() {
         0 => Ok(()),
