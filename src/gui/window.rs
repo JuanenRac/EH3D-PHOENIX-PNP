@@ -4110,6 +4110,7 @@ pub fn run_shot(
         ..UiSettings::default()
     };
     let paths = files.to_vec();
+    let theme = request.theme;
     let outcome: ShotOutcome = Arc::new(Mutex::new(None));
     let outcome_for_app = outcome.clone();
     eframe::run_native(
@@ -4118,8 +4119,9 @@ pub fn run_shot(
         Box::new(move |cc| {
             install_fonts(&cc.egui_ctx);
             let mut app = PnpApp::new(ui_settings, &paths);
-            // the language that was asked for wins over the one that a configuration file loaded says
+            // the language and the theme that were asked for win over the ones that a configuration file loaded says
             app.s.set_lang(lang);
+            app.s.set_theme(theme);
             if let Some(tab) = view.0 {
                 app.s.tab = tab;
             }
