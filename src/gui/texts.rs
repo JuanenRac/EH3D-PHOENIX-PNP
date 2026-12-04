@@ -445,7 +445,6 @@ pub enum Text {
     NodeCut,
     NodeJam,
     NodeSimOnly,
-    StatusSimulator,
     SlotsSave,
     SlotsFileAgain,
     SlotsChanged,
@@ -459,11 +458,12 @@ pub enum Text {
     NodeWatchShort,
     NodeStop,
     NodeStopPending,
+    StatusSimulator,
 }
 
 impl Text {
     /// How many words there are (the last variant, plus one).
-    pub const COUNT: usize = Text::NodeStopPending as usize + 1;
+    pub const COUNT: usize = Text::StatusSimulator as usize + 1;
 }
 
 /// The name of a language in that language.
