@@ -256,9 +256,10 @@ pub fn profile_lines(report: &Report, profile: &DriverProfile) -> Result<Vec<Str
     let highest = profile.nozzles.min(PROFILE_NOZZLES);
     let mut tips: BTreeMap<usize, f64> = BTreeMap::new();
     for r in &report.rows {
-        if matches!(r.status, Status::Noisy | Status::Single) {
+        // a tip probed once may be told as out of line, so the number of probings is looked at, not only the state
+        if r.probes < 2 || r.status == Status::Noisy {
             return Err(refused(format!(
-                "the nozzle {} is {}: probe it again before its height is used",
+                "the nozzle {} was probed once or its probings disagree ({}): probe it again",
                 r.nozzle,
                 r.status.name()
             )));
