@@ -25,6 +25,7 @@ pub fn toolpath_hash(mut args: Vec<String>) -> Result<(), String> {
     let options = crate::cmd_drive::job_options(&mut args)?;
     let catalog = crate::cmd_drive::job_catalog(&mut args, &cfg, lang)?;
     let lots = crate::cmd_drive::job_lots(&mut args, &cfg, lang)?;
+    let local = crate::cmd_drive::job_local(&mut args, &cfg, lang)?;
     finish(&args, 3)?;
     if args.len() < 3 {
         return Err("toolpath-hash needs the parts, the feeders and a profile".into());
@@ -39,7 +40,15 @@ pub fn toolpath_hash(mut args: Vec<String>) -> Result<(), String> {
         catalog: &catalog,
         lots: lots.as_deref(),
     };
-    let planned = crate::cmd_drive::job_of(&args, &profile, &cfg, options, tables, lang)?;
+    let planned = crate::cmd_drive::job_of(
+        &args,
+        &profile,
+        &cfg,
+        options,
+        tables,
+        local.as_ref().map(|l| &l.0),
+        lang,
+    )?;
     let lines = toolpath::script_in(&profile, &planned.placements, lang)?;
     let hash = toolpath::fingerprint(&lines);
     let row: [&str; 8] = [
@@ -65,7 +74,8 @@ pub fn toolpath_hash(mut args: Vec<String>) -> Result<(), String> {
         )
     );
     if let Some(o) = &script_out {
-        let inputs = vec![args[0].clone(), args[1].clone(), args[2].clone()];
+        let mut inputs = vec![args[0].clone(), args[1].clone(), args[2].clone()];
+        inputs.extend(local.into_iter().flat_map(|l| l.1));
         deliver(&toolpath::text(&lines), Some(o), &inputs, lang)?;
     }
     let evidence: [&str; 8] = [

@@ -10,6 +10,7 @@ use crate::config::MachineConfig;
 use crate::error::{Code, Lang, PnpError};
 use crate::feeders::{assign_side, Assigned, Feeder};
 use crate::feeding::{self, FeederKind, FeederSpec};
+use crate::fidcheck::{self, LocalInput, Refined};
 use crate::gcodedriver::DriverProfile;
 use crate::lottrace::Lot;
 use crate::marks;
@@ -37,6 +38,8 @@ pub struct JobPlan {
     pub plan: Plan,
     /// The references of the parts that are marks of the board and are not placed.
     pub marks: Vec<String>,
+    /// What the marks next to the parts moved, when the job was given them.
+    pub local: Option<Refined>,
 }
 
 /// Plans the job that the driver sends, from the texts of the table of parts and of the table of feeders. As the plan of `schedule` does, the marks of the board are left out, the
@@ -563,9 +566,55 @@ pub fn plan_job_traced(
     lang: Lang,
     tables: &JobTables,
 ) -> Result<JobPlan, String> {
+    plan_job_local(
+        parts_text,
+        feeders_text,
+        profile,
+        cfg,
+        options,
+        lang,
+        tables,
+        None,
+    )
+}
+
+/// `plan_job_traced`, with the marks next to the parts applied before anything else is judged (`fidcheck::apply_local`: all or nothing, and only with `local_fid_apply` on). They are
+/// refused for a job of the bottom side, and when a part has to be turned by its marks and the profile has no axis to turn it.
+#[allow(clippy::too_many_arguments)]
+pub fn plan_job_local(
+    parts_text: &str,
+    feeders_text: &str,
+    profile: &DriverProfile,
+    cfg: &MachineConfig,
+    options: JobOptions,
+    lang: Lang,
+    tables: &JobTables,
+    local: Option<&LocalInput>,
+) -> Result<JobPlan, String> {
     let catalog = tables.catalog;
     let mut board = parts::parse(parts_text)?;
     let taken = marks::take_fiducial_parts(&mut board, &cfg.fiducial_words, &cfg.fiducial_refs);
+    let refined = match local {
+        Some(input) => {
+            let bad = |detail: String| PnpError::new(Code::FiducialBad, detail).localized(lang);
+            if options.side == Side::Bottom {
+                return Err(bad("local marks are read for the top side only".to_string()));
+            }
+            let r =
+                fidcheck::apply_local(&board, input, cfg, lang).map_err(|e| e.localized(lang))?;
+            if profile.axis_rot.is_empty() {
+                if let Some(f) = r.fixes.iter().find(|f| f.turn_deg.abs() > 0.01) {
+                    return Err(bad(format!(
+                        "{}: its marks turn it and the profile has no axis to turn the nozzle",
+                        f.reference
+                    )));
+                }
+            }
+            board.clone_from(&r.parts);
+            Some(r)
+        }
+        None => None,
+    };
     cfg.rotation_table()
         .map_err(|e| e.localized(lang))?
         .apply(&mut board);
@@ -668,6 +717,7 @@ pub fn plan_job_traced(
     Ok(JobPlan {
         plan: planned,
         marks: taken.into_iter().map(|p| p.reference).collect(),
+        local: refined,
     })
 }
 
