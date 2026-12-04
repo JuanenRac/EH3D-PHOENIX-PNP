@@ -630,7 +630,10 @@ fn a_local_mark_refines_the_place_of_its_part() {
     assert!((r.parts[0].x - 10.1).abs() < 1e-9 && (r.parts[0].y - 9.8).abs() < 1e-9);
     assert_eq!(r.parts[0].rotation, 359.5, "one mark gives no turn");
     assert_eq!(r.parts[1], parts[1], "a part with no mark is not touched");
-    assert_eq!((r.fixes.len(), r.fixes[0].marks, r.refused.len()), (1, 1, 0));
+    assert_eq!(
+        (r.fixes.len(), r.fixes[0].marks, r.refused.len()),
+        (1, 1, 0)
+    );
 }
 
 #[test]
@@ -647,7 +650,11 @@ fn two_local_marks_also_turn_their_part_and_the_angle_wraps() {
     let measured = [turned("a", 5.0, 5.0), turned("b", 15.0, 15.0)];
     let r = refine_local(&parts, &marks, &measured, &local_limits()).unwrap();
     assert!((r.parts[0].x - 10.0).abs() < 1e-9 && (r.parts[0].y - 10.0).abs() < 1e-9);
-    assert!((r.parts[0].rotation - 0.5).abs() < 1e-9, "{}", r.parts[0].rotation);
+    assert!(
+        (r.parts[0].rotation - 0.5).abs() < 1e-9,
+        "{}",
+        r.parts[0].rotation
+    );
 }
 
 #[test]
@@ -662,10 +669,18 @@ fn local_marks_that_move_turn_or_stretch_too_much_are_refused_and_the_part_stays
     let two = parse_local_marks("reference,id,x,y\nU1,a,5,10\nU1,b,15,10\n").unwrap();
     let wide = [mk("a", 4.8, 10.0), mk("b", 15.2, 10.0)];
     let r = refine_local(&parts, &two, &wide, &local_limits()).unwrap();
-    assert!(matches!(r.refused[0].1, LocalFault::Scale(_)), "{:?}", r.refused);
+    assert!(
+        matches!(r.refused[0].1, LocalFault::Scale(_)),
+        "{:?}",
+        r.refused
+    );
     let askew = [mk("a", 5.0, 9.5), mk("b", 15.0, 10.5)];
     let r = refine_local(&parts, &two, &askew, &local_limits()).unwrap();
-    assert!(matches!(r.refused[0].1, LocalFault::Turn(_)), "{:?}", r.refused);
+    assert!(
+        matches!(r.refused[0].1, LocalFault::Turn(_)),
+        "{:?}",
+        r.refused
+    );
     let mut said: Vec<String> = Lang::ALL.iter().map(|&l| r.text(l)).collect();
     said.sort();
     said.dedup();
@@ -684,7 +699,11 @@ fn local_marks_that_cannot_be_trusted_are_errors() {
         "reference,id,x,y\nU1,,1,1\n",
         "reference,id,x,y\nU1,a,1,1\nU2,a,2,2\n",
     ] {
-        assert_eq!(parse_local_marks(text).unwrap_err().code, Code::FiducialBad, "{text:?}");
+        assert_eq!(
+            parse_local_marks(text).unwrap_err().code,
+            Code::FiducialBad,
+            "{text:?}"
+        );
     }
     let parts = [near_part("U1", 10.0, 10.0)];
     let marks = parse_local_marks("reference,id,x,y\nU1,a,5,5\n").unwrap();
@@ -709,7 +728,10 @@ fn the_command_local_fids_writes_a_new_table_only_when_every_part_is_believed() 
         std::fs::write(&path, text).unwrap();
         path.to_string_lossy().into_owned()
     };
-    let board = write("board.csv", "ref,val,package,x,y,rot,side\nU1,mcu,QFP,10,10,90,top\n");
+    let board = write(
+        "board.csv",
+        "ref,val,package,x,y,rot,side\nU1,mcu,QFP,10,10,90,top\n",
+    );
     let marks = write("marks.csv", "reference,id,x,y\nU1,a,5,5\n");
     let good = write("good.csv", "id,x,y\na,5.1,5\n");
     let far = write("far.csv", "id,x,y\na,8,5\n");
@@ -726,12 +748,21 @@ fn the_command_local_fids_writes_a_new_table_only_when_every_part_is_believed() 
     assert_eq!(run(&good, &kept), Some(0));
     let text = std::fs::read_to_string(&kept).unwrap();
     assert!(text.contains("U1,mcu,QFP,10.1"), "{text}");
-    assert_eq!(run(&good, &kept), Some(1), "a file that exists is not written over");
+    assert_eq!(
+        run(&good, &kept),
+        Some(1),
+        "a file that exists is not written over"
+    );
     assert_eq!(run(&far, &refused), Some(2));
     assert!(!refused.exists());
     let table = dir.join("residuals.csv");
     let status = std::process::Command::new(env!("CARGO_BIN_EXE_phoenix-pnp"))
-        .args(["fiducial-check", "examples/fid_design.csv", "examples/fid_measured.csv", "--table-out"])
+        .args([
+            "fiducial-check",
+            "examples/fid_design.csv",
+            "examples/fid_measured.csv",
+            "--table-out",
+        ])
         .arg(&table)
         .current_dir(env!("CARGO_MANIFEST_DIR"))
         .output()
@@ -753,7 +784,10 @@ fn the_settings_of_the_local_marks_are_in_the_example_with_the_defaults() {
         assert!(EXAMPLE.contains(&format!("\n{k} = ")), "{k}");
         assert!(MachineConfig::parse(&format!("{k} = 0")).is_err(), "{k}");
     }
-    let (e, d) = (MachineConfig::parse(EXAMPLE).unwrap(), MachineConfig::default());
+    let (e, d) = (
+        MachineConfig::parse(EXAMPLE).unwrap(),
+        MachineConfig::default(),
+    );
     assert_eq!(
         (e.local_fid_max_shift_mm, e.local_fid_max_turn_deg),
         (d.local_fid_max_shift_mm, d.local_fid_max_turn_deg)

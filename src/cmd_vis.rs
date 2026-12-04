@@ -308,9 +308,10 @@ pub fn local_fids(mut args: Vec<String>) -> Result<(), String> {
     }
     let l = |e: eh3d_phoenix_pnp::error::PnpError| e.localized(lang);
     let table = parse_all(&read_text(parts_path, cfg.max_file_bytes)?, &cfg.profile)?;
-    let marks = fidcheck::parse_local_marks(&read_text(marks_path, cfg.max_file_bytes)?).map_err(l)?;
-    let measured = fiducial::parse_measured(&read_text(measured_path, cfg.max_file_bytes)?)
-        .map_err(l)?;
+    let marks =
+        fidcheck::parse_local_marks(&read_text(marks_path, cfg.max_file_bytes)?).map_err(l)?;
+    let measured =
+        fiducial::parse_measured(&read_text(measured_path, cfg.max_file_bytes)?).map_err(l)?;
     let limits = fidcheck::LocalLimits::from_config(&cfg);
     let refined = fidcheck::refine_local(&table.parts, &marks, &measured, &limits).map_err(l)?;
     print!("{}", refined.text(lang));

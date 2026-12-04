@@ -758,11 +758,13 @@ pub fn refine_local(
     measured: &[(String, f64, f64)],
     limits: &LocalLimits,
 ) -> Result<Refined, PnpError> {
-    let design: Vec<(String, f64, f64)> =
-        marks.iter().map(|m| (m.id.clone(), m.x, m.y)).collect();
+    let design: Vec<(String, f64, f64)> = marks.iter().map(|m| (m.id.clone(), m.x, m.y)).collect();
     let (ids, _, _) = pair_marks(&design, measured)?;
     if let Some(m) = marks.iter().find(|m| !ids.contains(&m.id)) {
-        return Err(mark_bad(format!("the local mark '{}' was not measured", m.id)));
+        return Err(mark_bad(format!(
+            "the local mark '{}' was not measured",
+            m.id
+        )));
     }
     if let Some(m) = marks
         .iter()
