@@ -20,7 +20,7 @@ use super::tables::{
     board_rows, feeder_rows, fiducial_rows, fit_columns, kind_rows, package_rows, part_rows,
     set_body, sort_feeders, sort_parts, FeederColumn, MarkState, PartColumn, PlanColumn, SortState,
 };
-use super::texts::{lang_name, tr, Text};
+use super::texts::{tr, Text};
 use super::theme::{Palette, Rgb, ThemeId};
 use super::toolbox::{self, Tool};
 use super::view::{Point, Transform};
@@ -39,8 +39,13 @@ use eframe::egui::{
     Sense, Stroke, StrokeKind, Vec2,
 };
 use eh3d_attachpanel::{AttachPanel, Program};
+use eh3d_dock::about::Phoenix;
 use eh3d_dock::gui::Dock;
+use eh3d_dock::icons::Icon;
 use eh3d_dock::menu::{Chosen, DockAction, MenuBar, StdAction};
+use eh3d_dock::style;
+use eh3d_dock::texts::{tr as dock_word, DockText};
+use eh3d_dock::tokens::ThemeMode;
 use std::cell::RefCell;
 use std::path::{Path, PathBuf};
 use std::rc::Rc;
@@ -66,39 +71,33 @@ fn alpha(c: Color32, a: u8) -> Color32 {
     Color32::from_rgba_unmultiplied(c.r(), c.g(), c.b(), a)
 }
 
-/// The colours of egui made from the theme.
-fn apply_visuals(ctx: &egui::Context, pal: &Palette) {
-    let mut v = if pal.dark {
-        egui::Visuals::dark()
-    } else {
-        egui::Visuals::light()
+/// The shared look of the family in the mode of the theme; the theme of high contrast puts black grounds and white lines over it.
+fn apply_visuals(ctx: &egui::Context, theme: ThemeId) {
+    let mode = match theme {
+        ThemeId::Light => ThemeMode::Light,
+        ThemeId::Phoenix | ThemeId::Contrast => ThemeMode::Dark,
     };
-    let (panel, raised, text, accent) = (
-        col(pal.panel),
-        col(pal.raised),
-        col(pal.text),
-        col(pal.accent),
-    );
+    style::apply(ctx, Phoenix::Pnp, mode);
+    if theme != ThemeId::Contrast {
+        return;
+    }
+    let pal = theme.palette();
+    let mut v = style::visuals(Phoenix::Pnp, mode);
     v.panel_fill = col(pal.background);
-    v.window_fill = panel;
-    v.extreme_bg_color = raised;
-    v.override_text_color = Some(text);
-    v.selection.bg_fill = alpha(accent, 110);
-    v.selection.stroke = Stroke::new(1.5, accent);
-    for w in [
+    v.window_fill = col(pal.panel);
+    v.extreme_bg_color = col(pal.background);
+    v.weak_text_color = Some(col(pal.dim));
+    for widget in [
+        &mut v.widgets.noninteractive,
         &mut v.widgets.inactive,
         &mut v.widgets.hovered,
         &mut v.widgets.active,
     ] {
-        w.corner_radius = 6.0.into();
-        w.bg_fill = raised;
-        w.weak_bg_fill = raised;
+        widget.fg_stroke.color = col(pal.text);
+        widget.bg_stroke = Stroke::new(1.0, col(pal.line));
+        widget.bg_fill = col(pal.raised);
+        widget.weak_bg_fill = col(pal.raised);
     }
-    v.widgets.inactive.bg_stroke = Stroke::new(1.0, alpha(accent, 110));
-    v.widgets.hovered.bg_stroke = Stroke::new(1.5, accent);
-    v.widgets.hovered.weak_bg_fill = alpha(accent, 50);
-    v.widgets.active.bg_stroke = Stroke::new(2.0, accent);
-    v.widgets.active.weak_bg_fill = alpha(accent, 110);
     ctx.set_visuals(v);
 }
 
@@ -441,95 +440,79 @@ impl PnpApp {
         }
     }
 
+    /// The tool bar under the menus: the files, the job on the simulator, the theme and the guide. Each button does what the entry of the menus does.
     fn top_bar(&mut self, ui: &mut egui::Ui) {
-        let pal = self.s.ui.theme.palette();
         let lang = self.s.lang();
-        egui::Panel::top("bar").show(ui, |ui| {
-            ui.horizontal_wrapped(|ui| {
-                ui.label(
-                    RichText::new("EH3D-PHOENIX-PNP")
-                        .strong()
-                        .color(col(pal.accent)),
-                );
-                ui.separator();
-                let can_plan = self.s.ws.can_plan();
-                if ui
-                    .add_enabled(can_plan, egui::Button::new(tr(Text::Plan, lang)))
-                    .clicked()
-                {
-                    self.s.replan();
+        let words = view_lang(lang);
+        style::tool_bar(ui, "bar", |ui| {
+            if style::tool_button(
+                ui,
+                Icon::Open,
+                dock_word(words, DockText::Open),
+                false,
+                true,
+            ) {
+                self.s.open_browser(Purpose::Files);
+            }
+            let can_export = self.s.planned.is_some();
+            let export = tr(Text::SaveFiles, lang);
+            if style::tool_button(ui, Icon::Export, export, false, can_export) {
+                if let Err(e) = self.s.save_outputs() {
+                    self.s.log.error(e);
                 }
-                ui.separator();
-                let phase = self.s.session.phase();
-                let resumable = matches!(phase, Some(Phase::Paused | Phase::Stopped));
-                let start_text = if resumable {
-                    tr(Text::Resume, lang)
-                } else {
-                    tr(Text::Start, lang)
-                };
-                let can_run = self.s.can_start() && phase != Some(Phase::Finished);
-                if ui
-                    .add_enabled(can_run, egui::Button::new(start_text))
-                    .clicked()
-                {
-                    self.s.start();
-                }
-                if ui
-                    .add_enabled(
-                        self.s.session.is_running(),
-                        egui::Button::new(tr(Text::Pause, lang)),
-                    )
-                    .clicked()
-                {
-                    self.s.pause();
-                }
-                let can_step = (self.s.can_start() || self.s.session.has_job())
-                    && phase != Some(Phase::Finished);
-                if ui
-                    .add_enabled(can_step, egui::Button::new(tr(Text::Step, lang)))
-                    .clicked()
-                {
-                    self.s.step();
-                }
-                if ui
-                    .add_enabled(
-                        self.s.session.has_job(),
-                        egui::Button::new(tr(Text::Reset, lang)),
-                    )
-                    .clicked()
-                {
-                    self.s.reset_job();
-                }
-                ui.separator();
-                let mut chosen = lang;
-                egui::ComboBox::from_id_salt("language")
-                    .selected_text(lang_name(lang))
-                    .show_ui(ui, |ui| {
-                        for l in Lang::ALL {
-                            ui.selectable_value(&mut chosen, l, lang_name(l));
-                        }
-                    });
-                if chosen != lang {
-                    self.s.set_lang(chosen);
-                }
-                let mut theme = self.s.ui.theme;
-                egui::ComboBox::from_id_salt("theme")
-                    .selected_text(tr(theme.text(), lang))
-                    .show_ui(ui, |ui| {
-                        for id in ThemeId::ALL {
-                            ui.selectable_value(&mut theme, id, tr(id.text(), lang));
-                        }
-                    });
-                if theme != self.s.ui.theme {
-                    self.s.set_theme(theme);
-                }
-                if ui
-                    .checkbox(&mut self.s.wizard.open, tr(Text::TabGuide, lang))
-                    .changed()
-                {
-                    self.s.ui.guide_seen = true;
-                }
-            });
+            }
+            let undo = dock_word(words, DockText::Undo);
+            if style::tool_button(ui, Icon::Undo, undo, false, true) {
+                self.s.undo();
+            }
+            style::tool_separator(ui);
+            let can_plan = self.s.ws.can_plan();
+            let plan = tr(Text::Plan, lang);
+            if style::tool_button_labelled(ui, Icon::Layers, plan, false, can_plan) {
+                self.s.replan();
+            }
+            let phase = self.s.session.phase();
+            let resumable = matches!(phase, Some(Phase::Paused | Phase::Stopped));
+            let start_text = if resumable {
+                tr(Text::Resume, lang)
+            } else {
+                tr(Text::Start, lang)
+            };
+            let can_run = self.s.can_start() && phase != Some(Phase::Finished);
+            if style::tool_button_labelled(ui, Icon::Play, start_text, false, can_run) {
+                self.s.start();
+            }
+            let running = self.s.session.is_running();
+            let pause = tr(Text::Pause, lang);
+            if style::tool_button_labelled(ui, Icon::Pause, pause, false, running) {
+                self.s.pause();
+            }
+            let can_step =
+                (self.s.can_start() || self.s.session.has_job()) && phase != Some(Phase::Finished);
+            let step = tr(Text::Step, lang);
+            if style::tool_button_labelled(ui, Icon::Point, step, false, can_step) {
+                self.s.step();
+            }
+            let has_job = self.s.session.has_job();
+            let reset = tr(Text::Reset, lang);
+            if style::tool_button_labelled(ui, Icon::Reset, reset, false, has_job) {
+                self.s.reset_job();
+            }
+            style::tool_separator(ui);
+            let theme = self.s.ui.theme;
+            let other = if theme == ThemeId::Light {
+                ThemeId::Phoenix
+            } else {
+                ThemeId::Light
+            };
+            if style::tool_button(ui, Icon::Theme, tr(other.text(), lang), false, true) {
+                self.s.set_theme(other);
+            }
+            let open = self.s.wizard.open;
+            if style::tool_button(ui, Icon::Help, tr(Text::TabGuide, lang), open, true) {
+                self.s.wizard.open = !open;
+                self.s.ui.guide_seen = true;
+            }
         });
     }
 
@@ -612,48 +595,50 @@ impl PnpApp {
     fn status_bar(&mut self, ui: &mut egui::Ui) {
         let pal = self.s.ui.theme.palette();
         let lang = self.s.lang();
-        egui::Panel::bottom("status").show(ui, |ui| {
-            ui.horizontal(|ui| {
-                let (text, color) = match self.s.session.phase() {
-                    None => (tr(Text::PhaseNoJob, lang), col(pal.dim)),
-                    Some(Phase::Ready) => {
-                        if self.s.session.is_running() {
-                            (tr(Text::PhaseRunning, lang), col(pal.ok))
-                        } else {
-                            (tr(Text::PhaseReady, lang), col(pal.accent))
-                        }
+        style::status_bar(ui, "status", |ui| {
+            let (text, color) = match self.s.session.phase() {
+                None => (tr(Text::PhaseNoJob, lang), col(pal.dim)),
+                Some(Phase::Ready) => {
+                    if self.s.session.is_running() {
+                        (tr(Text::PhaseRunning, lang), col(pal.ok))
+                    } else {
+                        (tr(Text::PhaseReady, lang), col(pal.accent))
                     }
-                    Some(Phase::Paused) => (tr(Text::PhasePaused, lang), col(pal.warn)),
-                    Some(Phase::Stopped) => (tr(Text::PhaseStopped, lang), col(pal.danger)),
-                    Some(Phase::Finished) => (tr(Text::PhaseFinished, lang), col(pal.ok)),
-                };
-                ui.label(RichText::new(text).strong().color(color));
-                let (done, total) = self.s.session.progress();
-                if total > 0 {
-                    ui.add(
-                        egui::ProgressBar::new(done as f32 / total as f32)
-                            .desired_width(220.0)
-                            .text(format!("{done}/{total}")),
-                    );
-                    ui.label(format!(
-                        "{:.1} s {}",
-                        self.s.session.machine_seconds(),
-                        tr(Text::SumMachineTime, lang)
-                    ));
                 }
-                if let Some(e) = self.s.session.last_error() {
-                    ui.label(RichText::new(e.localized(lang)).color(col(pal.danger)));
-                }
-                if !self.s.problems.is_empty() {
-                    ui.label(
-                        RichText::new(format!(
-                            "{}: {}",
-                            tr(Text::TabProblems, lang),
-                            self.s.problems.len()
-                        ))
-                        .color(col(pal.warn)),
-                    );
-                }
+                Some(Phase::Paused) => (tr(Text::PhasePaused, lang), col(pal.warn)),
+                Some(Phase::Stopped) => (tr(Text::PhaseStopped, lang), col(pal.danger)),
+                Some(Phase::Finished) => (tr(Text::PhaseFinished, lang), col(pal.ok)),
+            };
+            ui.label(RichText::new(text).strong().color(color));
+            let (done, total) = self.s.session.progress();
+            if total > 0 {
+                ui.add(
+                    egui::ProgressBar::new(done as f32 / total as f32)
+                        .desired_width(220.0)
+                        .text(format!("{done}/{total}")),
+                );
+                ui.label(format!(
+                    "{:.1} s {}",
+                    self.s.session.machine_seconds(),
+                    tr(Text::SumMachineTime, lang)
+                ));
+            }
+            if let Some(e) = self.s.session.last_error() {
+                ui.label(RichText::new(e.localized(lang)).color(col(pal.danger)));
+            }
+            if !self.s.problems.is_empty() {
+                ui.label(
+                    RichText::new(format!(
+                        "{}: {}",
+                        tr(Text::TabProblems, lang),
+                        self.s.problems.len()
+                    ))
+                    .color(col(pal.warn)),
+                );
+            }
+            ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                ui.label(RichText::new(tr(Text::StatusSimulator, lang)).color(col(pal.dim)));
+                ui.label(RichText::new("mm").color(col(pal.dim)));
             });
         });
     }
@@ -3748,7 +3733,7 @@ impl PnpApp {
     fn begin_frame(&mut self, ctx: &egui::Context) {
         let theme = self.s.ui.theme;
         if self.visuals_for != Some(theme) {
-            apply_visuals(ctx, &theme.palette());
+            apply_visuals(ctx, theme);
             self.visuals_for = Some(theme);
         }
         // a file dropped on the panel of the attachments is attached there
@@ -3841,6 +3826,8 @@ impl PnpApp {
                 }
             }
             Cmd::Reset => self.s.reset_job(),
+            Cmd::Theme(theme) => self.s.set_theme(theme),
+            Cmd::Language(lang) => self.s.set_lang(lang),
         }
         None
     }
@@ -3932,7 +3919,8 @@ impl eframe::App for PnpWindow {
                     .recent_mut()
                     .push(&path.display().to_string());
             }
-            let (off, checks) = docking::menu_state(&app.menu_facts());
+            let (off, mut checks) = docking::menu_state(&app.menu_facts());
+            checks.extend(docking::look_checks(app.s.ui.theme, app.s.lang()));
             self.dock.set_menu_state(off, checks);
         }
         let chosen = egui::Panel::top("menu")
@@ -4122,6 +4110,7 @@ pub fn run_shot(
         ..UiSettings::default()
     };
     let paths = files.to_vec();
+    let theme = request.theme;
     let outcome: ShotOutcome = Arc::new(Mutex::new(None));
     let outcome_for_app = outcome.clone();
     eframe::run_native(
@@ -4130,8 +4119,9 @@ pub fn run_shot(
         Box::new(move |cc| {
             install_fonts(&cc.egui_ctx);
             let mut app = PnpApp::new(ui_settings, &paths);
-            // the language that was asked for wins over the one that a configuration file loaded says
+            // the language and the theme that were asked for win over the ones that a configuration file loaded says
             app.s.set_lang(lang);
+            app.s.set_theme(theme);
             if let Some(tab) = view.0 {
                 app.s.tab = tab;
             }

@@ -458,11 +458,12 @@ pub enum Text {
     NodeWatchShort,
     NodeStop,
     NodeStopPending,
+    StatusSimulator,
 }
 
 impl Text {
     /// How many words there are (the last variant, plus one).
-    pub const COUNT: usize = Text::NodeStopPending as usize + 1;
+    pub const COUNT: usize = Text::StatusSimulator as usize + 1;
 }
 
 /// The name of a language in that language.
@@ -1023,4 +1024,5 @@ static TABLE: &[[&str; 8]] = &[
     ["One unanswered question is enough for it (node_timeout_s)", "Basta una pregunta sin respuesta (node_timeout_s)", "Eine Abfrage ohne Antwort genügt dafür (node_timeout_s)", "Une seule question sans réponse suffit (node_timeout_s)", "Basta una domanda senza risposta (node_timeout_s)", "応答のない問い合わせ 1 回で到達します (node_timeout_s)", "一次无响应的查询就足以触发 (node_timeout_s)", "Basta uma pergunta sem resposta (node_timeout_s)"],
     ["Stop the nodes", "Parar los nodos", "Knoten anhalten", "Arrêter les nœuds", "Ferma i nodi", "ノードを停止", "停止节点", "Parar os nós"],
     ["The stop has not reached a node yet: it is sent again with every question until the node has it", "El paro aún no ha llegado a un nodo: se envía de nuevo con cada pregunta hasta que lo tenga", "Der Stopp hat einen Knoten noch nicht erreicht: Er wird bei jeder Abfrage erneut gesendet, bis der Knoten ihn hat", "L'arrêt n'est pas encore arrivé à un nœud : il est renvoyé à chaque question jusqu'à ce que le nœud l'ait", "L'arresto non ha ancora raggiunto un nodo: viene inviato di nuovo a ogni domanda finché il nodo non lo riceve", "停止はまだノードに届いていません。ノードが受け取るまで、問い合わせのたびに再送します", "停止指令尚未送达某个节点：每次查询都会重发，直到节点收到为止", "A paragem ainda não chegou a um nó: é enviada de novo a cada pergunta até o nó a receber"],
+    ["Simulator only: nothing here has run on a real machine", "Solo simulador: nada de esto se ha ejecutado en una máquina real", "Nur Simulator: Nichts davon lief auf einer echten Maschine", "Simulateur seulement : rien n'a tourné sur une vraie machine", "Solo simulatore: nulla è stato eseguito su una macchina reale", "シミュレーターのみ：実機では動かしていません", "仅模拟器：尚未在真实机器上运行", "Apenas simulador: nada disto correu numa máquina real"],
 ];
