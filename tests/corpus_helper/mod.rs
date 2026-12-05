@@ -101,13 +101,22 @@ pub fn mutate(base: &[u8], variant: Variant) -> Vec<u8> {
         }
         Variant::BomUtf8 => {
             let mut out = vec![0xEF, 0xBB, 0xBF];
-            out.extend_from_slice(as_text(base).as_bytes());
+            out.extend_from_slice(base);
             out
         }
-        Variant::Crlf => as_text(base)
-            .replace("\r\n", "\n")
-            .replace('\n', "\r\n")
-            .into_bytes(),
+        // Byte by byte: a sample that is not UTF-8 stays not UTF-8.
+        Variant::Crlf => {
+            let mut out = Vec::with_capacity(base.len());
+            let mut before = 0u8;
+            for &byte in base {
+                if byte == b'\n' && before != b'\r' {
+                    out.push(b'\r');
+                }
+                out.push(byte);
+                before = byte;
+            }
+            out
+        }
         Variant::Utf16Le => {
             let mut out = vec![0xFF, 0xFE];
             for unit in as_text(base).encode_utf16() {
