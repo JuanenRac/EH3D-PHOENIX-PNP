@@ -472,7 +472,7 @@ impl PnpApp {
         }
         let lang = self.s.lang();
         let danger = col(self.s.ui.theme.palette().danger);
-        let clicked = egui::Area::new(egui::Id::new("node_stop_all"))
+        let clicked = egui::Area::new(egui::Id::unique("node_stop_all"))
             .order(egui::Order::Tooltip)
             .fixed_pos(slot.min)
             .constrain(false)
@@ -4523,7 +4523,7 @@ mod tests {
             app.stop_line(ui);
             ui.text_edit_singleline(&mut typed).request_focus();
             if modal {
-                egui::Modal::new(egui::Id::new("in_the_way")).show(&inner, |ui| {
+                egui::Modal::new(egui::Id::unique("in_the_way")).show(&inner, |ui| {
                     ui.label("a dialog");
                 });
             }
