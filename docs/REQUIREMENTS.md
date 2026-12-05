@@ -2,7 +2,7 @@
 
 This register is the single source of the state of each capability: `STATUS.md`, the README files and the capability matrix of the documentation hub cite it and never state a state that it does not. A state is one of `planned`, `prototype`, `implemented` and `validated`. `validated` means that a person has run the capability on a real machine and the evidence of the manifest says `bench` or `field`; nothing here is validated, because nothing of this program has moved a real machine.
 
-The register has 233 requirements: 169 implemented, 47 prototype, 17 planned and 0 validated. By progress: 169 done, 47 partial, 11 pending and 6 blocked. High coverage is not proof of correctness, so each row says how it is checked: the test that names it, and what it shows.
+The register has 234 requirements: 169 implemented, 48 prototype, 17 planned and 0 validated. By progress: 169 done, 48 partial, 11 pending and 6 blocked. High coverage is not proof of correctness, so each row says how it is checked: the test that names it, and what it shows.
 
 ## How to read the register
 
@@ -337,3 +337,4 @@ The check is `tests/reqs.rs`: it reads this table, finds each test and fails whe
 | PPNP-231 | The probed heights of the nozzle tips are printed as the `nozzle_offset` lines of a driver profile, and nothing is printed when a tip is not to be trusted. | implemented | done | simulator | `flow2::the_probed_heights_become_the_nozzle_offset_lines_of_a_profile` | Made-up probings; the profile is not written by the program. |
 | PPNP-232 | The residual of every fiducial of a check is written to a file. | implemented | done | host-test | `fidcheck::the_command_local_fids_writes_a_new_table_only_when_every_part_is_believed` | - |
 | PPNP-233 | With `local_fid_apply = on` (off by default) the plan and the driver apply the marks next to the parts, and place nothing when those of any part are not believed. | implemented | done | host-test | `fidcheck::the_plan_and_the_driver_apply_the_local_marks_by_themselves` | The files of marks are named on the command line; the window and a panel do not use them. |
+| PPNP-234 | The window has a general stop, a button that is always in sight in the tool bar and the Esc key, that asks every node to stop, sends again a stop that has not arrived, says which node has not answered it and never says stopped without that answer. | prototype | partial | simulator | `nodedock::the_general_stop_is_only_said_to_have_arrived_when_both_nodes_answered_and_is_sent_again_by_itself` | The nodes of the window are made up and asked from the thread that draws, so a real node needs a thread of its own; no person has pressed it on a screen; it does not replace a physical emergency stop. |

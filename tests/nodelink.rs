@@ -13,7 +13,7 @@ use eh3d_phoenix_pnp::nodesim::{Inject, Injection, SimFeeders, SimHead};
 use eh3d_phoenix_pnp::slotbank::Seen;
 use std::path::PathBuf;
 use std::process::Command;
-use std::sync::atomic::{AtomicU32, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicU32, Ordering};
 use std::sync::Arc;
 use std::time::{Duration, Instant};
 
@@ -1281,4 +1281,170 @@ fn the_options_of_the_second_link_and_of_the_stop_are_checked() {
         !said.contains("second link") && !said.contains("stopped"),
         "{said}"
     );
+}
+
+// ---- the races between the general stop and an order or a confirmation
+
+/// A head link on which the order is asked for the stop and then held back until the stop has reached the head: the order arrives after the stop.
+struct OrderAfterStop {
+    node: SimHead,
+    handle: StopHandle,
+}
+
+impl NodeLink for OrderAfterStop {
+    fn call(&mut self, method: &str, path: &str, auth: bool) -> Result<String, LinkError> {
+        if method == "POST" && path.starts_with("/api/nozzle/") {
+            let before = self.node.stops();
+            self.handle.request();
+            let start = Instant::now();
+            while self.node.stops() == before && start.elapsed() < Duration::from_secs(5) {
+                std::thread::sleep(Duration::from_millis(5));
+            }
+        }
+        self.node.call(method, path, auth)
+    }
+}
+
+#[test]
+fn an_order_that_reaches_the_head_after_the_stop_is_followed_by_the_stop_again() {
+    let sim = SimHead::new(2, "t");
+    let handle = StopHandle::new();
+    let mut head = Head::new(
+        OrderAfterStop {
+            node: sim.clone(),
+            handle: handle.clone(),
+        },
+        3,
+    )
+    .keep_alive(Box::new(sim.clone()))
+    .with_stop(handle.clone());
+    assert!(head.pick(1).is_ok());
+    // the second link stopped the head before the order got there, so the stop is the last thing it hears
+    assert_eq!(sim.stops(), 2);
+    assert_eq!((handle.delivered(), handle.failed()), (2, 0));
+    assert!(!handle.is_requested());
+    assert_eq!(head.guard().held(), Some(Hold::Stopped));
+}
+
+/// A link on which somebody looks at the handle while the stop is on its way.
+struct LooksWhileSending {
+    node: SimHead,
+    handle: StopHandle,
+    seen: Arc<AtomicBool>,
+}
+
+impl NodeLink for LooksWhileSending {
+    fn call(&mut self, method: &str, path: &str, auth: bool) -> Result<String, LinkError> {
+        if path == "/api/stop" {
+            self.seen
+                .store(self.handle.is_requested(), Ordering::SeqCst);
+        }
+        self.node.call(method, path, auth)
+    }
+}
+
+#[test]
+fn a_stop_on_its_way_is_not_taken_for_one_that_arrived() {
+    let sim = SimHead::new(2, "t");
+    let handle = StopHandle::new();
+    let seen = Arc::new(AtomicBool::new(false));
+    let mut head = Head::new(
+        LooksWhileSending {
+            node: sim.clone(),
+            handle: handle.clone(),
+            seen: seen.clone(),
+        },
+        3,
+    )
+    .with_stop(handle.clone());
+    handle.request();
+    head.refresh().unwrap();
+    assert!(
+        seen.load(Ordering::SeqCst),
+        "pending until the head answered"
+    );
+    assert!(!handle.is_requested());
+    assert_eq!(handle.asked(), 1);
+}
+
+/// A link on which the stop is asked for while the person's confirmation is on its way.
+struct StopDuringAck {
+    node: SimHead,
+    handle: StopHandle,
+}
+
+impl NodeLink for StopDuringAck {
+    fn call(&mut self, method: &str, path: &str, auth: bool) -> Result<String, LinkError> {
+        if path == "/api/ack" {
+            self.handle.request();
+        }
+        self.node.call(method, path, auth)
+    }
+}
+
+#[test]
+fn a_stop_that_comes_while_a_person_confirms_is_not_confirmed_with_it() {
+    let sim = SimHead::new(2, "t");
+    let handle = StopHandle::new();
+    let mut head = Head::new(
+        StopDuringAck {
+            node: sim.clone(),
+            handle: handle.clone(),
+        },
+        3,
+    )
+    .with_stop(handle.clone());
+    assert!(head.acknowledge_node().is_err());
+    assert_eq!(sim.stops(), 1);
+    assert_eq!(head.guard().held(), Some(Hold::Stopped));
+    // a stop that was asked for before the confirmation goes out instead of it
+    handle.request();
+    assert!(head.acknowledge_node().is_err());
+    assert_eq!(sim.stops(), 2);
+    assert_eq!(head.guard().held(), Some(Hold::Stopped));
+}
+
+#[test]
+fn the_tape_of_a_feeder_is_not_confirmed_while_a_stop_is_on_its_way() {
+    let sim = SimFeeders::new(4, Some(100), "t");
+    let handle = StopHandle::new();
+    let mut feeders = Feeders::new(sim.clone(), 3).with_stop(handle.clone());
+    handle.request();
+    assert_eq!(feeders.ack(2), Err(LinkError::Held(Hold::Stopped)));
+    assert_eq!(sim.stops(), 1);
+    assert_eq!(feeders.guard().held(), Some(Hold::Stopped));
+    assert!(feeders.ack(2).is_ok());
+}
+
+#[test]
+fn whenever_the_stop_comes_while_orders_run_the_head_ends_stopped_and_held() {
+    // the moment of the press moves from before the first order to well into the run
+    for round in 0..40u64 {
+        let sim = SimHead::new(2, "t");
+        let handle = StopHandle::new();
+        let mut head = Head::new(sim.clone(), 3)
+            .keep_alive(Box::new(sim.clone()))
+            .with_stop(handle.clone());
+        let asker = handle.clone();
+        let thread = std::thread::spawn(move || {
+            std::thread::sleep(Duration::from_micros(round * 50));
+            asker.request();
+        });
+        let mut orders = 0;
+        while head.guard().held().is_none() && orders < 100_000 {
+            let _ = head.move_z(1, 5.0);
+            orders += 1;
+        }
+        thread.join().unwrap();
+        // a request that came after the last order goes out with the next question
+        let _ = head.refresh();
+        assert!(sim.stops() >= 1, "round {round}");
+        assert!(!handle.is_requested(), "round {round}");
+        assert_eq!(head.guard().held(), Some(Hold::Stopped), "round {round}");
+        assert_eq!(
+            head.pick(1),
+            Err(LinkError::Held(Hold::Stopped)),
+            "round {round}"
+        );
+    }
 }

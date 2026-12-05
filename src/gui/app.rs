@@ -464,6 +464,35 @@ impl AppState {
         self.session.pause();
     }
 
+    /// The general stop (the button of the tool bar and the Esc key): every node is asked to stop and the simulated job is paused. What the nodes answered goes to the log; a node is
+    /// never said to be stopped before it has answered.
+    pub fn stop_nodes(&mut self) {
+        self.pause();
+        self.bench.stop();
+        self.log_stop();
+    }
+
+    /// Sends again a stop that has not arrived (`now_s` in seconds) and tells when it arrives. Gives whether it is still on its way.
+    pub fn poll_stop(&mut self, now_s: f64) -> bool {
+        if !self.bench.stop_pending() {
+            return false;
+        }
+        let pending = self.bench.retry_stop(now_s);
+        if !pending {
+            self.log_stop();
+        }
+        pending
+    }
+
+    fn log_stop(&mut self) {
+        let lang = self.ui.lang;
+        if self.bench.stop_pending() {
+            self.log.warn(tr(Text::NodeStopPending, lang).to_string());
+        } else {
+            self.log.info(tr(Text::NodeStopArrived, lang).to_string());
+        }
+    }
+
     /// One step, starting a paused job if there is none.
     pub fn step(&mut self) {
         if !self.ensure_job() {

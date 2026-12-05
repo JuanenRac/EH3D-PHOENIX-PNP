@@ -8,10 +8,12 @@ use eh3d_dock::texts::Text8;
 use eh3d_dock::workspaces::WarnKind;
 use eh3d_phoenix_pnp::config::MachineConfig;
 use eh3d_phoenix_pnp::error::Lang;
+use eh3d_phoenix_pnp::gui::app::AppState;
 use eh3d_phoenix_pnp::gui::docking::{menu_bar, panel_defs, workspaces, NODES, SLOTS};
 use eh3d_phoenix_pnp::gui::nodeview::{
-    bank_text, light_of, state_text, Bench, Light, EXAMPLE_TABLE,
+    bank_text, light_of, state_text, Bench, Light, StopState, EXAMPLE_TABLE, STOP_RETRY_S,
 };
+use eh3d_phoenix_pnp::gui::settings::UiSettings;
 use eh3d_phoenix_pnp::gui::texts::{table, tr, Text};
 use eh3d_phoenix_pnp::nodelink::{Hold, LinkError};
 use eh3d_phoenix_pnp::slotbank::{Bank, State};
@@ -503,5 +505,70 @@ fn the_stop_button_and_its_warning_are_said_in_the_eight_languages() {
     for w in [Text::NodeStop, Text::NodeStopPending] {
         let said: std::collections::BTreeSet<&str> = Lang::ALL.iter().map(|l| tr(w, *l)).collect();
         assert_eq!(said.len(), 8, "{w:?}");
+    }
+}
+
+#[test]
+fn the_general_stop_is_only_said_to_have_arrived_when_both_nodes_answered_and_is_sent_again_by_itself(
+) {
+    let cfg = MachineConfig::default();
+    let mut b = Bench::new(&cfg);
+    assert_eq!(b.stop_state(), StopState::Idle);
+    b.cut_head(true);
+    b.stop();
+    let only_head = StopState::NotArrived {
+        head: true,
+        feeders: false,
+    };
+    assert_eq!(b.stop_state(), only_head);
+    // nobody presses anything: time passing sends it again, no more often than the pause between tries
+    assert!(b.retry_stop(10.0));
+    assert!(b.retry_stop(10.0 + STOP_RETRY_S / 2.0));
+    assert_eq!(b.stop_state(), only_head);
+    b.cut_head(false);
+    assert!(
+        b.retry_stop(10.0 + STOP_RETRY_S / 2.0),
+        "too soon for another try"
+    );
+    assert!(!b.retry_stop(10.0 + STOP_RETRY_S));
+    // it arrived: the nodes are held until a person confirms
+    assert_eq!(b.stop_state(), StopState::Held);
+    b.ask();
+    assert_eq!(b.stop_state(), StopState::Held);
+    b.acknowledge();
+    assert_eq!(b.stop_state(), StopState::Idle);
+    assert!(!b.held());
+}
+
+#[test]
+fn the_general_stop_of_the_window_pauses_the_job_and_tells_the_log_and_its_words_are_in_eight_languages(
+) {
+    let mut s = AppState::new(UiSettings::default());
+    s.bench.cut_head(true);
+    s.stop_nodes();
+    assert!(s.bench.stop_pending());
+    assert!(!s.session.is_running());
+    let said = |s: &AppState, w: Text| {
+        s.log
+            .entries()
+            .iter()
+            .any(|e| e.text.contains(tr(w, Lang::En)))
+    };
+    assert!(said(&s, Text::NodeStopPending));
+    assert!(!said(&s, Text::NodeStopArrived), "nothing says stopped yet");
+    s.bench.cut_head(false);
+    assert!(!s.poll_stop(1.0));
+    assert!(said(&s, Text::NodeStopArrived));
+    for w in [
+        Text::NodeStopAll,
+        Text::NodeStopNotArrived,
+        Text::NodeStopArrived,
+        Text::NodeStopHelp,
+    ] {
+        let words: std::collections::BTreeSet<&str> = Lang::ALL.iter().map(|l| tr(w, *l)).collect();
+        assert_eq!(words.len(), 8, "{w:?}");
+    }
+    for lang in Lang::ALL {
+        assert!(tr(Text::NodeStopAll, lang).contains("Esc"), "{lang:?}");
     }
 }

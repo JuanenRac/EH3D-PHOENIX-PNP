@@ -9,7 +9,7 @@ use super::cmdpanel::{self, Command};
 use super::docking::{self, Cmd, MenuFacts, SampleKind};
 use super::jobtab::{self, PlaceState};
 use super::log::diagnostics;
-use super::nodeview::{self, Light};
+use super::nodeview::{self, Light, StopState};
 use super::problems::Fix;
 use super::samples;
 use super::serverui::view_lang;
@@ -407,6 +407,8 @@ pub struct PnpApp {
     camera_slot: ToolSlot,
     /// The panel of the attachments of a project of the suite; the window has no project of its own, so the panel opens one.
     attachments: AttachPanel,
+    /// The room that the tool bar keeps for the button of the general stop.
+    stop_slot: Rect,
 }
 
 impl PnpApp {
@@ -437,14 +439,108 @@ impl PnpApp {
                 made_by: None,
             },
             attachments,
+            stop_slot: Rect::NOTHING,
         }
+    }
+
+    /// The Esc key is the general stop. It is read before anything is drawn and left where it is, so that it stops the nodes whatever has the keyboard (a box of text, a dialog, a menu)
+    /// and still closes what it closed.
+    fn stop_key(&mut self, ctx: &egui::Context) {
+        let pressed = ctx.input(|i| {
+            i.events.iter().any(|e| {
+                matches!(
+                    e,
+                    egui::Event::Key {
+                        key: egui::Key::Escape,
+                        pressed: true,
+                        repeat: false,
+                        ..
+                    }
+                )
+            })
+        });
+        if pressed {
+            self.s.stop_nodes();
+        }
+    }
+
+    /// The button of the general stop, drawn above everything (the dialogs, the floating panels and the menus) at the room the tool bar kept for it.
+    fn stop_button(&mut self, ctx: &egui::Context) {
+        let slot = self.stop_slot;
+        if !slot.is_positive() {
+            return;
+        }
+        let lang = self.s.lang();
+        let danger = col(self.s.ui.theme.palette().danger);
+        let clicked = egui::Area::new(egui::Id::unique("node_stop_all"))
+            .order(egui::Order::Tooltip)
+            .fixed_pos(slot.min)
+            .constrain(false)
+            .show(ctx, |ui| {
+                ui.style_mut().wrap_mode = Some(egui::TextWrapMode::Extend);
+                let words = RichText::new(tr(Text::NodeStopAll, lang))
+                    .strong()
+                    .size(16.0)
+                    .color(Color32::WHITE);
+                ui.add_sized(slot.size(), egui::Button::new(words).fill(danger))
+                    .on_hover_text(tr(Text::NodeStopHelp, lang))
+                    .clicked()
+            })
+            .inner;
+        if clicked {
+            self.s.stop_nodes();
+        }
+    }
+
+    /// The line under the tool bar that says where a general stop stands, only while there is one.
+    fn stop_line(&mut self, ui: &mut egui::Ui) {
+        let pal = self.s.ui.theme.palette();
+        let lang = self.s.lang();
+        let (words, colour) = match self.s.bench.stop_state() {
+            StopState::Idle => return,
+            StopState::NotArrived { head, feeders } => {
+                let mut names = Vec::new();
+                if head {
+                    names.push(tr(Text::NodeHead, lang));
+                }
+                if feeders {
+                    names.push(tr(Text::NodeFeeders, lang));
+                }
+                (
+                    format!(
+                        "{}: {}",
+                        tr(Text::NodeStopNotArrived, lang),
+                        names.join(", ")
+                    ),
+                    col(pal.danger),
+                )
+            }
+            StopState::Held => (tr(Text::NodeStopArrived, lang).to_string(), col(pal.warn)),
+        };
+        egui::Panel::top("node_stop_state").show(ui, |ui| {
+            ui.label(RichText::new(words).strong().color(colour));
+        });
     }
 
     /// The tool bar under the menus: the files, the job on the simulator, the theme and the guide. Each button does what the entry of the menus does.
     fn top_bar(&mut self, ui: &mut egui::Ui) {
         let lang = self.s.lang();
         let words = view_lang(lang);
+        let font = egui::FontId::proportional(16.0);
+        let width = ui
+            .painter()
+            .layout_no_wrap(
+                tr(Text::NodeStopAll, lang).to_string(),
+                font,
+                Color32::WHITE,
+            )
+            .size()
+            .x;
+        let stop_size = Vec2::new((width + 32.0).max(160.0), 34.0);
         style::tool_bar(ui, "bar", |ui| {
+            // first in the bar, so that no width of the window pushes it out
+            self.stop_slot = ui.allocate_exact_size(stop_size, egui::Sense::hover()).0;
+            style::tool_separator(ui);
             if style::tool_button(
                 ui,
                 Icon::Open,
@@ -704,6 +800,8 @@ impl PnpApp {
                 }
                 ui.add_space(8.0);
                 ui.label(RichText::new(tr(Text::DropHere, lang)).color(col(pal.dim)));
+                ui.add_space(8.0);
+                ui.label(RichText::new(tr(Text::NodeStopHelp, lang)).color(col(pal.warn)));
             });
     }
 
@@ -926,7 +1024,8 @@ impl PnpApp {
             if ui.button(tr(Text::NodeAsk, lang)).clicked() {
                 self.s.bench.ask();
             }
-            let held = self.s.bench.held();
+            // nobody confirms a stop that has not arrived
+            let held = self.s.bench.held() && !self.s.bench.stop_pending();
             if ui
                 .add_enabled(held, egui::Button::new(tr(Text::NodeAcknowledge, lang)))
                 .clicked()
@@ -938,9 +1037,10 @@ impl PnpApp {
                 .button(RichText::new(tr(Text::NodeStop, lang)).color(col(pal.danger)))
                 .clicked()
             {
-                self.s.bench.stop();
+                self.s.stop_nodes();
             }
         });
+        ui.label(RichText::new(tr(Text::NodeStopHelp, lang)).color(col(pal.dim)));
         if self.s.bench.stop_pending() {
             ui.label(RichText::new(tr(Text::NodeStopPending, lang)).color(col(pal.warn)));
         }
@@ -3746,6 +3846,9 @@ impl PnpApp {
             self.s.tick(dt);
             ctx.request_repaint();
         }
+        if self.s.poll_stop(ctx.input(|i| i.time)) {
+            ctx.request_repaint_after(std::time::Duration::from_millis(500));
+        }
         if self.s.queue_poll() {
             ctx.request_repaint_after(std::time::Duration::from_millis(250));
         }
@@ -3906,6 +4009,8 @@ impl eframe::App for PnpWindow {
         let ctx = ui.ctx().clone();
         {
             let mut app = self.app.borrow_mut();
+            // before anything can take the key or block the pointer
+            app.stop_key(&ctx);
             app.begin_frame(&ctx);
             self.dock.set_language(view_lang(app.s.lang()));
             // the guide moves to the panel of a step, and a tab named on the command line comes forward
@@ -3932,6 +4037,7 @@ impl eframe::App for PnpWindow {
         {
             let mut app = self.app.borrow_mut();
             app.top_bar(ui);
+            app.stop_line(ui);
             app.path_bar(ui);
             app.status_bar(ui);
         }
@@ -3939,6 +4045,7 @@ impl eframe::App for PnpWindow {
         let mut app = self.app.borrow_mut();
         app.browser_window(&ctx);
         app.error_window(&ctx);
+        app.stop_button(&ctx);
         // an edit of a table ends when nothing is being dragged or typed in
         let pointer_down = ctx.input(|i| i.pointer.any_down());
         let busy = pointer_down || ctx.memory(|m| m.focused().is_some());
@@ -4399,6 +4506,89 @@ mod tests {
                 }
             }
         }
+    }
+
+    /// One frame of the parts of the window that the general stop needs, with a box of text that has the keyboard and, if asked, a modal dialog over everything.
+    fn stop_frame(ctx: &egui::Context, app: &mut PnpApp, modal: bool, events: Vec<egui::Event>) {
+        let input = egui::RawInput {
+            screen_rect: Some(Rect::from_min_size(Pos2::ZERO, Vec2::new(900.0, 560.0))),
+            events,
+            ..Default::default()
+        };
+        let mut typed = String::new();
+        ctx.run_ui(input, |ui| {
+            let inner = ui.ctx().clone();
+            app.stop_key(&inner);
+            app.top_bar(ui);
+            app.stop_line(ui);
+            ui.text_edit_singleline(&mut typed).request_focus();
+            if modal {
+                egui::Modal::new(egui::Id::unique("in_the_way")).show(&inner, |ui| {
+                    ui.label("a dialog");
+                });
+            }
+            app.stop_button(&inner);
+        })
+        .drop_without_applying_deltas();
+    }
+
+    #[test]
+    fn the_stop_button_is_whole_in_the_tool_bar_at_the_smallest_window_in_every_language() {
+        for lang in Lang::ALL {
+            let mut app = PnpApp::new(UiSettings::default(), &[]);
+            app.s.set_lang(lang);
+            let ctx = egui::Context::default();
+            for _ in 0..3 {
+                stop_frame(&ctx, &mut app, false, Vec::new());
+            }
+            let screen = Rect::from_min_size(Pos2::ZERO, Vec2::new(900.0, 560.0));
+            assert!(
+                screen.contains_rect(app.stop_slot) && app.stop_slot.height() >= 34.0,
+                "{lang:?}: {:?}",
+                app.stop_slot
+            );
+        }
+    }
+
+    #[test]
+    fn the_stop_button_is_pressed_through_a_modal_dialog() {
+        let mut app = PnpApp::new(UiSettings::default(), &[]);
+        let ctx = egui::Context::default();
+        for _ in 0..3 {
+            stop_frame(&ctx, &mut app, true, Vec::new());
+        }
+        let at = app.stop_slot.center();
+        let button = |pressed| egui::Event::PointerButton {
+            pos: at,
+            button: egui::PointerButton::Primary,
+            pressed,
+            modifiers: egui::Modifiers::NONE,
+        };
+        stop_frame(&ctx, &mut app, true, vec![egui::Event::PointerMoved(at)]);
+        stop_frame(&ctx, &mut app, true, vec![button(true)]);
+        stop_frame(&ctx, &mut app, true, vec![button(false)]);
+        assert_eq!(app.s.bench.stops_delivered(), 2);
+        assert_eq!(app.s.bench.stop_state(), StopState::Held);
+    }
+
+    #[test]
+    fn the_esc_key_stops_the_nodes_while_a_box_of_text_and_a_dialog_have_the_window() {
+        let mut app = PnpApp::new(UiSettings::default(), &[]);
+        let ctx = egui::Context::default();
+        for _ in 0..3 {
+            stop_frame(&ctx, &mut app, true, Vec::new());
+        }
+        assert_eq!(app.s.bench.stop_state(), StopState::Idle);
+        let esc = egui::Event::Key {
+            key: egui::Key::Escape,
+            physical_key: None,
+            pressed: true,
+            repeat: false,
+            modifiers: egui::Modifiers::NONE,
+        };
+        stop_frame(&ctx, &mut app, true, vec![esc]);
+        assert_eq!(app.s.bench.stops_delivered(), 2);
+        assert_eq!(app.s.bench.stop_state(), StopState::Held);
     }
 
     /// A tab asked for comes to the front even when it is the one the state starts on, whose panel lies behind another one.

@@ -458,6 +458,10 @@ struct StopShared {
     requested: AtomicBool,
     delivered: AtomicU32,
     failed: AtomicU32,
+    /// The requests ever made: who confirms something sees that a stop came in the meantime.
+    asked: AtomicU32,
+    /// The stops on their way to the node: until the node answers, the request is not over.
+    sending: AtomicU32,
     /// Where the second link waits while an order is waited for: a message here wakes it at once.
     wake: Mutex<Option<mpsc::Sender<()>>>,
 }
@@ -479,6 +483,7 @@ impl StopHandle {
 
     /// Asks for the stop. It does not wait for the node.
     pub fn request(&self) {
+        self.shared.asked.fetch_add(1, Ordering::SeqCst);
         self.shared.requested.store(true, Ordering::SeqCst);
         if let Ok(wake) = self.shared.wake.lock() {
             if let Some(tx) = wake.as_ref() {
@@ -487,9 +492,15 @@ impl StopHandle {
         }
     }
 
-    /// Whether a stop was asked for and has not arrived at the node.
+    /// Whether a stop was asked for and the node has not answered it yet: also while it is on its way.
     pub fn is_requested(&self) -> bool {
         self.shared.requested.load(Ordering::SeqCst)
+            || self.shared.sending.load(Ordering::SeqCst) > 0
+    }
+
+    /// The requests made since the handle was made.
+    pub fn asked(&self) -> u32 {
+        self.shared.asked.load(Ordering::SeqCst)
     }
 
     /// The stops that reached the node.
@@ -530,6 +541,8 @@ impl StopHandle {
 
 /// Sends the stop that was asked for, if one was, on `link`; a stop that does not arrive stays asked for.
 fn deliver_stop<L: NodeLink + ?Sized>(link: &mut L, stop: &StopHandle, path: &str) {
+    // counted before the request is taken, so that there is no moment in which nobody sees it
+    stop.shared.sending.fetch_add(1, Ordering::SeqCst);
     if stop.take() {
         match link.call("POST", path, true) {
             Ok(_) => stop.note(true),
@@ -539,6 +552,7 @@ fn deliver_stop<L: NodeLink + ?Sized>(link: &mut L, stop: &StopHandle, path: &st
             }
         }
     }
+    stop.shared.sending.fetch_sub(1, Ordering::SeqCst);
 }
 
 /// How long the second link waits for a question when the node says no watch and only a stop can come: practically for ever.
@@ -902,6 +916,12 @@ impl<L: NodeLink> Head<L> {
             // the program gave up waiting and the head may still be moving: ask it to stop (a stop never drops a part)
             let _ = self.link.call("POST", "/api/stop", true);
         }
+        // the second link may have delivered the stop before the order reached the head: when the order ended well, the stop is said again so that it is the last thing the head hears
+        if heard && result.is_ok() {
+            if let Some(stop) = &self.stop {
+                stop.request();
+            }
+        }
         // a request that the second link took, or that it could not deliver, makes the head held
         let pending = self.send_pending_stop();
         if heard && !pending {
@@ -957,11 +977,20 @@ impl<L: NodeLink> Head<L> {
         }
     }
 
-    /// A person clears the safe state of the head itself (`POST /api/ack`), the head is asked again and, when it answers and is no longer safe, the hold is let go.
+    /// A person clears the safe state of the head itself (`POST /api/ack`), the head is asked again and, when it answers and is no longer safe, the hold is let go. A stop that has not
+    /// arrived, or that is asked for while this is going on, is not covered by what the person confirmed: it is sent and the head stays held.
     pub fn acknowledge_node(&mut self) -> Result<(), LinkError> {
+        let asked = self.stop.as_ref().map(StopHandle::asked);
+        if self.send_pending_stop() {
+            return Err(LinkError::Held(self.guard.held().unwrap_or(Hold::Stopped)));
+        }
         self.ask("POST", "/api/ack", true)?;
         let safe = self.refresh()?.safe;
-        if safe || !self.guard.acknowledge() {
+        let came = self.send_pending_stop() || self.stop.as_ref().map(StopHandle::asked) != asked;
+        if came {
+            self.guard.stopped();
+        }
+        if safe || came || !self.guard.acknowledge() {
             return Err(LinkError::Held(self.guard.held().unwrap_or(Hold::Safe)));
         }
         Ok(())
@@ -1254,6 +1283,12 @@ impl<L: NodeLink> Feeders<L> {
             || self.ask("POST", &path, true),
         );
         self.beat = beat;
+        // as for the head: an order that ended well may have started after the stop that the second link sent
+        if heard && result.is_ok() {
+            if let Some(stop) = &self.stop {
+                stop.request();
+            }
+        }
         // a request that the second link took, or that it could not deliver, makes the node held and the tape unsure
         let pending = self.send_pending_stop();
         let stopped = heard || pending;
@@ -1279,6 +1314,10 @@ impl<L: NodeLink> Feeders<L> {
     /// Clears the fault of one feeder whose cause is gone, and lets it be advanced again when its tape was not known to be in place: a person has looked at it.
     pub fn ack(&mut self, slot: u8) -> Result<(), LinkError> {
         Feeders::<L>::check_slot(slot)?;
+        // nothing is confirmed while a stop has not arrived: it is sent first
+        if self.send_pending_stop() {
+            return Err(LinkError::Held(self.guard.held().unwrap_or(Hold::Stopped)));
+        }
         self.ask("POST", &format!("/api/feeder/ack?slot={slot}"), true)?;
         self.unsure.remove(&slot);
         Ok(())
