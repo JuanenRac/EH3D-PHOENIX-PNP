@@ -1448,3 +1448,61 @@ fn whenever_the_stop_comes_while_orders_run_the_head_ends_stopped_and_held() {
         );
     }
 }
+
+/// A head link that never answers an order of a nozzle and loses the first `lose` stops.
+struct SilentOrderAndStops {
+    node: SimHead,
+    lose: u32,
+}
+
+impl NodeLink for SilentOrderAndStops {
+    fn call(&mut self, method: &str, path: &str, auth: bool) -> Result<String, LinkError> {
+        if path.starts_with("/api/nozzle/") {
+            return Err(LinkError::Silent);
+        }
+        if path == "/api/stop" && self.lose > 0 {
+            self.lose -= 1;
+            return Err(LinkError::Silent);
+        }
+        self.node.call(method, path, auth)
+    }
+}
+
+#[test]
+fn a_stop_that_gets_no_answer_after_a_silent_order_holds_the_head_and_is_sent_again() {
+    // the rescue stop and the try that follows it are both lost
+    let sim = SimHead::new(2, "t");
+    let handle = StopHandle::new();
+    let mut head = Head::new(
+        SilentOrderAndStops {
+            node: sim.clone(),
+            lose: 2,
+        },
+        3,
+    )
+    .with_stop(handle.clone());
+    assert_eq!(head.pick(1), Err(LinkError::Silent));
+    assert!(handle.is_requested());
+    assert_eq!((handle.delivered(), handle.failed()), (0, 2));
+    assert_eq!(head.guard().held(), Some(Hold::Stopped));
+    assert!(!head.acknowledge());
+    // it goes out with the next question
+    head.refresh().unwrap();
+    assert!(!handle.is_requested());
+    assert_eq!(sim.stops(), 1);
+    assert_eq!(head.guard().held(), Some(Hold::Stopped));
+
+    // a head with no handle of its own does not forget the stop either
+    let sim = SimHead::new(2, "t");
+    let mut head = Head::new(
+        SilentOrderAndStops {
+            node: sim.clone(),
+            lose: 1,
+        },
+        3,
+    );
+    assert_eq!(head.pick(1), Err(LinkError::Silent));
+    assert_eq!(sim.stops(), 1, "tried again at once");
+    assert_eq!(head.guard().held(), Some(Hold::Stopped));
+    assert_eq!(head.pick(1), Err(LinkError::Held(Hold::Stopped)));
+}

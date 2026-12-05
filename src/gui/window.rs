@@ -471,7 +471,8 @@ impl PnpApp {
             return;
         }
         let lang = self.s.lang();
-        let danger = col(self.s.ui.theme.palette().danger);
+        let fill = self.s.ui.theme.palette().danger;
+        let (danger, ink) = (col(fill), col(super::theme::ink_on(fill)));
         let clicked = egui::Area::new(egui::Id::unique("node_stop_all"))
             .order(egui::Order::Tooltip)
             .fixed_pos(slot.min)
@@ -481,7 +482,7 @@ impl PnpApp {
                 let words = RichText::new(tr(Text::NodeStopAll, lang))
                     .strong()
                     .size(16.0)
-                    .color(Color32::WHITE);
+                    .color(ink);
                 ui.add_sized(slot.size(), egui::Button::new(words).fill(danger))
                     .on_hover_text(tr(Text::NodeStopHelp, lang))
                     .clicked()
@@ -574,7 +575,7 @@ impl PnpApp {
             } else {
                 tr(Text::Start, lang)
             };
-            let can_run = self.s.can_start() && phase != Some(Phase::Finished);
+            let can_run = self.s.can_run_job() && phase != Some(Phase::Finished);
             if style::tool_button_labelled(ui, Icon::Play, start_text, false, can_run) {
                 self.s.start();
             }
@@ -583,8 +584,9 @@ impl PnpApp {
             if style::tool_button_labelled(ui, Icon::Pause, pause, false, running) {
                 self.s.pause();
             }
-            let can_step =
-                (self.s.can_start() || self.s.session.has_job()) && phase != Some(Phase::Finished);
+            let can_step = !self.s.bench.halted()
+                && (self.s.can_start() || self.s.session.has_job())
+                && phase != Some(Phase::Finished);
             let step = tr(Text::Step, lang);
             if style::tool_button_labelled(ui, Icon::Point, step, false, can_step) {
                 self.s.step();
@@ -1124,6 +1126,11 @@ impl PnpApp {
         ) {
             ui.label(RichText::new(tr(Text::CmdSimulatedOnly, lang)).color(col(pal.dim)));
         }
+        // a command that runs the simulated machine does not start while a general stop or a hold stands
+        let halted = command.moves_machine() && self.s.bench.halted();
+        if halted {
+            ui.label(RichText::new(tr(Text::JobHeld, lang)).color(col(pal.warn)));
+        }
         ui.horizontal_wrapped(|ui| {
             ui.label(RichText::new(tr(Text::CmdArguments, lang)).strong());
             ui.label(RichText::new(command.usage()).monospace());
@@ -1139,7 +1146,10 @@ impl PnpApp {
         ui.horizontal(|ui| {
             let running = panel.is_running();
             if ui
-                .add_enabled(!running, egui::Button::new(tr(Text::CmdRun, lang)))
+                .add_enabled(
+                    !running && !halted,
+                    egui::Button::new(tr(Text::CmdRun, lang)),
+                )
                 .clicked()
             {
                 panel.start(program.clone(), lang, limit);
@@ -1163,6 +1173,8 @@ impl PnpApp {
             if let Some(why) = &out.failed_to_start {
                 ui.label(RichText::new(tr(Text::CmdNoProgram, lang)).color(col(pal.danger)));
                 ui.label(RichText::new(why).monospace().color(col(pal.dim)));
+            } else if out.stopped {
+                ui.label(RichText::new(tr(Text::CmdStopped, lang)).color(col(pal.warn)));
             } else if out.timed_out {
                 ui.label(RichText::new(tr(Text::CmdTimedOut, lang)).color(col(pal.warn)));
             } else if let Some(code) = out.code {
@@ -3841,13 +3853,13 @@ impl PnpApp {
         if !dropped.is_empty() {
             self.s.load_paths(&dropped);
         }
+        if self.s.poll_stop(ctx.input(|i| i.time)) {
+            ctx.request_repaint_after(std::time::Duration::from_millis(50));
+        }
         if self.s.session.is_running() {
             let dt = f64::from(ctx.input(|i| i.stable_dt));
             self.s.tick(dt);
             ctx.request_repaint();
-        }
-        if self.s.poll_stop(ctx.input(|i| i.time)) {
-            ctx.request_repaint_after(std::time::Duration::from_millis(500));
         }
         if self.s.queue_poll() {
             ctx.request_repaint_after(std::time::Duration::from_millis(250));
@@ -3863,9 +3875,10 @@ impl PnpApp {
         let phase = self.s.session.phase();
         MenuFacts {
             can_plan: self.s.ws.can_plan(),
-            can_start: self.s.can_start() && phase != Some(Phase::Finished),
+            can_start: self.s.can_run_job() && phase != Some(Phase::Finished),
             running: self.s.session.is_running(),
-            can_step: (self.s.can_start() || self.s.session.has_job())
+            can_step: !self.s.bench.halted()
+                && (self.s.can_start() || self.s.session.has_job())
                 && phase != Some(Phase::Finished),
             has_job: self.s.session.has_job(),
             can_export: self.s.planned.is_some(),
@@ -4046,6 +4059,10 @@ impl eframe::App for PnpWindow {
         app.browser_window(&ctx);
         app.error_window(&ctx);
         app.stop_button(&ctx);
+        // an answer of a node that is on its way is taken by a later frame
+        if app.s.bench.busy() {
+            ctx.request_repaint_after(std::time::Duration::from_millis(50));
+        }
         // an edit of a table ends when nothing is being dragged or typed in
         let pointer_down = ctx.input(|i| i.pointer.any_down());
         let busy = pointer_down || ctx.memory(|m| m.focused().is_some());
@@ -4567,6 +4584,7 @@ mod tests {
         stop_frame(&ctx, &mut app, true, vec![egui::Event::PointerMoved(at)]);
         stop_frame(&ctx, &mut app, true, vec![button(true)]);
         stop_frame(&ctx, &mut app, true, vec![button(false)]);
+        app.s.bench.settle();
         assert_eq!(app.s.bench.stops_delivered(), 2);
         assert_eq!(app.s.bench.stop_state(), StopState::Held);
     }
@@ -4587,6 +4605,7 @@ mod tests {
             modifiers: egui::Modifiers::NONE,
         };
         stop_frame(&ctx, &mut app, true, vec![esc]);
+        app.s.bench.settle();
         assert_eq!(app.s.bench.stops_delivered(), 2);
         assert_eq!(app.s.bench.stop_state(), StopState::Held);
     }

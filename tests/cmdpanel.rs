@@ -2,12 +2,13 @@
 // prints comes back. The program is the real one (`phoenix-pnp`), so a panel and its command cannot disagree.
 use eh3d_phoenix_pnp::error::Lang;
 use eh3d_phoenix_pnp::gui::cmdpanel::{
-    program_beside, read_capped, run_blocking, split_args, ArgError, CmdPanel, Command, CommandBox,
-    MAX_ARGS, MAX_ARGS_TOTAL, MAX_ARG_BYTES, MAX_OUTPUT_BYTES,
+    program_beside, read_capped, run_blocking, run_cancellable, split_args, ArgError, CmdPanel,
+    Command, CommandBox, MAX_ARGS, MAX_ARGS_TOTAL, MAX_ARG_BYTES, MAX_OUTPUT_BYTES,
 };
 use eh3d_phoenix_pnp::gui::texts::tr;
 use std::io::Read;
 use std::path::{Path, PathBuf};
+use std::sync::atomic::AtomicBool;
 use std::time::{Duration, Instant};
 
 fn program() -> PathBuf {
@@ -386,4 +387,60 @@ fn the_box_holds_a_panel_for_each_command() {
     for c in Command::ALL {
         assert!(b.panel_mut(c).is_some());
     }
+}
+
+#[test]
+fn a_command_asked_to_stop_before_it_starts_is_not_started() {
+    let cancel = AtomicBool::new(true);
+    let out = run_cancellable(
+        Path::new("there-is-no-such-program"),
+        Command::DriverRun,
+        Lang::En,
+        &[],
+        LIMIT,
+        &cancel,
+    );
+    assert!(out.stopped && !out.timed_out);
+    assert_eq!((out.code, out.failed_to_start), (None, None));
+}
+
+// a script that waits stands for a command that takes long
+#[cfg(unix)]
+#[test]
+fn a_stop_ends_the_command_that_a_panel_has_running() {
+    let mut b = CommandBox::default();
+    let p = b.panel_mut(Command::DriverRun).unwrap();
+    use std::os::unix::fs::PermissionsExt;
+    let script = temp("stop").join("waits.sh");
+    std::fs::write(&script, "#!/bin/sh\nexec sleep 60\n").unwrap();
+    std::fs::set_permissions(&script, std::fs::Permissions::from_mode(0o755)).unwrap();
+    assert!(p.start(script, Lang::En, LIMIT));
+    std::thread::sleep(Duration::from_millis(100));
+    b.stop_all();
+    let until = Instant::now() + Duration::from_secs(20);
+    while b.any_running() && Instant::now() < until {
+        b.poll();
+        std::thread::sleep(Duration::from_millis(20));
+    }
+    assert!(!b.any_running(), "long before the limit of the command");
+    let out = b
+        .panel_mut(Command::DriverRun)
+        .unwrap()
+        .last
+        .clone()
+        .unwrap();
+    assert!(out.stopped && out.code.is_none());
+}
+
+#[test]
+fn only_the_commands_that_run_the_simulated_machine_wait_for_the_stop_to_be_confirmed() {
+    let moving: Vec<&str> = Command::ALL
+        .into_iter()
+        .filter(|c| c.moves_machine())
+        .map(Command::name)
+        .collect();
+    assert_eq!(
+        moving,
+        ["driver-test", "driver-run", "homing-repeat", "bringup"]
+    );
 }

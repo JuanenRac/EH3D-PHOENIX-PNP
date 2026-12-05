@@ -11,7 +11,7 @@
 //! machine may move in X and Y only while the head says every nozzle is raised. The refusal of an order keeps its status and, where the link can see it, its reason. Over `ScNodeLink` that
 //! reason is the `why` that the node gave, asked of the common client right after the error (`Client::why_of`), or, when there is no `why`, the word `safe_state` or `busy` under
 //! `error` (as the feeder node answers), and a fixed token stays after a `401` (`Client::with_fixed_token`). A refusal with `safe_state` holds the node at once. An order that gets no answer is
-//! followed by a stop of the node, and a feeder whose advance did not end well (no answer, `stopped`, `timeout`, `no_answer`) takes no further advance until it is acknowledged,
+//! followed by a stop of the node (when that stop gets no answer either, it stays asked for, is counted as failed, holds the node and is sent again before anything else), and a feeder whose advance did not end well (no answer, `stopped`, `timeout`, `no_answer`) takes no further advance until it is acknowledged,
 //! because nobody knows where its tape is. A person, a button or an interlock can stop a node in the middle of an order with a `StopHandle`: the request never waits, the second link
 //! (`keep_alive`) delivers the stop at once instead of at the next question, a stop that did not arrive is asked again before anything else, and the node is held (`Hold::Stopped`)
 //! until a person acknowledges. Nothing here has talked to a real node.
@@ -555,6 +555,22 @@ fn deliver_stop<L: NodeLink + ?Sized>(link: &mut L, stop: &StopHandle, path: &st
     stop.shared.sending.fetch_sub(1, Ordering::SeqCst);
 }
 
+/// The stop that follows an order that got no answer. One that does not arrive is not forgotten: it stays asked for on the handle of the node (one is made if the node has none), it is counted
+/// as failed and sent again before anything else; gives whether it arrived.
+fn rescue_stop<L: NodeLink + ?Sized>(
+    link: &mut L,
+    stop: &mut Option<StopHandle>,
+    path: &str,
+) -> bool {
+    let arrived = link.call("POST", path, true).is_ok();
+    if !arrived {
+        let handle = stop.get_or_insert_with(StopHandle::new);
+        handle.note(false);
+        handle.request();
+    }
+    arrived
+}
+
 /// How long the second link waits for a question when the node says no watch and only a stop can come: practically for ever.
 const IDLE_BEAT: Duration = Duration::from_secs(3600);
 
@@ -914,7 +930,9 @@ impl<L: NodeLink> Head<L> {
         self.beat = beat;
         if matches!(result, Err(LinkError::Silent)) {
             // the program gave up waiting and the head may still be moving: ask it to stop (a stop never drops a part)
-            let _ = self.link.call("POST", "/api/stop", true);
+            if !rescue_stop(&mut self.link, &mut self.stop, "/api/stop") {
+                self.guard.stopped();
+            }
         }
         // the second link may have delivered the stop before the order reached the head: when the order ended well, the stop is said again so that it is the last thing the head hears
         if heard && result.is_ok() {
@@ -1299,7 +1317,9 @@ impl<L: NodeLink> Feeders<L> {
             Ok(_) => false,
             Err(LinkError::Silent) => {
                 // the program gave up waiting and the tape may still be moving: ask the node to stop
-                let _ = self.link.call("POST", "/api/feeder/stop", true);
+                if !rescue_stop(&mut self.link, &mut self.stop, "/api/feeder/stop") {
+                    self.guard.stopped();
+                }
                 true
             }
             Err(LinkError::Bad(_)) => true,

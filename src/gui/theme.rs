@@ -34,6 +34,35 @@ pub struct Palette {
     pub dark: bool,
 }
 
+/// The relative luminance of a colour, as the guidelines of contrast define it.
+fn luminance(c: Rgb) -> f64 {
+    let lin = |v: u8| {
+        let s = f64::from(v) / 255.0;
+        if s <= 0.04045 {
+            s / 12.92
+        } else {
+            ((s + 0.055) / 1.055).powf(2.4)
+        }
+    };
+    0.2126 * lin(c.0) + 0.7152 * lin(c.1) + 0.0722 * lin(c.2)
+}
+
+/// The contrast of two colours, from 1 (the same) to 21 (black on white).
+pub fn contrast(a: Rgb, b: Rgb) -> f64 {
+    let (x, y) = (luminance(a), luminance(b));
+    (x.max(y) + 0.05) / (x.min(y) + 0.05)
+}
+
+/// The colour of words written on a filled button: black or white, whichever is read better.
+pub fn ink_on(fill: Rgb) -> Rgb {
+    let (black, white) = ((0, 0, 0), (0xff, 0xff, 0xff));
+    if contrast(fill, black) > contrast(fill, white) {
+        black
+    } else {
+        white
+    }
+}
+
 impl ThemeId {
     pub const ALL: [ThemeId; 3] = [ThemeId::Phoenix, ThemeId::Light, ThemeId::Contrast];
 
