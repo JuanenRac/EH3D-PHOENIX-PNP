@@ -548,7 +548,12 @@ fn the_general_stop_of_the_window_pauses_the_job_and_tells_the_log_and_its_words
     s.stop_nodes();
     assert!(s.bench.stop_pending());
     assert!(!s.session.is_running());
-    let said = |s: &AppState, w: Text| s.log.entries().any(|e| e.text.contains(tr(w, Lang::En)));
+    let said = |s: &AppState, w: Text| {
+        s.log
+            .entries()
+            .iter()
+            .any(|e| e.text.contains(tr(w, Lang::En)))
+    };
     assert!(said(&s, Text::NodeStopPending));
     assert!(!said(&s, Text::NodeStopArrived), "nothing says stopped yet");
     s.bench.cut_head(false);
