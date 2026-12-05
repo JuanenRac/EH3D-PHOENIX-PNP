@@ -74,6 +74,8 @@ pub struct QueueTab {
     pub error: String,
     child: Option<Arc<Mutex<Child>>>,
     run_log: Option<PathBuf>,
+    /// The lock file of the run under way, kept so that a change of the box of the file does not point at another one.
+    run_lock: Option<String>,
 }
 
 /// The word for what became of a job, in the language of the window.
@@ -168,6 +170,7 @@ impl QueueTab {
             error: String::new(),
             child: None,
             run_log: None,
+            run_lock: None,
         }
     }
 
@@ -424,7 +427,7 @@ impl QueueTab {
         let (Some(file), Some(program)) = (self.file_path(lang), self.program_path(lang)) else {
             return false;
         };
-        let mut args = vec!["queue-run".to_string(), file];
+        let mut args = vec!["queue-run".to_string(), file.clone()];
         args.extend(self.settings_args());
         args.extend(Self::lang_args(lang));
         let log = std::env::temp_dir().join(format!(
@@ -445,6 +448,7 @@ impl QueueTab {
             Ok(child) => {
                 self.child = Some(Arc::new(Mutex::new(child)));
                 self.run_log = Some(log);
+                self.run_lock = Some(format!("{file}.lock"));
                 self.output.clear();
                 self.notice = tr(Text::QueueRunStarted, lang).to_string();
                 true
@@ -515,12 +519,17 @@ impl QueueTab {
     pub fn stop(&mut self, lang: Lang) {
         self.clear_messages();
         if let Some(child) = self.child.clone() {
+            let mut was_running = false;
             if let Ok(mut c) = child.lock() {
+                was_running = matches!(c.try_wait(), Ok(None));
                 let _ = c.kill();
                 let _ = c.wait();
             }
             self.finish_run();
-            let _ = std::fs::remove_file(format!("{}.lock", self.file.trim()));
+            // a run that had already ended took its own lock away: one that is there now is of another run
+            if let Some(lock) = self.run_lock.take().filter(|_| was_running) {
+                let _ = std::fs::remove_file(lock);
+            }
             self.refresh(lang);
             self.notice = tr(Text::QueueRunStopped, lang).to_string();
         }

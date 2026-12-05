@@ -10,6 +10,7 @@ use eh3d_serverclient::errors::TransportError;
 use eh3d_serverclient::transport::{Reply, Request, Transport};
 use std::collections::VecDeque;
 use std::sync::{Arc, Mutex};
+use std::time::Duration;
 
 /// A fault put into one request.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -238,6 +239,7 @@ struct HeadState {
     watch: Watch,
     stops: u32,
     busy: bool,
+    delay: Duration,
 }
 
 impl HeadState {
@@ -428,6 +430,7 @@ impl SimHead {
             watch: Watch::new(SIM_LINK_LOST_MS),
             stops: 0,
             busy: false,
+            delay: Duration::ZERO,
         })))
     }
 
@@ -498,8 +501,16 @@ impl SimHead {
             .map_or(0, |z| z.picks)
     }
 
+    /// A node that takes this long to answer each request.
+    pub fn set_delay(&self, delay: Duration) {
+        self.state().delay = delay;
+    }
+
     /// Answers a request as the node does.
     pub fn handle(&self, method: &str, target: &str, bearer: Option<&str>) -> Out {
+        // waited for without the lock, so that whoever changes the simulation is not held
+        let delay = self.state().delay;
+        std::thread::sleep(delay);
         let mut s = self.state();
         s.requests += 1;
         let call = Call::new(method, target, bearer);
@@ -562,6 +573,7 @@ struct ChainState {
     busy: bool,
     /// What the next advance ends in, as if something happened while the tape moved.
     next_advance: Option<&'static str>,
+    delay: Duration,
 }
 
 impl ChainState {
@@ -723,6 +735,7 @@ impl SimFeeders {
             stops: 0,
             busy: false,
             next_advance: None,
+            delay: Duration::ZERO,
         })))
     }
 
@@ -809,7 +822,15 @@ impl SimFeeders {
             .map_or(0, |u| u.advances)
     }
 
+    /// A node that takes this long to answer each request.
+    pub fn set_delay(&self, delay: Duration) {
+        self.state().delay = delay;
+    }
+
     pub fn handle(&self, method: &str, target: &str, bearer: Option<&str>) -> Out {
+        // waited for without the lock, so that whoever changes the simulation is not held
+        let delay = self.state().delay;
+        std::thread::sleep(delay);
         let mut s = self.state();
         s.requests += 1;
         let call = Call::new(method, target, bearer);

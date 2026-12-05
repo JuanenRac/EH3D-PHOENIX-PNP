@@ -14,7 +14,9 @@ use crate::error::Lang;
 use std::io::Read;
 use std::path::{Path, PathBuf};
 use std::process::{Command as Process, Stdio};
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::mpsc::{channel, Receiver, TryRecvError};
+use std::sync::Arc;
 use std::time::{Duration, Instant};
 
 /// The most arguments a panel passes, the longest one and the most bytes of all of them together.
@@ -84,6 +86,14 @@ impl Command {
             Command::Equivalents => "equivalents",
             Command::DragPlan => "drag-plan",
         }
+    }
+
+    /// Whether the command runs the simulated machine: those do not start while the nodes are stopped or held.
+    pub fn moves_machine(self) -> bool {
+        matches!(
+            self,
+            Command::DriverTest | Command::DriverRun | Command::HomingRepeat | Command::Bringup
+        )
     }
 
     /// The name of the panel in the frame (letters, digits and `_`).
@@ -285,6 +295,8 @@ pub struct Outcome {
     pub text: String,
     /// Whether it was stopped for taking longer than the time allowed.
     pub timed_out: bool,
+    /// Whether it was stopped, or never started, because a stop was asked for.
+    pub stopped: bool,
     /// Whether the text was cut.
     pub truncated: bool,
     /// Why the program could not be started, when it could not.
@@ -325,6 +337,28 @@ pub fn run_blocking(
     args: &[String],
     limit: Duration,
 ) -> Outcome {
+    run_cancellable(program, command, lang, args, limit, &AtomicBool::new(false))
+}
+
+/// The same, stopping the program as soon as `cancel` is set; with it set from the start the program is not started.
+pub fn run_cancellable(
+    program: &Path,
+    command: Command,
+    lang: Lang,
+    args: &[String],
+    limit: Duration,
+    cancel: &AtomicBool,
+) -> Outcome {
+    if cancel.load(Ordering::SeqCst) {
+        return Outcome {
+            code: None,
+            text: String::new(),
+            timed_out: false,
+            stopped: true,
+            truncated: false,
+            failed_to_start: None,
+        };
+    }
     let mut process = Process::new(program);
     process
         .arg(command.name())
@@ -347,6 +381,7 @@ pub fn run_blocking(
                 code: None,
                 text: String::new(),
                 timed_out: false,
+                stopped: false,
                 truncated: false,
                 failed_to_start: Some(format!("{}: {e}", program.display())),
             }
@@ -356,7 +391,13 @@ pub fn run_blocking(
     let err = child.stderr.take().map(drain);
     let start = Instant::now();
     let mut timed_out = false;
+    let mut stopped = false;
     let status = loop {
+        if cancel.load(Ordering::SeqCst) {
+            stopped = true;
+            let _ = child.kill();
+            break child.wait().ok();
+        }
         if start.elapsed() >= limit {
             timed_out = true;
             let _ = child.kill();
@@ -377,13 +418,14 @@ pub fn run_blocking(
         }
     }
     Outcome {
-        code: if timed_out {
+        code: if timed_out || stopped {
             None
         } else {
             status.and_then(|s| s.code())
         },
         text,
         timed_out,
+        stopped,
         truncated,
         failed_to_start: None,
     }
@@ -396,6 +438,8 @@ pub struct CmdPanel {
     /// The arguments as they are typed.
     pub args: String,
     running: Option<Receiver<Outcome>>,
+    /// Set to stop the run that is going on.
+    cancel: Arc<AtomicBool>,
     /// What the last run came to.
     pub last: Option<Outcome>,
     /// Why the arguments were refused, when they were.
@@ -408,6 +452,7 @@ impl CmdPanel {
             command,
             args: String::new(),
             running: None,
+            cancel: Arc::default(),
             last: None,
             refused: None,
         }
@@ -434,11 +479,22 @@ impl CmdPanel {
         self.refused = None;
         let command = self.command;
         let (tx, rx) = channel();
+        let cancel = Arc::new(AtomicBool::new(false));
+        self.cancel = cancel.clone();
         std::thread::spawn(move || {
-            let _ = tx.send(run_blocking(&program, command, lang, &args, limit));
+            let _ = tx.send(run_cancellable(
+                &program, command, lang, &args, limit, &cancel,
+            ));
         });
         self.running = Some(rx);
         true
+    }
+
+    /// Asks the run that is going on, if any, to stop. It does not wait: the outcome is taken by `poll`.
+    pub fn stop(&mut self) {
+        if self.running.is_some() {
+            self.cancel.store(true, Ordering::SeqCst);
+        }
     }
 
     /// Takes the outcome of the run when it has finished; gives whether the panel changed.
@@ -484,6 +540,11 @@ impl CommandBox {
     /// Whether any run is going on (the window keeps asking for frames while one is).
     pub fn any_running(&self) -> bool {
         self.panels.iter().any(CmdPanel::is_running)
+    }
+
+    /// Asks every run that is going on to stop.
+    pub fn stop_all(&mut self) {
+        self.panels.iter_mut().for_each(CmdPanel::stop);
     }
 
     /// Takes the finished runs; gives whether any panel changed.

@@ -185,6 +185,8 @@ pub struct AppState {
     config_path: Option<PathBuf>,
     reported: Option<PnpError>,
     finish_logged: bool,
+    /// What the log was last told of the general stop under way: whether it had not arrived.
+    stop_told: Option<bool>,
 }
 
 impl AppState {
@@ -224,6 +226,7 @@ impl AppState {
             config_path: None,
             reported: None,
             finish_logged: false,
+            stop_told: None,
         }
     }
 
@@ -452,9 +455,23 @@ impl AppState {
         }
     }
 
-    /// Starts the job, or runs it again after a pause or an error.
+    /// Whether the job can be started or resumed now: there is a plan without errors and no general stop or hold of a node stands.
+    pub fn can_run_job(&self) -> bool {
+        self.can_start() && !self.bench.halted()
+    }
+
+    /// Says in the log why nothing is started while a general stop or a hold stands; gives whether one does.
+    fn refused_halted(&mut self) -> bool {
+        let halted = self.bench.halted();
+        if halted {
+            self.log.warn(tr(Text::JobHeld, self.ui.lang).to_string());
+        }
+        halted
+    }
+
+    /// Starts the job, or runs it again after a pause or an error. Refused while the nodes are stopped or held.
     pub fn start(&mut self) {
-        if self.ensure_job() {
+        if !self.refused_halted() && self.ensure_job() {
             self.reported = None;
             self.session.play();
         }
@@ -464,29 +481,44 @@ impl AppState {
         self.session.pause();
     }
 
-    /// The general stop (the button of the tool bar and the Esc key): every node is asked to stop and the simulated job is paused. What the nodes answered goes to the log; a node is
-    /// never said to be stopped before it has answered.
+    /// The general stop (the button of the tool bar and the Esc key): every node is asked to stop, the simulated job is paused, a run of the queue is ended and the commands started from
+    /// the panels are stopped. Nothing here waits for a node. What the nodes answer goes to the log (`poll_stop`); a node is never said to be stopped before it has answered.
     pub fn stop_nodes(&mut self) {
-        self.pause();
         self.bench.stop();
-        self.log_stop();
+        self.stop_told = None;
+        self.pause();
+        self.tools.queue.cancel_run();
+        if self.tools.queue.running() {
+            self.queue_stop();
+        }
+        self.commands.stop_all();
     }
 
-    /// Sends again a stop that has not arrived (`now_s` in seconds) and tells when it arrives. Gives whether it is still on its way.
+    /// Takes the answers of the nodes, sends again a stop that has not arrived (`now_s` in seconds) and tells what came of a stop. To be called at every frame; gives whether
+    /// something is still waited for.
     pub fn poll_stop(&mut self, now_s: f64) -> bool {
-        if !self.bench.stop_pending() {
-            return false;
+        self.bench.poll();
+        // a node that became held while the job ran pauses it
+        if self.bench.halted() && self.session.is_running() {
+            self.pause();
         }
+        self.log_stop();
         let pending = self.bench.retry_stop(now_s);
-        if !pending {
-            self.log_stop();
-        }
-        pending
+        pending || self.bench.busy()
     }
 
+    /// Tells once that the stop has not arrived and once that it has, after the nodes have answered.
     fn log_stop(&mut self) {
+        if !self.bench.stop_asked() || self.bench.busy() {
+            return;
+        }
+        let pending = self.bench.stop_pending();
+        if self.stop_told == Some(pending) {
+            return;
+        }
+        self.stop_told = Some(pending);
         let lang = self.ui.lang;
-        if self.bench.stop_pending() {
+        if pending {
             self.log.warn(tr(Text::NodeStopPending, lang).to_string());
         } else {
             self.log.info(tr(Text::NodeStopArrived, lang).to_string());
@@ -495,7 +527,7 @@ impl AppState {
 
     /// One step, starting a paused job if there is none.
     pub fn step(&mut self) {
-        if !self.ensure_job() {
+        if self.refused_halted() || !self.ensure_job() {
             return;
         }
         if let Some(e) = self.session.step_once() {
@@ -508,6 +540,10 @@ impl AppState {
     /// What the person decides for the job that an error stopped: the job goes on at once. The decision is told in the log; an action that does not fit is told as an error.
     pub fn decide(&mut self, action: Action) -> bool {
         let lang = self.ui.lang;
+        // every decision makes the job go on
+        if self.refused_halted() {
+            return false;
+        }
         match self.session.decide(action) {
             Ok(()) => {
                 self.reported = None;
@@ -562,6 +598,9 @@ impl AppState {
     pub fn run_steps(&mut self, n: u32) -> u32 {
         let mut made = 0;
         for _ in 0..n {
+            if self.bench.halted() {
+                break;
+            }
             if matches!(self.session.phase(), Some(Phase::Finished | Phase::Stopped)) {
                 break;
             }
@@ -583,6 +622,9 @@ impl AppState {
 
     /// Counts the seconds of the window: runs the job at its speed and takes the events of the machine to the log.
     pub fn tick(&mut self, dt_s: f64) {
+        if self.bench.halted() && self.session.is_running() {
+            self.pause();
+        }
         let made = self.session.tick(dt_s);
         if made > 0 {
             self.drain_events();
@@ -1001,6 +1043,11 @@ impl AppState {
 
     /// The press of the Run button of the Queue tool (the first press asks, unless `queue_gui_ask_run` is off).
     pub fn queue_run(&mut self) {
+        if self.refused_halted() {
+            self.tools.queue.cancel_run();
+            self.tools.queue.error = tr(Text::JobHeld, self.ui.lang).to_string();
+            return;
+        }
         let (lang, ask) = (self.ui.lang, self.ws.cfg.queue_gui_ask_run);
         self.tools.queue.press_run(ask, lang);
         self.queue_logged();

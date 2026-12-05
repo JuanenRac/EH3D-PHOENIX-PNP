@@ -13,10 +13,13 @@ use eh3d_phoenix_pnp::gui::docking::{menu_bar, panel_defs, workspaces, NODES, SL
 use eh3d_phoenix_pnp::gui::nodeview::{
     bank_text, light_of, state_text, Bench, Light, StopState, EXAMPLE_TABLE, STOP_RETRY_S,
 };
+use eh3d_phoenix_pnp::gui::samples::mini;
 use eh3d_phoenix_pnp::gui::settings::UiSettings;
 use eh3d_phoenix_pnp::gui::texts::{table, tr, Text};
+use eh3d_phoenix_pnp::gui::theme::{contrast, ink_on, ThemeId};
 use eh3d_phoenix_pnp::nodelink::{Hold, LinkError};
 use eh3d_phoenix_pnp::slotbank::{Bank, State};
+use std::time::{Duration, Instant};
 
 fn core() -> DockCore {
     DockCore::new(panel_defs(), workspaces())
@@ -219,6 +222,7 @@ fn the_machine_may_move_only_while_the_head_answers_clear_and_a_cut_link_holds_u
         (Light::Unknown, Light::Unknown, false)
     );
     b.ask();
+    b.settle();
     assert_eq!(
         (b.head_light, b.feeders_light, b.xy_clear),
         (Light::Answers, Light::Answers, true)
@@ -226,27 +230,34 @@ fn the_machine_may_move_only_while_the_head_answers_clear_and_a_cut_link_holds_u
     // a nozzle goes down: the head answers, the machine must stay still
     b.lower_nozzle(true);
     b.ask();
+    b.settle();
     assert_eq!((b.head_light, b.xy_clear), (Light::Answers, false));
     b.lower_nozzle(false);
     b.ask();
+    b.settle();
     assert!(b.xy_clear);
     // the link is cut: silent until the limit of the settings, then held
     b.cut_head(true);
     for _ in 1..cfg.node_silence_limit {
         b.ask();
+        b.settle();
         assert_eq!((b.head_light, b.xy_clear), (Light::Silent, false));
     }
     b.ask();
+    b.settle();
     assert_eq!(b.head_light, Light::Held);
     assert!(b.held());
     // acknowledging while it is still cut does not take
     b.acknowledge();
+    b.settle();
     assert_eq!((b.head_light, b.xy_clear), (Light::Held, false));
     // the link is back, but the machine stays still until a person acknowledges
     b.cut_head(false);
     b.ask();
+    b.settle();
     assert_eq!((b.head_light, b.xy_clear), (Light::Held, false));
     b.acknowledge();
+    b.settle();
     assert_eq!(
         (b.head_light, b.xy_clear, b.held()),
         (Light::Answers, true, false)
@@ -257,15 +268,19 @@ fn the_machine_may_move_only_while_the_head_answers_clear_and_a_cut_link_holds_u
 fn a_feeder_that_jams_in_the_chain_turns_its_slot_red_and_clears_when_the_cause_goes() {
     let cfg = MachineConfig::default();
     let mut b = Bench::new(&cfg);
-    assert_eq!(b.ask(), 0);
+    b.ask();
+    assert_eq!(b.settle(), 0);
     b.jam_feeder(true);
-    assert_eq!(b.ask(), 1);
+    b.ask();
+    assert_eq!(b.settle(), 1);
     assert_eq!(b.layout.find("F2").unwrap().state, State::Jammed);
     assert_eq!(b.cells(Bank::Left)[4].state, State::Jammed);
     // asking again changes nothing more
-    assert_eq!(b.ask(), 0);
+    b.ask();
+    assert_eq!(b.settle(), 0);
     b.jam_feeder(false);
-    assert_eq!(b.ask(), 1);
+    b.ask();
+    assert_eq!(b.settle(), 1);
     assert_eq!(b.layout.find("F2").unwrap().state, State::Occupied);
 }
 
@@ -382,6 +397,7 @@ fn the_panel_of_the_nodes_has_the_watch_of_each_node_once_it_was_asked() {
     let mut bench = Bench::new(&cfg);
     assert_eq!(bench.watches(), [None, None]);
     bench.ask();
+    bench.settle();
     // with the default time of a question, one that gets lost does not use up the watch of any node
     assert_eq!(bench.watches(), [Some((2000, false)), Some((5000, false))]);
     // with a question that may take as long as the head's watch, one is enough for the head and not for the feeder node
@@ -389,6 +405,7 @@ fn the_panel_of_the_nodes_has_the_watch_of_each_node_once_it_was_asked() {
     slow.node_timeout_s = 2.0;
     let mut bench = Bench::new(&slow);
     bench.ask();
+    bench.settle();
     assert_eq!(bench.watches(), [Some((2000, true)), Some((5000, false))]);
 }
 
@@ -399,8 +416,10 @@ fn the_stop_button_stops_both_nodes_and_holds_them_until_a_person_acknowledges()
     assert!(!b.stop_pending());
     assert_eq!(b.stops_delivered(), 0);
     b.ask();
+    b.settle();
     assert!(b.xy_clear);
     b.stop();
+    b.settle();
     // the stop reached both nodes and nothing is left to send
     assert!(!b.stop_pending());
     assert_eq!(b.stops_delivered(), 2);
@@ -411,9 +430,11 @@ fn the_stop_button_stops_both_nodes_and_holds_them_until_a_person_acknowledges()
     assert!(b.held());
     // asking again does not let the nodes go
     b.ask();
+    b.settle();
     assert!(b.held() && !b.xy_clear);
     // a person acknowledges and the machine may move again
     b.acknowledge();
+    b.settle();
     assert!(!b.held());
     assert_eq!(
         (b.head_light, b.feeders_light, b.xy_clear),
@@ -421,6 +442,7 @@ fn the_stop_button_stops_both_nodes_and_holds_them_until_a_person_acknowledges()
     );
     // another press is another stop
     b.stop();
+    b.settle();
     assert_eq!(b.stops_delivered(), 4);
     assert!(b.held() && !b.xy_clear);
 }
@@ -430,22 +452,27 @@ fn a_stop_that_does_not_reach_a_cut_head_is_sent_again_and_nobody_can_acknowledg
     let cfg = MachineConfig::default();
     let mut b = Bench::new(&cfg);
     b.ask();
+    b.settle();
     b.cut_head(true);
     b.stop();
+    b.settle();
     // the feeder node heard it, the head did not: the stop stays asked for and the machine stays still
     assert!(b.stop_pending());
     assert_eq!(b.stops_delivered(), 1);
     assert!(b.held() && !b.xy_clear);
     // acknowledging does not take while the stop has not arrived
     b.acknowledge();
+    b.settle();
     assert!(b.held() && b.stop_pending());
     // the link is back: the stop goes out with the next question and the nodes are still held
     b.cut_head(false);
     b.ask();
+    b.settle();
     assert!(!b.stop_pending());
     assert_eq!(b.stops_delivered(), 2);
     assert!(b.held() && !b.xy_clear);
     b.acknowledge();
+    b.settle();
     assert!(!b.held() && b.xy_clear);
 }
 
@@ -469,6 +496,7 @@ fn whatever_is_pressed_in_any_order_a_stop_that_was_asked_for_holds_the_nodes_un
             match op {
                 0 => {
                     b.ask();
+                    b.settle();
                 }
                 1 => b.stop(),
                 2 => b.acknowledge(),
@@ -477,6 +505,7 @@ fn whatever_is_pressed_in_any_order_a_stop_that_was_asked_for_holds_the_nodes_un
                 5 => b.lower_nozzle(true),
                 _ => b.lower_nozzle(false),
             }
+            b.settle();
             let at = format!("round {round}, step {step}, op {op}");
             // the stops that arrived are never taken back
             assert!(b.stops_delivered() >= delivered, "{at}");
@@ -516,6 +545,7 @@ fn the_general_stop_is_only_said_to_have_arrived_when_both_nodes_answered_and_is
     assert_eq!(b.stop_state(), StopState::Idle);
     b.cut_head(true);
     b.stop();
+    b.settle();
     let only_head = StopState::NotArrived {
         head: true,
         feeders: false,
@@ -523,6 +553,7 @@ fn the_general_stop_is_only_said_to_have_arrived_when_both_nodes_answered_and_is
     assert_eq!(b.stop_state(), only_head);
     // nobody presses anything: time passing sends it again, no more often than the pause between tries
     assert!(b.retry_stop(10.0));
+    b.settle();
     assert!(b.retry_stop(10.0 + STOP_RETRY_S / 2.0));
     assert_eq!(b.stop_state(), only_head);
     b.cut_head(false);
@@ -530,12 +561,16 @@ fn the_general_stop_is_only_said_to_have_arrived_when_both_nodes_answered_and_is
         b.retry_stop(10.0 + STOP_RETRY_S / 2.0),
         "too soon for another try"
     );
-    assert!(!b.retry_stop(10.0 + STOP_RETRY_S));
+    b.retry_stop(10.0 + STOP_RETRY_S);
+    b.settle();
+    assert!(!b.stop_pending());
     // it arrived: the nodes are held until a person confirms
     assert_eq!(b.stop_state(), StopState::Held);
     b.ask();
+    b.settle();
     assert_eq!(b.stop_state(), StopState::Held);
     b.acknowledge();
+    b.settle();
     assert_eq!(b.stop_state(), StopState::Idle);
     assert!(!b.held());
 }
@@ -548,6 +583,9 @@ fn the_general_stop_of_the_window_pauses_the_job_and_tells_the_log_and_its_words
     s.stop_nodes();
     assert!(s.bench.stop_pending());
     assert!(!s.session.is_running());
+    s.bench.settle();
+    s.poll_stop(0.0);
+    s.bench.settle();
     let said = |s: &AppState, w: Text| {
         s.log
             .entries()
@@ -557,7 +595,9 @@ fn the_general_stop_of_the_window_pauses_the_job_and_tells_the_log_and_its_words
     assert!(said(&s, Text::NodeStopPending));
     assert!(!said(&s, Text::NodeStopArrived), "nothing says stopped yet");
     s.bench.cut_head(false);
-    assert!(!s.poll_stop(1.0));
+    s.poll_stop(1.0);
+    s.bench.settle();
+    assert!(!s.poll_stop(1.1));
     assert!(said(&s, Text::NodeStopArrived));
     for w in [
         Text::NodeStopAll,
@@ -571,4 +611,178 @@ fn the_general_stop_of_the_window_pauses_the_job_and_tells_the_log_and_its_words
     for lang in Lang::ALL {
         assert!(tr(Text::NodeStopAll, lang).contains("Esc"), "{lang:?}");
     }
+}
+
+/// How long the slow nodes of these tests take for each request, and the most a call of the window may take with them.
+const SLOW: Duration = Duration::from_millis(1500);
+const AT_ONCE: Duration = Duration::from_millis(500);
+
+#[test]
+fn slow_nodes_never_hold_the_thread_that_draws() {
+    let mut s = AppState::new(UiSettings::default());
+    s.bench.slow_nodes(SLOW, SLOW);
+    let start = Instant::now();
+    s.bench.ask();
+    s.poll_stop(0.0);
+    s.stop_nodes();
+    s.bench.acknowledge();
+    s.poll_stop(1.0);
+    assert!(start.elapsed() < AT_ONCE, "{:?}", start.elapsed());
+    assert!(s.bench.busy() && s.bench.halted() && !s.bench.xy_clear);
+    assert_eq!(s.bench.stop_state(), BOTH_PENDING);
+    s.bench.slow_nodes(Duration::ZERO, Duration::ZERO);
+    s.bench.settle();
+    assert_eq!(s.bench.stop_state(), StopState::Held);
+    assert!(s.bench.held() && !s.bench.xy_clear);
+}
+
+const BOTH_PENDING: StopState = StopState::NotArrived {
+    head: true,
+    feeders: true,
+};
+
+#[test]
+fn a_slow_head_does_not_delay_the_stop_of_the_feeder_node() {
+    let mut b = Bench::new(&MachineConfig::default());
+    b.slow_nodes(SLOW, Duration::ZERO);
+    let start = Instant::now();
+    b.stop();
+    while b.stops_delivered() == 0 && start.elapsed() < Duration::from_secs(10) {
+        std::thread::sleep(Duration::from_millis(5));
+    }
+    b.poll();
+    assert_eq!(b.stops_delivered(), 1);
+    assert_eq!(
+        b.stop_state(),
+        StopState::NotArrived {
+            head: true,
+            feeders: false
+        }
+    );
+    b.settle();
+    assert_eq!(b.stops_delivered(), 2);
+}
+
+#[test]
+fn a_stop_pressed_while_a_confirmation_is_on_its_way_is_not_confirmed_with_it() {
+    // the press moves from before the node is asked to well after it has been
+    for round in 0..12u64 {
+        let mut b = Bench::new(&MachineConfig::default());
+        b.stop();
+        b.settle();
+        b.slow_nodes(Duration::from_millis(10), Duration::from_millis(10));
+        b.acknowledge();
+        std::thread::sleep(Duration::from_millis(round * 4));
+        b.poll();
+        b.stop();
+        b.settle();
+        assert!(b.halted() && b.held() && !b.xy_clear, "round {round}");
+        assert_eq!(b.stop_state(), StopState::Held, "round {round}");
+    }
+}
+
+fn planned() -> AppState {
+    let mut s = AppState::new(UiSettings::default());
+    s.load_sample(&mini());
+    assert!(s.can_run_job());
+    s
+}
+
+#[test]
+fn nothing_starts_or_goes_on_while_the_nodes_are_stopped_or_held() {
+    let mut s = planned();
+    s.start();
+    assert!(s.session.is_running());
+    s.stop_nodes();
+    assert!(!s.session.is_running() && !s.can_run_job());
+    let before = s.session.progress();
+    s.start();
+    s.step();
+    assert_eq!(s.run_steps(5), 0);
+    assert!(!s.session.is_running());
+    assert_eq!(s.session.progress(), before);
+    assert!(s
+        .log
+        .entries()
+        .iter()
+        .any(|e| e.text.contains(tr(Text::JobHeld, Lang::En))));
+    s.queue_run();
+    assert_eq!(s.tools.queue.error, tr(Text::JobHeld, Lang::En));
+    s.bench.settle();
+    s.start();
+    assert!(!s.session.is_running(), "arrived is not confirmed");
+    s.bench.acknowledge();
+    s.bench.settle();
+    assert!(s.can_run_job());
+    s.start();
+    assert!(s.session.is_running());
+    // a node that becomes held by itself pauses the job
+    s.bench.cut_head(true);
+    for _ in 0..10 {
+        s.bench.ask();
+        s.bench.settle();
+    }
+    s.poll_stop(0.0);
+    assert!(!s.session.is_running() && !s.can_run_job());
+}
+
+#[test]
+fn the_words_of_a_refused_start_and_of_a_stopped_command_are_in_eight_languages() {
+    for w in [Text::JobHeld, Text::CmdStopped] {
+        let words: std::collections::BTreeSet<&str> = Lang::ALL.iter().map(|l| tr(w, *l)).collect();
+        assert_eq!(words.len(), 8, "{w:?}");
+    }
+}
+
+#[test]
+fn the_words_of_the_stop_button_are_read_well_on_every_theme() {
+    for theme in ThemeId::ALL {
+        let fill = theme.palette().danger;
+        let ratio = contrast(fill, ink_on(fill));
+        assert!(ratio >= 4.5, "{theme:?}: {ratio}");
+    }
+}
+
+// a script that waits stands for the program of the queue
+#[cfg(unix)]
+#[test]
+fn the_general_stop_ends_a_run_of_the_queue_and_takes_the_first_press_back() {
+    use eh3d_phoenix_pnp::queue::{write_file, Entry, Kind, Queue};
+    use std::os::unix::fs::PermissionsExt;
+    let dir = std::env::temp_dir().join(format!("phoenix_pnp_stopqueue_{}", std::process::id()));
+    std::fs::create_dir_all(&dir).unwrap();
+    let script = dir.join("waits.sh");
+    std::fs::write(&script, "#!/bin/sh\nexec sleep 60\n").unwrap();
+    std::fs::set_permissions(&script, std::fs::Permissions::from_mode(0o755)).unwrap();
+    let file = dir.join("queue.csv").display().to_string();
+    let mut queue = Queue::new();
+    queue
+        .add(Entry::new("a", Kind::Parts, "p.csv", "f.csv", 1))
+        .unwrap();
+    write_file(&file, &queue).unwrap();
+
+    let mut s = AppState::new(UiSettings::default());
+    s.tools.queue.file = file.clone();
+    s.tools.queue.program = Some(script);
+    s.queue_run();
+    assert!(s.tools.queue.run_armed);
+    s.stop_nodes();
+    assert!(!s.tools.queue.run_armed);
+
+    s.bench.settle();
+    s.bench.acknowledge();
+    s.bench.settle();
+    s.queue_run();
+    s.queue_run();
+    assert!(s.tools.queue.running(), "{}", s.tools.queue.error);
+    let lock = format!("{file}.lock");
+    std::fs::write(&lock, "").unwrap();
+    // the box of the file is changed during the run: the lock of the run is still the one taken away
+    s.tools.queue.file = "elsewhere.csv".to_string();
+    let start = Instant::now();
+    s.stop_nodes();
+    assert!(!s.tools.queue.running());
+    assert!(start.elapsed() < Duration::from_secs(10));
+    assert!(!std::path::Path::new(&lock).exists());
+    let _ = std::fs::remove_dir_all(&dir);
 }
