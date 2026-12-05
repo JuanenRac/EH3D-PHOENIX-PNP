@@ -94,6 +94,20 @@ pub fn bank_text(bank: Bank) -> Text {
     }
 }
 
+/// How often a stop that has not arrived is sent again by itself, in seconds.
+pub const STOP_RETRY_S: f64 = 0.5;
+
+/// Where the general stop stands. A node is only said to be stopped when it has answered the stop.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum StopState {
+    /// No stop is outstanding and nobody waits for a confirmation.
+    Idle,
+    /// A stop was asked for and these nodes have not answered it.
+    NotArrived { head: bool, feeders: bool },
+    /// Both nodes answered the stop and are held until a person confirms.
+    Held,
+}
+
 /// The head, the feeder node and the banks, all made up.
 pub struct Bench {
     head_sim: SimHead,
@@ -103,6 +117,10 @@ pub struct Bench {
     /// The requests to stop the head and the feeder node: the button of the window makes them, the nodes carry them out before they are asked anything else.
     head_stop: StopHandle,
     feeders_stop: StopHandle,
+    /// A general stop was asked for and nobody has confirmed it.
+    stop_asked: bool,
+    /// When a stop that had not arrived was last sent again.
+    last_retry: Option<f64>,
     pub layout: Layout,
     pub head_light: Light,
     pub feeders_light: Light,
@@ -149,11 +167,17 @@ impl Bench {
             .unwrap_or_else(|_| Layout::new(Geometry::from_config(cfg)));
         let (head_stop, feeders_stop) = (StopHandle::new(), StopHandle::new());
         Bench {
-            head: Head::new(head_sim.clone(), cfg.node_silence_limit).with_stop(head_stop.clone()),
+            // each node has a second link, on which a stop goes out while an order is waited for on the first
+            head: Head::new(head_sim.clone(), cfg.node_silence_limit)
+                .keep_alive(Box::new(head_sim.clone()))
+                .with_stop(head_stop.clone()),
             feeders: Feeders::new(feed_sim.clone(), cfg.node_silence_limit)
+                .keep_alive(Box::new(feed_sim.clone()))
                 .with_stop(feeders_stop.clone()),
             head_stop,
             feeders_stop,
+            stop_asked: false,
+            last_retry: None,
             head_sim,
             feed_sim,
             layout,
@@ -326,6 +350,7 @@ impl Bench {
     /// nodes are then asked, which sends the stop before any other question. A node that was stopped is held until a person acknowledges, and while a stop has not reached a node nobody can
     /// acknowledge it (`stop_pending`).
     pub fn stop(&mut self) {
+        self.stop_asked = true;
         self.head_stop.request();
         self.feeders_stop.request();
         self.ask();
@@ -334,6 +359,35 @@ impl Bench {
     /// Whether a stop was asked for and has not reached a node (a node that is cut does not hear it): it is sent again with every question until it arrives.
     pub fn stop_pending(&self) -> bool {
         self.head_stop.is_requested() || self.feeders_stop.is_requested()
+    }
+
+    /// Where the general stop stands.
+    pub fn stop_state(&self) -> StopState {
+        let (head, feeders) = (
+            self.head_stop.is_requested(),
+            self.feeders_stop.is_requested(),
+        );
+        if head || feeders {
+            StopState::NotArrived { head, feeders }
+        } else if self.stop_asked {
+            StopState::Held
+        } else {
+            StopState::Idle
+        }
+    }
+
+    /// To be called as time passes (`now_s` in seconds): a stop that has not arrived is sent again every `STOP_RETRY_S` without anybody pressing anything. Gives whether it is still
+    /// on its way.
+    pub fn retry_stop(&mut self, now_s: f64) -> bool {
+        if !self.stop_pending() {
+            self.last_retry = None;
+            return false;
+        }
+        if self.last_retry.is_none_or(|t| now_s - t >= STOP_RETRY_S) {
+            self.last_retry = Some(now_s);
+            self.ask();
+        }
+        self.stop_pending()
     }
 
     /// The stops that reached a node since the bench was made.
@@ -351,6 +405,9 @@ impl Bench {
         let _ = self.head.acknowledge_node();
         let _ = self.feeders.acknowledge();
         self.ask();
+        if !self.held() && !self.stop_pending() {
+            self.stop_asked = false;
+        }
     }
 
     /// Lowers (or raises) the second nozzle of the head, as if the machine had.
