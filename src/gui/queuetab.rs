@@ -427,7 +427,7 @@ impl QueueTab {
         let (Some(file), Some(program)) = (self.file_path(lang), self.program_path(lang)) else {
             return false;
         };
-        let mut args = vec!["queue-run".to_string(), file];
+        let mut args = vec!["queue-run".to_string(), file.clone()];
         args.extend(self.settings_args());
         args.extend(Self::lang_args(lang));
         let log = std::env::temp_dir().join(format!(
