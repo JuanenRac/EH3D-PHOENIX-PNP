@@ -93,6 +93,12 @@ pub struct Target {
     pub retries: u32,
     /// Whether the common client may look for the server on the local network (off unless asked).
     pub mdns: bool,
+    /// The key of this station on the server (`eh3dst_...`, sent with a login; empty: none), plain HTTP to an address outside the local network (off), and for an
+    /// `https://` address the fingerprints of the certificate of the server (comma-separated) and whether only those are taken (on).
+    pub station_key: String,
+    pub plain_any_host: bool,
+    pub tls_pin: String,
+    pub tls_pinning: bool,
 }
 
 /// Whether an id can go into a path as it is: letters, digits, `_` and `-`, up to 64.
@@ -114,11 +120,13 @@ impl Target {
     ) -> Result<Target, String> {
         let address = address.trim().trim_end_matches('/');
         let address = address.strip_prefix("http://").unwrap_or(address);
+        // an https:// address is reached over TLS with the certificate of the server pinned (server_tls_pin); the scheme stays in the address
+        let (scheme, address) = match address.get(..8) {
+            Some(head) if head.eq_ignore_ascii_case("https://") => ("https://", &address[8..]),
+            _ => ("", address),
+        };
         if address.is_empty() {
             return Err("server_address is empty: say where the server is (host:port)".into());
-        }
-        if address.starts_with("https://") {
-            return Err("server_address is an https address: this program speaks plain HTTP (use the address of the server on the local network)".into());
         }
         if address.contains(['/', ' ', '\r', '\n']) {
             return Err("server_address is a host and a port, such as 192.168.0.180:18200".into());
@@ -135,7 +143,7 @@ impl Target {
             return Err("server_token has a line break".into());
         }
         Ok(Target {
-            address: address.to_string(),
+            address: format!("{scheme}{address}"),
             token: token.to_string(),
             machine: machine.to_string(),
             timeout_s,
@@ -143,7 +151,26 @@ impl Target {
             attempts,
             retries: sc::settings::DEFAULT_RETRIES,
             mdns: false,
+            station_key: String::new(),
+            plain_any_host: false,
+            tls_pin: String::new(),
+            tls_pinning: true,
         })
+    }
+
+    /// The same target with the key of this station and the keys of the secure link.
+    pub fn with_secure(
+        mut self,
+        station_key: &str,
+        plain_any_host: bool,
+        tls_pin: &str,
+        tls_pinning: bool,
+    ) -> Target {
+        self.station_key = station_key.trim().to_string();
+        self.plain_any_host = plain_any_host;
+        self.tls_pin = tls_pin.trim().to_string();
+        self.tls_pinning = tls_pinning;
+        self
     }
 
     /// The same target with the retries of the link (0 to 5) and the search on the local network.
@@ -184,7 +211,15 @@ pub fn target_for(cfg: &MachineConfig, sim: bool) -> Result<Target, String> {
         cfg.server_poll_ms.into(),
         cfg.server_attempts,
     )
-    .map(|t| t.with_link(cfg.server_retries, cfg.server_mdns))
+    .map(|t| {
+        t.with_link(cfg.server_retries, cfg.server_mdns)
+            .with_secure(
+                &cfg.server_station_key,
+                cfg.server_plain_any_host,
+                &cfg.server_tls_pin,
+                cfg.server_tls_pinning,
+            )
+    })
 }
 
 /// The machine of the target, over the server in memory (`sim`) or over the link of the common client, which tries a request again by itself (so the request is not tried again here).
@@ -227,6 +262,18 @@ pub fn link_settings(target: &Target) -> Result<sc::Settings, String> {
         if target.mdns { "on" } else { "off" },
     )?;
     set(&mut s, "server_max_answer_mib", "1")?;
+    set(&mut s, "server_station_key", &target.station_key)?;
+    set(
+        &mut s,
+        "server_plain_any_host",
+        if target.plain_any_host { "on" } else { "off" },
+    )?;
+    set(&mut s, "server_tls_pin", &target.tls_pin)?;
+    set(
+        &mut s,
+        "server_tls_pinning",
+        if target.tls_pinning { "on" } else { "off" },
+    )?;
     Ok(s)
 }
 
@@ -284,7 +331,7 @@ pub struct ScLink {
 }
 
 impl ScLink {
-    /// The link to the server of the target, over plain HTTP/1.1.
+    /// The link to the server of the target: HTTPS with the certificate pinned for an `https://` address, else plain HTTP/1.1.
     pub fn new(target: &Target) -> Result<ScLink, String> {
         Ok(ScLink {
             client: sc::Client::connect(link_settings(target)?),

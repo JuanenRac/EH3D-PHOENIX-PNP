@@ -205,7 +205,8 @@ fn the_address_the_machine_and_the_token_are_checked_before_anything_is_sent() {
         ("host:1", "", ""),
         ("host:1", "", "a/b"),
         ("host:1", "", "a b"),
-        ("https://host:1", "", "m1"),
+        ("https://h :1", "", "m1"),
+        ("https://host:1/api", "", "m1"),
         ("host:1/api", "", "m1"),
         ("host:1", "a\nb", "m1"),
     ] {
@@ -1076,6 +1077,33 @@ fn the_settings_of_the_link_follow_the_target_and_hide_the_token() {
     assert_eq!(link_settings(&t).unwrap().server_retries, 2);
     let t = Target::new("h:1", "a b", "m1", 5.0, 50, 1).unwrap();
     assert!(link_settings(&t).unwrap_err().contains("server_token"));
+}
+
+#[test]
+fn the_key_of_the_station_and_the_secure_link_reach_the_settings_of_the_client() {
+    let cfg = MachineConfig::parse(&format!(
+        "mode = server\nserver_address = HTTPS://192.0.2.10:18443\nserver_machine = m1\nserver_station_key = eh3dst_bench\nserver_plain_any_host = on\nserver_tls_pin = {}\nserver_tls_pinning = off\n",
+        "AB:".repeat(31) + "AB"
+    ))
+    .unwrap();
+    assert_eq!(cfg.server_tls_pin, "ab".repeat(32));
+    let t = eh3d_phoenix_pnp::server::target_for(&cfg, false).unwrap();
+    assert_eq!(t.address, "https://192.0.2.10:18443");
+    let s = link_settings(&t).unwrap();
+    assert_eq!(s.server_address, "https://192.0.2.10:18443");
+    assert_eq!(s.server_station_key.expose(), "eh3dst_bench");
+    assert_eq!(s.server_tls_pin, vec!["ab".repeat(32)]);
+    assert!(s.server_plain_any_host && !s.server_tls_pinning);
+    assert!(!format!("{s:?}").contains("eh3dst_bench"));
+    // the defaults: no key, plain HTTP only to the local network, the certificate pinned
+    let d = MachineConfig::default();
+    assert!(d.server_station_key.is_empty() && !d.server_plain_any_host && d.server_tls_pinning);
+    // a bad key is refused without being written in the message
+    let e = MachineConfig::parse("server_station_key = secret-word\n")
+        .unwrap_err()
+        .to_string();
+    assert!(!e.contains("secret-word"), "{e}");
+    assert!(MachineConfig::parse("server_tls_pin = 1234\n").is_err());
 }
 
 #[test]

@@ -40,6 +40,20 @@ pub fn settings_of(cfg: &MachineConfig) -> Result<sc::Settings, String> {
     )?;
     put("server_retries", &cfg.server_retries.to_string())?;
     put("server_mdns", if cfg.server_mdns { "on" } else { "off" })?;
+    put("server_station_key", &cfg.server_station_key)?;
+    put(
+        "server_plain_any_host",
+        if cfg.server_plain_any_host {
+            "on"
+        } else {
+            "off"
+        },
+    )?;
+    put("server_tls_pin", &cfg.server_tls_pin)?;
+    put(
+        "server_tls_pinning",
+        if cfg.server_tls_pinning { "on" } else { "off" },
+    )?;
     Ok(s)
 }
 
@@ -51,6 +65,10 @@ pub fn apply_to(cfg: &mut MachineConfig, s: &sc::Settings) {
     cfg.server_timeout_s = s.server_timeout_s as f64;
     cfg.server_retries = s.server_retries;
     cfg.server_mdns = s.server_mdns;
+    cfg.server_station_key = s.server_station_key.expose().to_string();
+    cfg.server_plain_any_host = s.server_plain_any_host;
+    cfg.server_tls_pin = s.server_tls_pin.join(",");
+    cfg.server_tls_pinning = s.server_tls_pinning;
     cfg.mode = if s.server_address.is_empty() {
         Mode::Local
     } else {

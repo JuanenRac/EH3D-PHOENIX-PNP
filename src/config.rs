@@ -21,7 +21,7 @@ pub const MAX_CONFIG_BYTES: usize = 262_144;
 const MAX_LINE_CHARS: usize = 4096;
 
 /// Every key that the file knows, in the order of the example `examples/machine.cfg`.
-pub const KEYS: [&str; 280] = [
+pub const KEYS: [&str; 284] = [
     "schema_version",
     "language",
     "max_file_bytes",
@@ -221,6 +221,10 @@ pub const KEYS: [&str; 280] = [
     "server_attempts",
     "server_retries",
     "server_mdns",
+    "server_station_key",
+    "server_plain_any_host",
+    "server_tls_pin",
+    "server_tls_pinning",
     "nozzle_z_tol_mm",
     "tape_pitch_tol_mm",
     "shift_minutes",
@@ -787,6 +791,13 @@ pub struct MachineConfig {
     /// How many more times the link to the EH3D server tries a request that failed on the network (0 to 5), and whether it may look for the server on the local network (off by default).
     pub server_retries: u32,
     pub server_mdns: bool,
+    /// The key of this station on the server (`eh3dst_...`, write-only like the token: the login sends it so the server counts it as made at the workshop; empty: none).
+    pub server_station_key: String,
+    /// Plain HTTP also to an address outside the local network (off: only this computer and private addresses).
+    pub server_plain_any_host: bool,
+    /// With an `https://` address: the SHA-256 fingerprints of the certificate of the server (comma-separated) and whether only those are taken (on).
+    pub server_tls_pin: String,
+    pub server_tls_pinning: bool,
     /// The most that the height of a nozzle may differ from the mean of the nozzles before `nozzle-zcal` calls it out of line (0.001 to 1 mm).
     pub nozzle_z_tol_mm: f64,
     /// The most that the pitch of a tape feeder may differ from the pitch its package asks for before `tape-check` refuses it (0 to 2 mm).
@@ -1137,6 +1148,10 @@ impl Default for MachineConfig {
             server_attempts: 3,
             server_retries: 2,
             server_mdns: false,
+            server_station_key: String::new(),
+            server_plain_any_host: false,
+            server_tls_pin: String::new(),
+            server_tls_pinning: true,
             nozzle_z_tol_mm: 0.02,
             tape_pitch_tol_mm: 0.05,
             shift_minutes: 480,
@@ -1890,6 +1905,32 @@ impl MachineConfig {
                 self.server_retries = int(line, key, v, 0, i64::from(SERVER_RETRIES_MAX))? as u32
             }
             "server_mdns" => self.server_mdns = flag(line, key, v)?,
+            "server_station_key" => {
+                let k = server_text(line, key, v, 200)?;
+                if !k.is_empty() && (!k.starts_with("eh3dst_") || k.contains(' ')) {
+                    return Err(bad(
+                        line,
+                        key,
+                        "***",
+                        "the key of a station (eh3dst_...) with no space",
+                    ));
+                }
+                self.server_station_key = k
+            }
+            "server_plain_any_host" => self.server_plain_any_host = flag(line, key, v)?,
+            "server_tls_pin" => {
+                let mut link = eh3d_serverclient::Settings::default();
+                link.set("server_tls_pin", v).map_err(|_| {
+                    bad(
+                        line,
+                        key,
+                        v,
+                        "SHA-256 fingerprints of 64 hexadecimal digits, comma-separated, up to 4",
+                    )
+                })?;
+                self.server_tls_pin = link.server_tls_pin.join(",")
+            }
+            "server_tls_pinning" => self.server_tls_pinning = flag(line, key, v)?,
             "nozzle_z_tol_mm" => self.nozzle_z_tol_mm = n(0.001, 1.0)?,
             "tape_pitch_tol_mm" => self.tape_pitch_tol_mm = n(0.0, 2.0)?,
             "shift_minutes" => self.shift_minutes = int(line, key, v, 30, 1440)? as u32,
