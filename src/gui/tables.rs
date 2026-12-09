@@ -1,3 +1,8 @@
+// =============================================================================
+// EH3D-PHOENIX-PNP - src/gui/tables.rs
+// Copyright (C) 2026 JuanenRac (Electro Hobby 3D) <electrohobby3d@gmail.com>
+// GPL-3.0-or-later - see LICENSE
+// =============================================================================
 // EH3D-PHOENIX-PNP - the tables of the window.
 // Copyright (C) 2026 JuanenRac (Electro Hobby 3D). GPL-3.0-or-later.
 //! The rows of the tables of the window (the plan, the parts, the feeders, the kinds of part), how they are sorted, and the selection that the tables and the view share: a part chosen

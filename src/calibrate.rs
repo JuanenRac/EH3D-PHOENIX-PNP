@@ -1,3 +1,8 @@
+// =============================================================================
+// EH3D-PHOENIX-PNP - src/calibrate.rs
+// Copyright (C) 2026 JuanenRac (Electro Hobby 3D) <electrohobby3d@gmail.com>
+// GPL-3.0-or-later - see LICENSE
+// =============================================================================
 //! The calibrations that turn measurements of a real machine into settings of the configuration: the camera (how its picture lies on the machine) and the nozzle (how far the tip is from
 //! the axis it turns about). Both take points that a person measured and give the values of the keys to write in the file of the machine, with how well the points agree with them.
 //! Nothing here moves a machine.

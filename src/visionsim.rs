@@ -1,3 +1,8 @@
+// =============================================================================
+// EH3D-PHOENIX-PNP - src/visionsim.rs
+// Copyright (C) 2026 JuanenRac (Electro Hobby 3D) <electrohobby3d@gmail.com>
+// GPL-3.0-or-later - see LICENSE
+// =============================================================================
 // EH3D-PHOENIX-PNP - readings made by the simulated camera, to try the checks of the parts and of the fiducials.
 // Copyright (C) 2026 JuanenRac (Electro Hobby 3D). GPL-3.0-or-later.
 //! `part-inspect` and `fiducial-check` judge readings that a camera gave. Without a machine there are no readings, so this makes them: for every part it draws the picture that a camera

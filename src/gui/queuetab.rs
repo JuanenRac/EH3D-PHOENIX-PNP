@@ -1,3 +1,8 @@
+// =============================================================================
+// EH3D-PHOENIX-PNP - src/gui/queuetab.rs
+// Copyright (C) 2026 JuanenRac (Electro Hobby 3D) <electrohobby3d@gmail.com>
+// GPL-3.0-or-later - see LICENSE
+// =============================================================================
 // EH3D-PHOENIX-PNP - the queue of jobs in the window, without the window.
 // Copyright (C) 2026 JuanenRac (Electro Hobby 3D). GPL-3.0-or-later.
 //! What the Queue tool does besides drawing: the file of the queue is read and shown as a list of jobs, and the buttons add a job, check the plans, confirm the plan of a job, skip, reset,

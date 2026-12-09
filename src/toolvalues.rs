@@ -1,3 +1,8 @@
+// =============================================================================
+// EH3D-PHOENIX-PNP - src/toolvalues.rs
+// Copyright (C) 2026 JuanenRac (Electro Hobby 3D) <electrohobby3d@gmail.com>
+// GPL-3.0-or-later - see LICENSE
+// =============================================================================
 // EH3D-PHOENIX-PNP - the values that the forms of the tools start from, and how they are kept in the configuration.
 // Copyright (C) 2026 JuanenRac (Electro Hobby 3D). GPL-3.0-or-later.
 //! The tolerances of the parts diff, the distance and the number of pairs of the board statistics, the most plans of the search for the places of the feeders, the number of runs and the steps of

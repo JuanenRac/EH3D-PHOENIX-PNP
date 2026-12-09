@@ -1,3 +1,8 @@
+// =============================================================================
+// EH3D-PHOENIX-PNP - src/gui/settings.rs
+// Copyright (C) 2026 JuanenRac (Electro Hobby 3D) <electrohobby3d@gmail.com>
+// GPL-3.0-or-later - see LICENSE
+// =============================================================================
 // EH3D-PHOENIX-PNP - what the window remembers between runs.
 // Copyright (C) 2026 JuanenRac (Electro Hobby 3D). GPL-3.0-or-later.
 //! The settings of the window that belong to the person and not to the machine: the language, the theme, the layers of the view, the folder for the files that are written, the folder

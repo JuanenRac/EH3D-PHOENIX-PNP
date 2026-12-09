@@ -1,3 +1,8 @@
+// =============================================================================
+// EH3D-PHOENIX-PNP - src/rotation.rs
+// Copyright (C) 2026 JuanenRac (Electro Hobby 3D) <electrohobby3d@gmail.com>
+// GPL-3.0-or-later - see LICENSE
+// =============================================================================
 //! Angles: the correction of the rotation of the parts by package (a footprint drawn at another angle than the tape holds it), and the way a nozzle turns from one angle to another
 //! when its turn is limited.
 

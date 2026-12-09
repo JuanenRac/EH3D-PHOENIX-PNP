@@ -1,3 +1,8 @@
+// =============================================================================
+// EH3D-PHOENIX-PNP - src/tips.rs
+// Copyright (C) 2026 JuanenRac (Electro Hobby 3D) <electrohobby3d@gmail.com>
+// GPL-3.0-or-later - see LICENSE
+// =============================================================================
 //! The nozzle tips that a package accepts. A rule says that the packages that match a pattern can be picked with any of a list of tips, the preferred one first; a part whose catalog row
 //! names a tip keeps that tip (the one tip it accepts). The planner then chooses, for every kind of part, one tip of its list so that the machine needs as few different tips as it can,
 //! which is as few changes of tip as it can, and where several choices need as many tips as each other the preferred one wins. With `tip_compat_mode = preferred` every kind just takes

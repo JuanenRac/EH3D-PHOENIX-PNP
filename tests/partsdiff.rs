@@ -1,3 +1,8 @@
+// =============================================================================
+// EH3D-PHOENIX-PNP - tests/partsdiff.rs
+// Copyright (C) 2026 JuanenRac (Electro Hobby 3D) <electrohobby3d@gmail.com>
+// GPL-3.0-or-later - see LICENSE
+// =============================================================================
 //! What changed between two tables of parts: each kind of change, the tolerances, the angles that are the same turn, damaged input, the report and `parts-diff`.
 
 use eh3d_phoenix_pnp::error::Code;

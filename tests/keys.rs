@@ -1,3 +1,8 @@
+// =============================================================================
+// EH3D-PHOENIX-PNP - tests/keys.rs
+// Copyright (C) 2026 JuanenRac (Electro Hobby 3D) <electrohobby3d@gmail.com>
+// GPL-3.0-or-later - see LICENSE
+// =============================================================================
 //! Every key of the settings: it is in the list, in the documented example with a value that is valid, checked when it is read (only the keys that take a name or a list take any text), refused
 //! when it is written twice, and a key that is not in the list is refused with its line.
 

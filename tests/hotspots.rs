@@ -1,3 +1,8 @@
+// =============================================================================
+// EH3D-PHOENIX-PNP - tests/hotspots.rs
+// Copyright (C) 2026 JuanenRac (Electro Hobby 3D) <electrohobby3d@gmail.com>
+// GPL-3.0-or-later - see LICENSE
+// =============================================================================
 //! Which feeders give the trouble when the same job is run many times on the simulated machine: the picks, the failed picks, the runs in which a feeder was switched off, the parts put aside, the
 //! order of the feeders, the text, the table and `simulate-hotspots`.
 

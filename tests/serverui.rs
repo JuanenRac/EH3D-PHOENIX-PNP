@@ -1,3 +1,8 @@
+// =============================================================================
+// EH3D-PHOENIX-PNP - tests/serverui.rs
+// Copyright (C) 2026 JuanenRac (Electro Hobby 3D) <electrohobby3d@gmail.com>
+// GPL-3.0-or-later - see LICENSE
+// =============================================================================
 //! The server panel of the window, without the window: the settings of the program are what the panel of `eh3d-view` shows, what it gives back when they are applied goes to the
 //! configuration and to the file of settings (never the token), and a login is made and ended on a server in memory.
 

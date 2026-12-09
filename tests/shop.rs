@@ -1,3 +1,8 @@
+// =============================================================================
+// EH3D-PHOENIX-PNP - tests/shop.rs
+// Copyright (C) 2026 JuanenRac (Electro Hobby 3D) <electrohobby3d@gmail.com>
+// GPL-3.0-or-later - see LICENSE
+// =============================================================================
 //! The commands of the shop floor: job-fingerprint, serial-sign, serial-verify, shift-plan, head-split, footprint-check, reject-report, retry-policy, clearance, bom-cost, lot-age and
 //! server-discover. Each is run as the person runs it, with the files of `examples/`, and says what its module says; none of them writes over a file or prints a key.
 

@@ -1,3 +1,8 @@
+// =============================================================================
+// EH3D-PHOENIX-PNP - tests/private_corpus.rs
+// Copyright (C) 2026 JuanenRac (Electro Hobby 3D) <electrohobby3d@gmail.com>
+// GPL-3.0-or-later - see LICENSE
+// =============================================================================
 //! The same ten damaged copies, made from files of a private folder of samples, and the damaged files that were made from them beforehand. The folder is named by the environment variable
 //! `EH3D_CORPUS`; without it every test here is ignored and, if it is run anyway, says `SKIPPED` and passes
 //! (or fails when `EH3D_CORPUS_REQUIRED` is set). With the folder named, a test that reads no sample, or meets a file it cannot read, fails. Nothing in the folder is copied into the repository, and a failure says only the

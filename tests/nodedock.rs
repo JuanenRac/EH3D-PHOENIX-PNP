@@ -1,3 +1,8 @@
+// =============================================================================
+// EH3D-PHOENIX-PNP - tests/nodedock.rs
+// Copyright (C) 2026 JuanenRac (Electro Hobby 3D) <electrohobby3d@gmail.com>
+// GPL-3.0-or-later - see LICENSE
+// =============================================================================
 //! The panels of the slots and of the nodes, without a screen: they are in the frame, hidden at the start, named in the eight languages and reachable from the menus; the arrangement a person
 //! saved before they existed still loads; and the bench behind them (a head node and a feeder node that are made up, the banks and the holds) behaves as the rules say.
 

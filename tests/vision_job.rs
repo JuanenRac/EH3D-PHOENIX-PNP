@@ -1,3 +1,8 @@
+// =============================================================================
+// EH3D-PHOENIX-PNP - tests/vision_job.rs
+// Copyright (C) 2026 JuanenRac (Electro Hobby 3D) <electrohobby3d@gmail.com>
+// GPL-3.0-or-later - see LICENSE
+// =============================================================================
 //! The vision in the job and on the command line: the simulated camera measures a picture of each part (`vision = pipeline`), the failures of the vision are looks without a reading with their
 //! own codes, the job saved in the middle resumes with the same readings, and `vision-test` and `simulate --vision` run as a person would run them.
 

@@ -1,3 +1,8 @@
+// =============================================================================
+// EH3D-PHOENIX-PNP - src/feeders.rs
+// Copyright (C) 2026 JuanenRac (Electro Hobby 3D) <electrohobby3d@gmail.com>
+// GPL-3.0-or-later - see LICENSE
+// =============================================================================
 //! The feeders of the machine: each holds one kind of part at a known place, and runs out.
 
 use crate::parts::{detect_delimiter, read_records, Part, Side};

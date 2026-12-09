@@ -1,3 +1,8 @@
+// =============================================================================
+// EH3D-PHOENIX-PNP - src/model.rs
+// Copyright (C) 2026 JuanenRac (Electro Hobby 3D) <electrohobby3d@gmail.com>
+// GPL-3.0-or-later - see LICENSE
+// =============================================================================
 //! The parts of a machine as traits, without any input or output: a machine that moves, nozzles that hold a part, feeders that advance, an actuator, a camera under the nozzle and a
 //! driver. The simulator in `sim` implements them; a real machine would implement them with a driver, and nothing in the planner or in the job would change.
 

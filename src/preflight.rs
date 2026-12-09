@@ -1,3 +1,8 @@
+// =============================================================================
+// EH3D-PHOENIX-PNP - src/preflight.rs
+// Copyright (C) 2026 JuanenRac (Electro Hobby 3D) <electrohobby3d@gmail.com>
+// GPL-3.0-or-later - see LICENSE
+// =============================================================================
 //! The checks before a job: everything that can be found out without moving anything. Each finding has a severity, a message and the thing it is about (a part, a feeder or a setting),
 //! so that a window can point at it. A job should not be started while there is an error.
 

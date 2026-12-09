@@ -1,3 +1,8 @@
+// =============================================================================
+// EH3D-PHOENIX-PNP - tests/revision.rs
+// Copyright (C) 2026 JuanenRac (Electro Hobby 3D) <electrohobby3d@gmail.com>
+// GPL-3.0-or-later - see LICENSE
+// =============================================================================
 //! The revision of a shared table: a token of its content, a write that is refused when the file changed since it was read, no half-written file, and the command that uses it.
 
 use eh3d_phoenix_pnp::revision::{is_token, read, replace, token_of, TOKEN_CHARS};

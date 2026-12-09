@@ -1,3 +1,8 @@
+// =============================================================================
+// EH3D-PHOENIX-PNP - tests/asmexport.rs
+// Copyright (C) 2026 JuanenRac (Electro Hobby 3D) <electrohobby3d@gmail.com>
+// GPL-3.0-or-later - see LICENSE
+// =============================================================================
 //! The parts in the shapes that assemblers and other programs ask for: the columns, the units, the sides, the order, what is read back, and `export-assembler`.
 
 use eh3d_phoenix_pnp::asmexport::{count, write, Format, Sides, Unit};

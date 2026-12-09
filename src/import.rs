@@ -1,3 +1,8 @@
+// =============================================================================
+// EH3D-PHOENIX-PNP - src/import.rs
+// Copyright (C) 2026 JuanenRac (Electro Hobby 3D) <electrohobby3d@gmail.com>
+// GPL-3.0-or-later - see LICENSE
+// =============================================================================
 //! The import of a position file from a CAD program: a generic centroid CSV whose columns are named by a map file, the text of positions of EAGLE and the `.pos` text of KiCad. Whatever the
 //! format, the result is the same: parts in millimetres with a reference that no other part has, an angle from 0 up to 360, the side, and the parts that are marked as not to be mounted
 //! kept apart. `Imported::to_csv` writes them as the table of parts that the rest of the program reads (`ref,val,package,x,y,rot,side,dnp`).

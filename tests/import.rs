@@ -1,3 +1,8 @@
+// =============================================================================
+// EH3D-PHOENIX-PNP - tests/import.rs
+// Copyright (C) 2026 JuanenRac (Electro Hobby 3D) <electrohobby3d@gmail.com>
+// GPL-3.0-or-later - see LICENSE
+// =============================================================================
 //! The import of a position file: a centroid CSV with a map of its columns, the text of EAGLE and the `.pos` of KiCad; units, the bottom side, parts not to be mounted, ranges of references,
 //! the errors with their code and line, the settings, and the command `import-centroid`. The samples are small ones made up here; the expected numbers were worked out by hand.
 

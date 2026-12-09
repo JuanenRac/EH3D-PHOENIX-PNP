@@ -1,3 +1,8 @@
+// =============================================================================
+// EH3D-PHOENIX-PNP - src/shiftoee.rs
+// Copyright (C) 2026 JuanenRac (Electro Hobby 3D) <electrohobby3d@gmail.com>
+// GPL-3.0-or-later - see LICENSE
+// =============================================================================
 // EH3D-PHOENIX-PNP - how much of a shift the machine makes good boards, as the overall equipment effectiveness.
 // Copyright (C) 2026 JuanenRac (Electro Hobby 3D). GPL-3.0-or-later.
 //! The overall equipment effectiveness of a shift is the product of three shares: availability (how much of the shift the machine is not stopped), performance (how close to the ideal time of the

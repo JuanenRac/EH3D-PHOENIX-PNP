@@ -1,3 +1,8 @@
+// =============================================================================
+// EH3D-PHOENIX-PNP - src/cmd_flow.rs
+// Copyright (C) 2026 JuanenRac (Electro Hobby 3D) <electrohobby3d@gmail.com>
+// GPL-3.0-or-later - see LICENSE
+// =============================================================================
 // EH3D-PHOENIX-PNP - the commands of the flow of a job that need no machine: camera-selftest, machine-template, lot-trace, export-assembler, split-job, failure-odds, pos-transform, nozzle-zcal,
 // panel-fids, import-assembler and bom-merge.
 // Copyright (C) 2026 JuanenRac (Electro Hobby 3D). GPL-3.0-or-later.

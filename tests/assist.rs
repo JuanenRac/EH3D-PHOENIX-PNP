@@ -1,3 +1,8 @@
+// =============================================================================
+// EH3D-PHOENIX-PNP - tests/assist.rs
+// Copyright (C) 2026 JuanenRac (Electro Hobby 3D) <electrohobby3d@gmail.com>
+// GPL-3.0-or-later - see LICENSE
+// =============================================================================
 //! The guided manual mode: the order of the walk, the check of each reference, skip and back, the checklist that can be read again, and the words in the eight languages. No machine is involved.
 
 use eh3d_phoenix_pnp::assist::{feedback, prompt, Answer, Assist, Order, Status};

@@ -1,3 +1,8 @@
+// =============================================================================
+// EH3D-PHOENIX-PNP - tests/nozzlelife.rs
+// Copyright (C) 2026 JuanenRac (Electro Hobby 3D) <electrohobby3d@gmail.com>
+// GPL-3.0-or-later - see LICENSE
+// =============================================================================
 //! The use of the nozzle tips: the file that keeps it, what a job adds to it, the warning level, and the commands `nozzle-life` and `simulate --nozzle-life`.
 
 use eh3d_phoenix_pnp::catalog::Catalog;

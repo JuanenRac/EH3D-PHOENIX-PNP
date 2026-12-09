@@ -1,3 +1,8 @@
+// =============================================================================
+// EH3D-PHOENIX-PNP - tests/vision.rs
+// Copyright (C) 2026 JuanenRac (Electro Hobby 3D) <electrohobby3d@gmail.com>
+// GPL-3.0-or-later - see LICENSE
+// =============================================================================
 //! The vision pipeline on pictures made in memory: the numbers of the small pictures are worked out by hand, the turned rectangle was recalculated with a second program that does not share
 //! any code with this one, and the failures, the settings and the simulated camera follow. None of it needs a screen or a camera.
 

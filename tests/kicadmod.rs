@@ -1,3 +1,8 @@
+// =============================================================================
+// EH3D-PHOENIX-PNP - tests/kicadmod.rs
+// Copyright (C) 2026 JuanenRac (Electro Hobby 3D) <electrohobby3d@gmail.com>
+// GPL-3.0-or-later - see LICENSE
+// =============================================================================
 //! The size of the body of a package read from a footprint file of KiCad: the drawing of the body, the courtyard that stands in for it, the old format, the damaged files, the limits, the
 //! row of the table of packages and the command `package-kicad`.
 

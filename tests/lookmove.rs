@@ -1,3 +1,8 @@
+// =============================================================================
+// EH3D-PHOENIX-PNP - tests/lookmove.rs
+// Copyright (C) 2026 JuanenRac (Electro Hobby 3D) <electrohobby3d@gmail.com>
+// GPL-3.0-or-later - see LICENSE
+// =============================================================================
 //! Look, move, look again: it converges on a good camera, no step is ever longer than the cap, a look that gets worse can only make the steps smaller, a camera that cannot be read stops it
 //! with no move, and the settings that drive it are in the file of the settings.
 

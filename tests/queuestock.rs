@@ -1,3 +1,8 @@
+// =============================================================================
+// EH3D-PHOENIX-PNP - tests/queuestock.rs
+// Copyright (C) 2026 JuanenRac (Electro Hobby 3D) <electrohobby3d@gmail.com>
+// GPL-3.0-or-later - see LICENSE
+// =============================================================================
 //! Whether the feeders hold enough parts for the jobs of a queue, one after the other: the running total, the job in which a reel runs out, the kinds nobody holds, feeders that are off, and `queue-stock`.
 
 use eh3d_phoenix_pnp::feeding::{from_csv as feeders_from_csv, FeederSpec};

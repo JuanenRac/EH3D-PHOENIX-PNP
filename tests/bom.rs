@@ -1,3 +1,8 @@
+// =============================================================================
+// EH3D-PHOENIX-PNP - tests/bom.rs
+// Copyright (C) 2026 JuanenRac (Electro Hobby 3D) <electrohobby3d@gmail.com>
+// GPL-3.0-or-later - see LICENSE
+// =============================================================================
 //! The bill of materials: how it is read, how it is checked against the parts of a board, its code and the command `bom-check`.
 
 use eh3d_phoenix_pnp::bom::{compare, normalize_value, Bom, MAX_BOM_ROWS};

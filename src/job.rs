@@ -1,3 +1,8 @@
+// =============================================================================
+// EH3D-PHOENIX-PNP - src/job.rs
+// Copyright (C) 2026 JuanenRac (Electro Hobby 3D) <electrohobby3d@gmail.com>
+// GPL-3.0-or-later - see LICENSE
+// =============================================================================
 //! A job: a plan carried out, step by step, on the simulated machine. The job is a list of small steps (pick the part of a nozzle, place the part of a nozzle); each step does one thing and
 //! says what comes next, and almost nothing is kept besides the cursor and the state of the parts, so a job can be paused, taken one step at a time, saved, and resumed later in
 //! a new process, and it goes on from the same place with the same failures.

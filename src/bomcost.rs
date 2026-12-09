@@ -1,3 +1,8 @@
+// =============================================================================
+// EH3D-PHOENIX-PNP - src/bomcost.rs
+// Copyright (C) 2026 JuanenRac (Electro Hobby 3D) <electrohobby3d@gmail.com>
+// GPL-3.0-or-later - see LICENSE
+// =============================================================================
 // EH3D-PHOENIX-PNP - what the bill of materials of a run costs, from a table of prices with price breaks.
 // Copyright (C) 2026 JuanenRac (Electro Hobby 3D). GPL-3.0-or-later.
 //! A supplier sells a part cheaper by the hundred than by the piece, and not at all below a minimum. A table of prices `part_number|value[,package],price[,qty_from]` gives, for a part, the

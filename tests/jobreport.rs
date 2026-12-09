@@ -1,3 +1,8 @@
+// =============================================================================
+// EH3D-PHOENIX-PNP - tests/jobreport.rs
+// Copyright (C) 2026 JuanenRac (Electro Hobby 3D) <electrohobby3d@gmail.com>
+// GPL-3.0-or-later - see LICENSE
+// =============================================================================
 //! The report of a job as a file to keep: what each feeder gave and what became of its parts, the life of the nozzle tips with what the job added to it, the warnings, and the same in the
 //! text, the page of HTML, the CSV and the JSON. The command writes them with `simulate --report-html`, `--report-text`, `--report` and `--report-csv` beside `--nozzle-life`.
 

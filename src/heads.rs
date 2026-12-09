@@ -1,3 +1,8 @@
+// =============================================================================
+// EH3D-PHOENIX-PNP - src/heads.rs
+// Copyright (C) 2026 JuanenRac (Electro Hobby 3D) <electrohobby3d@gmail.com>
+// GPL-3.0-or-later - see LICENSE
+// =============================================================================
 //! Machines with more than one head. Each head has its own nozzles, its own place with respect to the frame of the machine (an offset) and its own camera, and moves on its own; the
 //! feeders are shared, and a feeder serves one head at a time. The planner splits the parts between the heads, plans each head as a machine of its own, and the clock of the machine
 //! puts the plans side by side: a head that reaches a feeder that another head is using waits.

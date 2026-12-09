@@ -1,3 +1,8 @@
+// =============================================================================
+// EH3D-PHOENIX-PNP - tests/flow2.rs
+// Copyright (C) 2026 JuanenRac (Electro Hobby 3D) <electrohobby3d@gmail.com>
+// GPL-3.0-or-later - see LICENSE
+// =============================================================================
 //! The height of the nozzle tips, the marks of the boards of a panel, the tapes checked step by step, the effectiveness of a shift, the position files of assemblers and the bills of materials
 //! of several boards added up: the library of each one, its command, and boards made by chance on a fixed seed (the numbers are the same on every run; a failure names its seed).
 

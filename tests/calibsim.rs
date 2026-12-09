@@ -1,3 +1,8 @@
+// =============================================================================
+// EH3D-PHOENIX-PNP - tests/calibsim.rs
+// Copyright (C) 2026 JuanenRac (Electro Hobby 3D) <electrohobby3d@gmail.com>
+// GPL-3.0-or-later - see LICENSE
+// =============================================================================
 //! The calibration of the camera tried on a camera that is made up: the sightings, the fit, how far it is from the truth, and `camera-selftest`.
 
 use eh3d_phoenix_pnp::calibrate::{calibrate_camera, parse_camera_points};

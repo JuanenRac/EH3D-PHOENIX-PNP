@@ -1,3 +1,8 @@
+// =============================================================================
+// EH3D-PHOENIX-PNP - tests/exitcodes.rs
+// Copyright (C) 2026 JuanenRac (Electro Hobby 3D) <electrohobby3d@gmail.com>
+// GPL-3.0-or-later - see LICENSE
+// =============================================================================
 //! The exit code 2 for a check that is not passed, command by command: each command that verifies something ends with 2 when what it verifies is not so, with 1 when it could not be run (a
 //! file that is not there, a wrong option), and with 0 when all is well. Every file is made up here or one of `examples/`; nothing is random.
 

@@ -1,3 +1,8 @@
+// =============================================================================
+// EH3D-PHOENIX-PNP - tests/pattern.rs
+// Copyright (C) 2026 JuanenRac (Electro Hobby 3D) <electrohobby3d@gmail.com>
+// GPL-3.0-or-later - see LICENSE
+// =============================================================================
 //! The calibration of the camera from a pattern on a grid: the file of points, the fit of the size of a pixel and of the bending of the lens, the check of the residual, the settings, the
 //! command and the tool of the window. The expected numbers are the ones of the model that made the points.
 

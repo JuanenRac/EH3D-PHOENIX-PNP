@@ -1,3 +1,8 @@
+// =============================================================================
+// EH3D-PHOENIX-PNP - src/wiring.rs
+// Copyright (C) 2026 JuanenRac (Electro Hobby 3D) <electrohobby3d@gmail.com>
+// GPL-3.0-or-later - see LICENSE
+// =============================================================================
 // EH3D-PHOENIX-PNP - the wiring sheet: what is to be connected to which pin of the controller, and the pneumatic diagram, from a driver profile.
 // Copyright (C) 2026 JuanenRac (Electro Hobby 3D). GPL-3.0-or-later.
 //! A person who builds the machine needs to know what goes where: which axis is which letter, which pin switches the pump and which the blow-off valve, and how the air runs from the pump to

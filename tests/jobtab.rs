@@ -1,3 +1,8 @@
+// =============================================================================
+// EH3D-PHOENIX-PNP - tests/jobtab.rs
+// Copyright (C) 2026 JuanenRac (Electro Hobby 3D) <electrohobby3d@gmail.com>
+// GPL-3.0-or-later - see LICENSE
+// =============================================================================
 //! The Job tab of the window without a screen: the state of every placement, the filters, the progress, the dialog of the error and its actions, the steps made for a picture and the
 //! options that choose the tab of a picture.
 

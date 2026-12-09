@@ -1,3 +1,8 @@
+// =============================================================================
+// EH3D-PHOENIX-PNP - tests/cli_all.rs
+// Copyright (C) 2026 JuanenRac (Electro Hobby 3D) <electrohobby3d@gmail.com>
+// GPL-3.0-or-later - see LICENSE
+// =============================================================================
 //! Every command of the program, given nothing, a wrong option and files that are not there, answers with an error line and the exit code 1 (or with success when it needs nothing), and never
 //! panics; the help names every command that the program has and every command of the help is one that the program knows.
 

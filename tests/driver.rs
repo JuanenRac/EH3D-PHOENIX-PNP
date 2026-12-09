@@ -1,3 +1,8 @@
+// =============================================================================
+// EH3D-PHOENIX-PNP - tests/driver.rs
+// Copyright (C) 2026 JuanenRac (Electro Hobby 3D) <electrohobby3d@gmail.com>
+// GPL-3.0-or-later - see LICENSE
+// =============================================================================
 //! The G-code driver: the profile file and its checks, the lines it writes, how it reads the answers of a controller, the Moonraker requests, the simulated controller and a session that
 //! has timeouts, retries and a stop that fails closed. Everything is played against the simulated controller; none of it has been tried on a machine.
 

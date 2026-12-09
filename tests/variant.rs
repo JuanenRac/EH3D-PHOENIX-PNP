@@ -1,3 +1,8 @@
+// =============================================================================
+// EH3D-PHOENIX-PNP - tests/variant.rs
+// Copyright (C) 2026 JuanenRac (Electro Hobby 3D) <electrohobby3d@gmail.com>
+// GPL-3.0-or-later - see LICENSE
+// =============================================================================
 //! The variant of a board: the rules of a table (`dnp`, `fit` and `set`) applied to the table of parts and to the bill of materials, the errors of the table of rules with their line, what is
 //! kept whatever the rules are (no part is lost or made twice, a second pass changes nothing) and the command `variant-build`.
 

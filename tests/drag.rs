@@ -1,3 +1,8 @@
+// =============================================================================
+// EH3D-PHOENIX-PNP - tests/drag.rs
+// Copyright (C) 2026 JuanenRac (Electro Hobby 3D) <electrohobby3d@gmail.com>
+// GPL-3.0-or-later - see LICENSE
+// =============================================================================
 //! A feeder that drags the tape by its sprocket holes: the shortest stroke is a whole number of holes and of pockets, a stroke serves as many picks as pockets it brings, the picks of a stroke
 //! lie in turn at the place and further along, a pitch that does not fit in a few picks is refused, and the numbers hold for pitches from a fixed seed. The command ends with 2 when a strip
 //! cannot be dragged.

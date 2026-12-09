@@ -1,3 +1,8 @@
+// =============================================================================
+// EH3D-PHOENIX-PNP - src/nodelink.rs
+// Copyright (C) 2026 JuanenRac (Electro Hobby 3D) <electrohobby3d@gmail.com>
+// GPL-3.0-or-later - see LICENSE
+// =============================================================================
 // EH3D-PHOENIX-PNP - the link to the nodes of the feeders and of the head.
 // Copyright (C) 2026 JuanenRac (Electro Hobby 3D). GPL-3.0-or-later.
 //! The feeder node (a chain of up to 32 feeders on a bus) and the head node (the nozzles, the pump and the valves) answer over HTTP with one line of JSON, as their `CONTRACT.md` says. This is

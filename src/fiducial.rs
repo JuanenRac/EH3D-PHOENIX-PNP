@@ -1,3 +1,8 @@
+// =============================================================================
+// EH3D-PHOENIX-PNP - src/fiducial.rs
+// Copyright (C) 2026 JuanenRac (Electro Hobby 3D) <electrohobby3d@gmail.com>
+// GPL-3.0-or-later - see LICENSE
+// =============================================================================
 //! Fiducials of a panel: marks whose designed places are in the panel file and whose real places are measured on the machine. From the pairs a transformation of the plane is fitted
 //! by least squares, and the parts are moved with it, so that a panel that was cut, glued or put in the fixture a little crooked is placed where it really is. The fit says how well
 //! the marks agree with it (the residual of each mark), and one that does not agree is refused, because a wrong mark would move every part.

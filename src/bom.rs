@@ -1,3 +1,8 @@
+// =============================================================================
+// EH3D-PHOENIX-PNP - src/bom.rs
+// Copyright (C) 2026 JuanenRac (Electro Hobby 3D) <electrohobby3d@gmail.com>
+// GPL-3.0-or-later - see LICENSE
+// =============================================================================
 //! The bill of materials of a board and its check against the parts of the board. A BOM is a CSV with a column of references (`R1, R2, R3`, `R1-R5` or one per row), and, if it has them,
 //! the value, the package, the quantity and a part number. `compare` says which references the BOM lists that the board does not have, which parts of the board the BOM leaves out, which
 //! rows give another value or package than the board, and which quantities do not add up. A part that is marked as not to be mounted may be in the BOM or not: it is never a mismatch.

@@ -1,3 +1,8 @@
+// =============================================================================
+// EH3D-PHOENIX-PNP - tests/backlash.rs
+// Copyright (C) 2026 JuanenRac (Electro Hobby 3D) <electrohobby3d@gmail.com>
+// GPL-3.0-or-later - see LICENSE
+// =============================================================================
 //! The slack of the axes of the simulated machine: the error of a move that reverses an axis, the approach from the positive side, the limits, the saved state and the settings.
 
 use eh3d_phoenix_pnp::catalog::Catalog;

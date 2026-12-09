@@ -1,3 +1,8 @@
+// =============================================================================
+// EH3D-PHOENIX-PNP - tests/feedrep.rs
+// Copyright (C) 2026 JuanenRac (Electro Hobby 3D) <electrohobby3d@gmail.com>
+// GPL-3.0-or-later - see LICENSE
+// =============================================================================
 //! The picks of a job feeder by feeder: the rates of failure, the feeders that are marked, the plan's share of each feeder and the CSV and text of the result.
 
 use eh3d_phoenix_pnp::config::{MachineConfig, KEYS};

@@ -1,3 +1,8 @@
+// =============================================================================
+// EH3D-PHOENIX-PNP - src/polarity.rs
+// Copyright (C) 2026 JuanenRac (Electro Hobby 3D) <electrohobby3d@gmail.com>
+// GPL-3.0-or-later - see LICENSE
+// =============================================================================
 //! The sheet of the parts that have a direction. A diode, an LED, a chip with a mark for its first pin, a tantalum or an electrolytic capacitor, a connector or a transistor goes on the
 //! board the right way round or it does not work; after a job, a person looks at each of them, and a sheet that lists them with their place and their turn makes that look short and
 //! complete. Which parts have a direction is told by two lists of the configuration, `polarity_refs` (the start of the reference) and `polarity_packages` (a part of the package), both

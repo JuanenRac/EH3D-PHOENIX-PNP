@@ -1,3 +1,8 @@
+// =============================================================================
+// EH3D-PHOENIX-PNP - tests/recipe.rs
+// Copyright (C) 2026 JuanenRac (Electro Hobby 3D) <electrohobby3d@gmail.com>
+// GPL-3.0-or-later - see LICENSE
+// =============================================================================
 //! The recipe of a job: the file and its checks, the limits, the codes in the eight languages, the steps and the parameters by package, feeder and tip that the job takes from it, the command
 //! `recipe-check`, `simulate --recipe`, and the feeder and the pick that a saved state remembers for the decisions of the person.
 

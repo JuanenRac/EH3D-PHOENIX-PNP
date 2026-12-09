@@ -1,3 +1,8 @@
+// =============================================================================
+// EH3D-PHOENIX-PNP - src/drag.rs
+// Copyright (C) 2026 JuanenRac (Electro Hobby 3D) <electrohobby3d@gmail.com>
+// GPL-3.0-or-later - see LICENSE
+// =============================================================================
 // EH3D-PHOENIX-PNP - a feeder that drags the tape by its sprocket holes.
 // Copyright (C) 2026 JuanenRac (Electro Hobby 3D). GPL-3.0-or-later.
 //! A drag feeder holds a tape and moves it with a pin that goes into its sprocket holes, which are a fixed distance apart (4 mm in the standard of tapes). One stroke moves the tape by a whole

@@ -1,3 +1,8 @@
+// =============================================================================
+// EH3D-PHOENIX-PNP - tests/docking.rs
+// Copyright (C) 2026 JuanenRac (Electro Hobby 3D) <electrohobby3d@gmail.com>
+// GPL-3.0-or-later - see LICENSE
+// =============================================================================
 // The frame of panels of the window: the panels, the three arrangements, the menu bar, the layout kept in the settings file and the way a tab comes forward, all without a screen.
 use eh3d_dock::core::DockCore;
 use eh3d_dock::menu::{Chosen, DockAction, Kind, Resolved, StdAction};

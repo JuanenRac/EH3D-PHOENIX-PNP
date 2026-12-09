@@ -1,3 +1,8 @@
+// =============================================================================
+// EH3D-PHOENIX-PNP - tests/klippercfg.rs
+// Copyright (C) 2026 JuanenRac (Electro Hobby 3D) <electrohobby3d@gmail.com>
+// GPL-3.0-or-later - see LICENSE
+// =============================================================================
 //! The configuration of a Klipper controller is compared as the answer of a Marlin one is: a value is `section key`, `40` and `40.0` are the same, what `SAVE_CONFIG` saved wins over the file
 //! above it, a macro is one value, and a Klipper file is never compared with a Marlin dump. Garbage from a fixed seed never breaks the reader.
 

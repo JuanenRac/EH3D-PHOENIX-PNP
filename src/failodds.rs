@@ -1,3 +1,8 @@
+// =============================================================================
+// EH3D-PHOENIX-PNP - src/failodds.rs
+// Copyright (C) 2026 JuanenRac (Electro Hobby 3D) <electrohobby3d@gmail.com>
+// GPL-3.0-or-later - see LICENSE
+// =============================================================================
 // EH3D-PHOENIX-PNP - how likely a board is to go through without an error, for the retries that are allowed.
 // Copyright (C) 2026 JuanenRac (Electro Hobby 3D). GPL-3.0-or-later.
 //! The machine tries again when a feed, a pick or a placement fails, up to the retries of the settings (`feed_retries`, `pick_retries`, `place_retries`), and a part whose tries are all used is an

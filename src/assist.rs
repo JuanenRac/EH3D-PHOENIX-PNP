@@ -1,3 +1,8 @@
+// =============================================================================
+// EH3D-PHOENIX-PNP - src/assist.rs
+// Copyright (C) 2026 JuanenRac (Electro Hobby 3D) <electrohobby3d@gmail.com>
+// GPL-3.0-or-later - see LICENSE
+// =============================================================================
 // EH3D-PHOENIX-PNP - the guided manual mode: the parts of a board one after the other, for a person who places them by hand.
 // Copyright (C) 2026 JuanenRac (Electro Hobby 3D). GPL-3.0-or-later.
 //! Not everyone has a machine. This takes the table of parts (and, if there is one, the table of feeders to say which reel a part is taken from) and walks a person through the board: the

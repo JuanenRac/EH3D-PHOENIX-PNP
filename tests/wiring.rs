@@ -1,3 +1,8 @@
+// =============================================================================
+// EH3D-PHOENIX-PNP - tests/wiring.rs
+// Copyright (C) 2026 JuanenRac (Electro Hobby 3D) <electrohobby3d@gmail.com>
+// GPL-3.0-or-later - see LICENSE
+// =============================================================================
 //! The wiring sheet: the pin of an actuator read from its lines, the table and the drawing of the pneumatics from a driver profile, the problems that make the command end with 2, and the
 //! files it writes.
 

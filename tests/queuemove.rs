@@ -1,3 +1,8 @@
+// =============================================================================
+// EH3D-PHOENIX-PNP - tests/queuemove.rs
+// Copyright (C) 2026 JuanenRac (Electro Hobby 3D) <electrohobby3d@gmail.com>
+// GPL-3.0-or-later - see LICENSE
+// =============================================================================
 //! The order of the queue can be changed: an entry goes up, down, to the first or to the last place it may take, and what is running or made keeps its place. Moves from a fixed seed never
 //! lose or repeat an entry and never move one that is fixed.
 

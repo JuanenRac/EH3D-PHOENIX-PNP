@@ -1,3 +1,8 @@
+// =============================================================================
+// EH3D-PHOENIX-PNP - tests/homingmode.rs
+// Copyright (C) 2026 JuanenRac (Electro Hobby 3D) <electrohobby3d@gmail.com>
+// GPL-3.0-or-later - see LICENSE
+// =============================================================================
 //! Homing without end switches in the profile of the driver: the mode, a sensitivity for each of X and Y, the line that sets it and the order of the lines that go to the controller. All of it
 //! is tried against the simulated controller with a fixed seed; no motor has felt a stop.
 

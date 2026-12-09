@@ -1,3 +1,8 @@
+// =============================================================================
+// EH3D-PHOENIX-PNP - tests/toolshop.rs
+// Copyright (C) 2026 JuanenRac (Electro Hobby 3D) <electrohobby3d@gmail.com>
+// GPL-3.0-or-later - see LICENSE
+// =============================================================================
 //! The six new panels of the Tools tab, without the window: the heights of the nozzles, the marks of the panel, the tapes by step, the effectiveness of a shift, the file of an assembler
 //! and several bills of materials. Each gives what its command gives, with the same refusals, and writes its table once and never over a file.
 

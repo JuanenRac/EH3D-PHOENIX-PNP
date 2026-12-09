@@ -1,3 +1,8 @@
+// =============================================================================
+// EH3D-PHOENIX-PNP - src/runs.rs
+// Copyright (C) 2026 JuanenRac (Electro Hobby 3D) <electrohobby3d@gmail.com>
+// GPL-3.0-or-later - see LICENSE
+// =============================================================================
 // EH3D-PHOENIX-PNP - the same job run many times on the simulated machine.
 // Copyright (C) 2026 JuanenRac (Electro Hobby 3D). GPL-3.0-or-later.
 //! The simulated machine fails by chance (`sim_pick_fail_rate`, `sim_place_fail_rate`, `sim_feed_fail_rate`, a feeder that is bad), and one run says how that one throw of the dice went. This runs

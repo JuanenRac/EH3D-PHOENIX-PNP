@@ -1,3 +1,8 @@
+// =============================================================================
+// EH3D-PHOENIX-PNP - tests/failodds.rs
+// Copyright (C) 2026 JuanenRac (Electro Hobby 3D) <electrohobby3d@gmail.com>
+// GPL-3.0-or-later - see LICENSE
+// =============================================================================
 //! The odds that a board goes through with no part in error: the arithmetic of the retries, the rules by package, the file of rules read with care, and `failure-odds`.
 
 use eh3d_phoenix_pnp::config::MachineConfig;

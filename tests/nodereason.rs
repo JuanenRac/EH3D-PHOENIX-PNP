@@ -1,3 +1,8 @@
+// =============================================================================
+// EH3D-PHOENIX-PNP - tests/nodereason.rs
+// Copyright (C) 2026 JuanenRac (Electro Hobby 3D) <electrohobby3d@gmail.com>
+// GPL-3.0-or-later - see LICENSE
+// =============================================================================
 //! The link to a node over the common client: the `why` of a refusal as the node gave it, a token that stays after a `401` and a piece of the body of a refusal with the secrets masked.
 
 use eh3d_phoenix_pnp::nodelink::{LinkError, NodeLink, NodeTimes, ScNodeLink};

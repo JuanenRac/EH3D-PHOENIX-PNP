@@ -1,3 +1,8 @@
+// =============================================================================
+// EH3D-PHOENIX-PNP - tests/vacuumcal.rs
+// Copyright (C) 2026 JuanenRac (Electro Hobby 3D) <electrohobby3d@gmail.com>
+// GPL-3.0-or-later - see LICENSE
+// =============================================================================
 //! The thresholds of the vacuum from readings, and the boards made up from a seed.
 
 use eh3d_phoenix_pnp::catalog::Catalog;

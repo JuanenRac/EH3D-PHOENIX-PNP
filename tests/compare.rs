@@ -1,3 +1,8 @@
+// =============================================================================
+// EH3D-PHOENIX-PNP - tests/compare.rs
+// Copyright (C) 2026 JuanenRac (Electro Hobby 3D) <electrohobby3d@gmail.com>
+// GPL-3.0-or-later - see LICENSE
+// =============================================================================
 //! The comparison of the orders of the places and of the ways of changing the tips: the plans side by side, the fastest marked, the advice and the command `order-compare`.
 
 use eh3d_phoenix_pnp::catalog::Catalog;

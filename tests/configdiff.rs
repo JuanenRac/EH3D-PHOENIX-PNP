@@ -1,3 +1,8 @@
+// =============================================================================
+// EH3D-PHOENIX-PNP - tests/configdiff.rs
+// Copyright (C) 2026 JuanenRac (Electro Hobby 3D) <electrohobby3d@gmail.com>
+// GPL-3.0-or-later - see LICENSE
+// =============================================================================
 //! What two configuration files give differently, in what they mean: the same value written another way, the default, keys that are listed more than once, damaged files and `config-diff`.
 
 use eh3d_phoenix_pnp::config::MAX_CONFIG_BYTES;

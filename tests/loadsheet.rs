@@ -1,3 +1,8 @@
+// =============================================================================
+// EH3D-PHOENIX-PNP - tests/loadsheet.rs
+// Copyright (C) 2026 JuanenRac (Electro Hobby 3D) <electrohobby3d@gmail.com>
+// GPL-3.0-or-later - see LICENSE
+// =============================================================================
 //! The load sheet and what the plan is turned into: the report, the list of what is missing and the G-code of the movements.
 
 use eh3d_phoenix_pnp::catalog::Catalog;

@@ -1,3 +1,8 @@
+// =============================================================================
+// EH3D-PHOENIX-PNP - tests/fab.rs
+// Copyright (C) 2026 JuanenRac (Electro Hobby 3D) <electrohobby3d@gmail.com>
+// GPL-3.0-or-later - see LICENSE
+// =============================================================================
 //! The files for a board assembly house and the position files of the CAD programs: the order and the writing of designators, the placement list and the bill of materials (a part on each
 //! line, surface and through-hole, the parts not to be mounted in a column of their own), what a house would refuse, and a position file of KiCad, Altium, EAGLE or a house brought to another
 //! origin and another way of counting the rotation, and taken back.

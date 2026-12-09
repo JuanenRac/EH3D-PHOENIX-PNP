@@ -1,3 +1,8 @@
+// =============================================================================
+// EH3D-PHOENIX-PNP - src/camera.rs
+// Copyright (C) 2026 JuanenRac (Electro Hobby 3D) <electrohobby3d@gmail.com>
+// GPL-3.0-or-later - see LICENSE
+// =============================================================================
 //! The model of a camera: how a picture relates to the machine. A pixel is `units_per_px` millimetres on the part, the picture can be turned and mirrored with respect to the axes of the
 //! machine, the axis of the nozzle can be somewhere other than the middle of the picture (`offset`), and the lens can differ from what the software believes (`lens_scale`, `lens_k1`).
 //! Nothing here draws or measures: the functions turn places into pixels and pixels into places, and the simulated camera uses them around the vision pipeline.

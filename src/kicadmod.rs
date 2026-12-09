@@ -1,3 +1,8 @@
+// =============================================================================
+// EH3D-PHOENIX-PNP - src/kicadmod.rs
+// Copyright (C) 2026 JuanenRac (Electro Hobby 3D) <electrohobby3d@gmail.com>
+// GPL-3.0-or-later - see LICENSE
+// =============================================================================
 // EH3D-PHOENIX-PNP - the size of the body of a package, read from a footprint file of KiCad.
 // Copyright (C) 2026 JuanenRac (Electro Hobby 3D). GPL-3.0-or-later.
 //! A footprint of KiCad (`.kicad_mod`) is a text of nested lists. The drawing of the body is on the fabrication layer (`F.Fab`, or `B.Fab` for a footprint of the bottom side), and the box that

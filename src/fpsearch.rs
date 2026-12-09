@@ -1,3 +1,8 @@
+// =============================================================================
+// EH3D-PHOENIX-PNP - src/fpsearch.rs
+// Copyright (C) 2026 JuanenRac (Electro Hobby 3D) <electrohobby3d@gmail.com>
+// GPL-3.0-or-later - see LICENSE
+// =============================================================================
 // EH3D-PHOENIX-PNP - the names of the footprints brought to one form, and a search in a library of them.
 // Copyright (C) 2026 JuanenRac (Electro Hobby 3D). GPL-3.0-or-later.
 //! The same footprint is written in many ways: `R_0603`, `Resistor_SMD:R_0603_1608Metric`, `RESC1608X55N`, `0603`, `r0603`. `key` brings a name to a form in which they are alike: the

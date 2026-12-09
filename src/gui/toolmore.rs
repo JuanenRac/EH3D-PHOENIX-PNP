@@ -1,3 +1,8 @@
+// =============================================================================
+// EH3D-PHOENIX-PNP - src/gui/toolmore.rs
+// Copyright (C) 2026 JuanenRac (Electro Hobby 3D) <electrohobby3d@gmail.com>
+// GPL-3.0-or-later - see LICENSE
+// =============================================================================
 // EH3D-PHOENIX-PNP - the tools of the Tools tab that compare and count, without the window.
 // Copyright (C) 2026 JuanenRac (Electro Hobby 3D). GPL-3.0-or-later.
 //! The panels of the Tools tab for what the command line does with `parts-diff`, `config-diff`, `board-stats`, `queue-stock` and `feeder-deplete`, and for the journal of a simulated job

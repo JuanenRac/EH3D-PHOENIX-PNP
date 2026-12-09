@@ -1,3 +1,8 @@
+// =============================================================================
+// EH3D-PHOENIX-PNP - tests/learn.rs
+// Copyright (C) 2026 JuanenRac (Electro Hobby 3D) <electrohobby3d@gmail.com>
+// GPL-3.0-or-later - see LICENSE
+// =============================================================================
 //! The offset of the placement of each package learned from readings: the file of readings, the learning with the strays left out, the cap, the memory and the minimum, the file of what is
 //! learned with its check number, the settings that keep it off, a job that takes the offsets out of its places, and the command `place-learn`.
 

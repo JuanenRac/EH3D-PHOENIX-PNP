@@ -1,3 +1,8 @@
+// =============================================================================
+// EH3D-PHOENIX-PNP - src/textmatch.rs
+// Copyright (C) 2026 JuanenRac (Electro Hobby 3D) <electrohobby3d@gmail.com>
+// GPL-3.0-or-later - see LICENSE
+// =============================================================================
 // EH3D-PHOENIX-PNP - a small pattern matcher for the lines that a controller answers.
 // Copyright (C) 2026 JuanenRac (Electro Hobby 3D). GPL-3.0-or-later.
 //! The profile of a driver tells what an answer looks like with a pattern (`^ok`, `X:(-?\d+\.?\d*) Y:(-?\d+\.?\d*)`). A pattern is text from a file, so the matcher has to be safe with

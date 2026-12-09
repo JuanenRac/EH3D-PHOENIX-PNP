@@ -1,3 +1,8 @@
+// =============================================================================
+// EH3D-PHOENIX-PNP - tests/toolvalues.rs
+// Copyright (C) 2026 JuanenRac (Electro Hobby 3D) <electrohobby3d@gmail.com>
+// GPL-3.0-or-later - see LICENSE
+// =============================================================================
 //! The values of the forms of the tools are settings of the machine file: their ranges, their defaults, the commands that take them when an option is not given, and keeping them in the file.
 
 use eh3d_phoenix_pnp::config::{MachineConfig, KEYS, MAX_CONFIG_BYTES};

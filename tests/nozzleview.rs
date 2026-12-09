@@ -1,3 +1,8 @@
+// =============================================================================
+// EH3D-PHOENIX-PNP - tests/nozzleview.rs
+// Copyright (C) 2026 JuanenRac (Electro Hobby 3D) <electrohobby3d@gmail.com>
+// GPL-3.0-or-later - see LICENSE
+// =============================================================================
 //! What each nozzle is doing, in the places that read the journal and the job: the column of the state in a journal that is read back, the light of the signal tower with the nozzle that made
 //! it, and the Job tab with the state of every nozzle. A fixed seed makes the simulated journal the same every time.
 

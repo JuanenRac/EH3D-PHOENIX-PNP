@@ -1,3 +1,8 @@
+// =============================================================================
+// EH3D-PHOENIX-PNP - tests/jobdiff.rs
+// Copyright (C) 2026 JuanenRac (Electro Hobby 3D) <electrohobby3d@gmail.com>
+// GPL-3.0-or-later - see LICENSE
+// =============================================================================
 //! What differs between two jobs in files: the parts that come and go, the feeder, the nozzle, the places and the turns within their tolerance, the status, the order, the plan as a whole, and
 //! `job-diff`.
 

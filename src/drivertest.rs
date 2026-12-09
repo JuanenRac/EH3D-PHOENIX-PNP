@@ -1,3 +1,8 @@
+// =============================================================================
+// EH3D-PHOENIX-PNP - src/drivertest.rs
+// Copyright (C) 2026 JuanenRac (Electro Hobby 3D) <electrohobby3d@gmail.com>
+// GPL-3.0-or-later - see LICENSE
+// =============================================================================
 // EH3D-PHOENIX-PNP - recorded answers of a controller, played against a driver profile.
 // Copyright (C) 2026 JuanenRac (Electro Hobby 3D). GPL-3.0-or-later.
 //! A file of `expected | line` rows: what the controller wrote, as a person copied it from a terminal, and how the profile ought to read it (`ok`, `busy`, `error`, `echo`, `other`, or

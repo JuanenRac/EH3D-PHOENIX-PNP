@@ -1,3 +1,8 @@
+// =============================================================================
+// EH3D-PHOENIX-PNP - tests/helpdemo.rs
+// Copyright (C) 2026 JuanenRac (Electro Hobby 3D) <electrohobby3d@gmail.com>
+// GPL-3.0-or-later - see LICENSE
+// =============================================================================
 //! What the help teaches works. Every example the help shows (a line that begins `example: phoenix-pnp`) is run, from the folder of the repository, and must end well and print something; a
 //! command that the help lists is known to the program; and the exit codes the help promises are the ones the program gives.
 

@@ -1,3 +1,8 @@
+// =============================================================================
+// EH3D-PHOENIX-PNP - tests/safety.rs
+// Copyright (C) 2026 JuanenRac (Electro Hobby 3D) <electrohobby3d@gmail.com>
+// GPL-3.0-or-later - see LICENSE
+// =============================================================================
 //! The rules that only make a machine safer after something goes wrong. These tests walk the events and fail if any change to the code lets an event lower a level, raise the speed, or let a
 //! machine that was held or stopped move again by itself: every sequence of events up to a length is tried, and many longer ones made by chance on a fixed seed.
 

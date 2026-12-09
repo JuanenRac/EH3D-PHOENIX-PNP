@@ -1,3 +1,8 @@
+// =============================================================================
+// EH3D-PHOENIX-PNP - tests/toolpath.rs
+// Copyright (C) 2026 JuanenRac (Electro Hobby 3D) <electrohobby3d@gmail.com>
+// GPL-3.0-or-later - see LICENSE
+// =============================================================================
 //! The fingerprint of the lines of a job: the same plan and profile always give the same one, a place that moves by a thousandth of a millimetre gives another, the fingerprint is the SHA-256 of
 //! the lines as they are written to a file, and `--expect` ends with 2 when the lines are not the ones that were authorised. Boards made from a fixed seed give a different fingerprint each.
 

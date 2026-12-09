@@ -1,3 +1,8 @@
+// =============================================================================
+// EH3D-PHOENIX-PNP - tests/fidcheck.rs
+// Copyright (C) 2026 JuanenRac (Electro Hobby 3D) <electrohobby3d@gmail.com>
+// GPL-3.0-or-later - see LICENSE
+// =============================================================================
 //! What the fiducials say about the panel: the transformation taken apart, the limits, the mark that does not agree and the levels of a panel.
 
 use eh3d_phoenix_pnp::error::Code;

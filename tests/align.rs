@@ -1,3 +1,8 @@
+// =============================================================================
+// EH3D-PHOENIX-PNP - tests/align.rs
+// Copyright (C) 2026 JuanenRac (Electro Hobby 3D) <electrohobby3d@gmail.com>
+// GPL-3.0-or-later - see LICENSE
+// =============================================================================
 //! The align step: after a part is picked the camera looks at it, the place is corrected by what it sees, a part that is too far off is thrown away, and the time, the statistics and the
 //! saved state of the job follow. With the step off (the default) a job is exactly what it was.
 

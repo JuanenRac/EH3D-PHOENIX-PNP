@@ -1,3 +1,8 @@
+// =============================================================================
+// EH3D-PHOENIX-PNP - src/catalog.rs
+// Copyright (C) 2026 JuanenRac (Electro Hobby 3D) <electrohobby3d@gmail.com>
+// GPL-3.0-or-later - see LICENSE
+// =============================================================================
 //! The tables of parts and packages: the properties of a kind of part (height, depth through the board, pick retries, discard bin, nozzle tip, rank, correction of the origin) and the way
 //! they are inherited: what the part says wins over what its package says, and that wins over the defaults of the machine configuration.
 //!

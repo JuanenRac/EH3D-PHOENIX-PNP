@@ -1,3 +1,8 @@
+// =============================================================================
+// EH3D-PHOENIX-PNP - tests/flow3.rs
+// Copyright (C) 2026 JuanenRac (Electro Hobby 3D) <electrohobby3d@gmail.com>
+// GPL-3.0-or-later - see LICENSE
+// =============================================================================
 //! Chance on a fixed seed for the readers and the figures of the shop floor: the tables of rejects, rules, prices and lots, the signed records, the shift, the bodies of the parts and the
 //! costs. The seed is fixed, so a failure repeats; nothing here uses a clock or the network.
 

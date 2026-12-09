@@ -1,3 +1,8 @@
+// =============================================================================
+// EH3D-PHOENIX-PNP - src/sim.rs
+// Copyright (C) 2026 JuanenRac (Electro Hobby 3D) <electrohobby3d@gmail.com>
+// GPL-3.0-or-later - see LICENSE
+// =============================================================================
 //! The simulated machine. It has a virtual clock that only moves when something takes time (a move, a pick, a place, a feed), so a job of an hour is simulated in a blink and
 //! always gives the same times; and it can fail: each action fails with a chance taken from the configuration, from a generator with a seed, or at the place in the sequence that a
 //! test chooses. The same seed and the same actions give the same failures, always.

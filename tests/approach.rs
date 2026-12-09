@@ -1,3 +1,8 @@
+// =============================================================================
+// EH3D-PHOENIX-PNP - tests/approach.rs
+// Copyright (C) 2026 JuanenRac (Electro Hobby 3D) <electrohobby3d@gmail.com>
+// GPL-3.0-or-later - see LICENSE
+// =============================================================================
 //! The time the plan counts for the second passes of the approach (`backlash_mode = approach`): the plan goes past the places and comes back as the simulated machine does, so the seconds
 //! of the plan are the seconds of the job, and the plan says how many of them are for the second passes.
 

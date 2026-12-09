@@ -1,3 +1,8 @@
+// =============================================================================
+// EH3D-PHOENIX-PNP - tests/process.rs
+// Copyright (C) 2026 JuanenRac (Electro Hobby 3D) <electrohobby3d@gmail.com>
+// GPL-3.0-or-later - see LICENSE
+// =============================================================================
 //! The process of a board: its phases, their order, the load-out that is fixed once a phase begins, the state kept between two sessions, and the guided manual mode that walks it.
 
 use eh3d_phoenix_pnp::error::Lang;

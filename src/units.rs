@@ -1,3 +1,8 @@
+// =============================================================================
+// EH3D-PHOENIX-PNP - src/units.rs
+// Copyright (C) 2026 JuanenRac (Electro Hobby 3D) <electrohobby3d@gmail.com>
+// GPL-3.0-or-later - see LICENSE
+// =============================================================================
 //! Lengths and locations that carry their unit: a position is built from millimetres, mils or inches once, and from then on it is a length in millimetres, so the units cannot be mixed.
 
 use crate::error::{Code, PnpError};

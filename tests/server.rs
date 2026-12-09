@@ -1,3 +1,8 @@
+// =============================================================================
+// EH3D-PHOENIX-PNP - tests/server.rs
+// Copyright (C) 2026 JuanenRac (Electro Hobby 3D) <electrohobby3d@gmail.com>
+// GPL-3.0-or-later - see LICENSE
+// =============================================================================
 //! The way to the EH3D server: the settings of `mode = server`, the requests that the feeders and the placements make, the server in memory and its rules, the plain HTTP transport against a
 //! small server that is made here, and the commands `server-send`, `server-status` and `server-job`.
 

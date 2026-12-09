@@ -1,3 +1,8 @@
+// =============================================================================
+// EH3D-PHOENIX-PNP - src/report.rs
+// Copyright (C) 2026 JuanenRac (Electro Hobby 3D) <electrohobby3d@gmail.com>
+// GPL-3.0-or-later - see LICENSE
+// =============================================================================
 //! The report of a job after it was simulated: how many parts were placed, put aside, left out or not to be mounted, where the time went, how the picks went at the first attempt, how
 //! far the camera found the parts from the nozzle, the same by package, feeder, nozzle, nozzle tip and board of a panel, the errors that were raised with their codes, and what the person
 //! decided when an error stopped the job. It is made from the finished (or stopped) job, as a text in a language, as sections of the CSV of the statistics, as JSON and as a page of HTML

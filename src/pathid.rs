@@ -1,3 +1,8 @@
+// =============================================================================
+// EH3D-PHOENIX-PNP - src/pathid.rs
+// Copyright (C) 2026 JuanenRac (Electro Hobby 3D) <electrohobby3d@gmail.com>
+// GPL-3.0-or-later - see LICENSE
+// =============================================================================
 // EH3D-PHOENIX-PNP - portable paths: how a path is kept in a saved file and how two paths are told to be the same file.
 // Copyright (C) 2026 JuanenRac (Electro Hobby 3D). GPL-3.0-or-later.
 //! A queue, a panel or a table of jobs is written on one computer and read on another, and a person moves the folder, copies it to a stick or opens it on Windows and on Linux. A path written

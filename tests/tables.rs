@@ -1,3 +1,8 @@
+// =============================================================================
+// EH3D-PHOENIX-PNP - tests/tables.rs
+// Copyright (C) 2026 JuanenRac (Electro Hobby 3D) <electrohobby3d@gmail.com>
+// GPL-3.0-or-later - see LICENSE
+// =============================================================================
 //! The parts that are not to be mounted (a column of the table of positions, or `--dnp`), the tables of the examples with their checks (`tables-check`) and the report of a simulated job as a CSV.
 
 use eh3d_phoenix_pnp::config::MachineConfig;

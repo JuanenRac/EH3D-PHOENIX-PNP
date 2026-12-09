@@ -1,3 +1,8 @@
+// =============================================================================
+// EH3D-PHOENIX-PNP - tests/panelcomp.rs
+// Copyright (C) 2026 JuanenRac (Electro Hobby 3D) <electrohobby3d@gmail.com>
+// GPL-3.0-or-later - see LICENSE
+// =============================================================================
 //! The composition of a panel: the sheet, its four rails, the outlines of the boards and the units put at a place and turned. The checks (inside the rails, no overlap, a least distance), the
 //! panel file that comes out (stable, and read back by the reader of panels) and the command `panel-compose`.
 

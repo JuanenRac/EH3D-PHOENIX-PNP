@@ -1,3 +1,8 @@
+// =============================================================================
+// EH3D-PHOENIX-PNP - tests/hooks.rs
+// Copyright (C) 2026 JuanenRac (Electro Hobby 3D) <electrohobby3d@gmail.com>
+// GPL-3.0-or-later - see LICENSE
+// =============================================================================
 //! Hooks, the programs that are run for the events of a job: off by default, the rules and what a program may be, the events of a job, the calls with the data filled in, the running with a
 //! time limit and a limit of what is printed, and `simulate --hooks`.
 

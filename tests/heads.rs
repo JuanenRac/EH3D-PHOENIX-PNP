@@ -1,3 +1,8 @@
+// =============================================================================
+// EH3D-PHOENIX-PNP - tests/heads.rs
+// Copyright (C) 2026 JuanenRac (Electro Hobby 3D) <electrohobby3d@gmail.com>
+// GPL-3.0-or-later - see LICENSE
+// =============================================================================
 //! Machines with more than one head: the lines of the configuration, what each head reaches, how the parts are shared out, the clock that makes a head wait for a feeder another head is
 //! using, and the plan of `schedule` with two or more heads.
 

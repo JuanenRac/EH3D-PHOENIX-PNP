@@ -1,3 +1,8 @@
+// =============================================================================
+// EH3D-PHOENIX-PNP - tests/slots.rs
+// Copyright (C) 2026 JuanenRac (Electro Hobby 3D) <electrohobby3d@gmail.com>
+// GPL-3.0-or-later - see LICENSE
+// =============================================================================
 //! Where the feeders stand so that the plan is the fastest: swaps of places of feeders of the same kind, what a swap saves, the feeders that never move, the slot names, the limit on plans and
 //! `feeder-slots`.
 

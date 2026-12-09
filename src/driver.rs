@@ -1,3 +1,8 @@
+// =============================================================================
+// EH3D-PHOENIX-PNP - src/driver.rs
+// Copyright (C) 2026 JuanenRac (Electro Hobby 3D) <electrohobby3d@gmail.com>
+// GPL-3.0-or-later - see LICENSE
+// =============================================================================
 // EH3D-PHOENIX-PNP - a driver session: the steps of a job sent to a controller with the timeouts, the retries and the stop that the profile asks for.
 // Copyright (C) 2026 JuanenRac (Electro Hobby 3D). GPL-3.0-or-later.
 //! `Session` sends the lines of a profile over a `Link`. A query or a switch is sent again when no answer comes (the profile says how many times), a move is not: when the wait for a

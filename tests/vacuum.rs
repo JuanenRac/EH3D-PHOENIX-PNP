@@ -1,3 +1,8 @@
+// =============================================================================
+// EH3D-PHOENIX-PNP - tests/vacuum.rs
+// Copyright (C) 2026 JuanenRac (Electro Hobby 3D) <electrohobby3d@gmail.com>
+// GPL-3.0-or-later - see LICENSE
+// =============================================================================
 //! The simulated vacuum and the actuators, and the decisions of the person when a feeder reaches its limit of faults: the settings and their ranges, the checks after a pick and after a
 //! place, the times, the codes, the saved state and the report.
 

@@ -1,3 +1,8 @@
+// =============================================================================
+// EH3D-PHOENIX-PNP - tests/ipc.rs
+// Copyright (C) 2026 JuanenRac (Electro Hobby 3D) <electrohobby3d@gmail.com>
+// GPL-3.0-or-later - see LICENSE
+// =============================================================================
 //! The names of the footprints by the public convention of IPC-7351B, written and read, and the search of a name in a library of packages: the same footprint under the names of KiCad, of the
 //! convention and of the EIA codes.
 

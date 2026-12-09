@@ -1,3 +1,8 @@
+// =============================================================================
+// EH3D-PHOENIX-PNP - tests/sim.rs
+// Copyright (C) 2026 JuanenRac (Electro Hobby 3D) <electrohobby3d@gmail.com>
+// GPL-3.0-or-later - see LICENSE
+// =============================================================================
 //! The simulated machine: the virtual clock, the invariants of the nozzles, the failures that can be injected and the other parts of the model.
 
 use eh3d_phoenix_pnp::config::MachineConfig;

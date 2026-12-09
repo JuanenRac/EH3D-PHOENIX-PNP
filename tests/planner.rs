@@ -1,3 +1,8 @@
+// =============================================================================
+// EH3D-PHOENIX-PNP - tests/planner.rs
+// Copyright (C) 2026 JuanenRac (Electro Hobby 3D) <electrohobby3d@gmail.com>
+// GPL-3.0-or-later - see LICENSE
+// =============================================================================
 //! The time of the moves, the shortening of the walk, and the planner that knows the configuration: ranks, order strategies, nozzle tips, the limits of the nozzle and the origin of a part.
 
 use eh3d_phoenix_pnp::catalog::Catalog;

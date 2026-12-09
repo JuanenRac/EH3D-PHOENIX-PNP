@@ -1,3 +1,8 @@
+// =============================================================================
+// EH3D-PHOENIX-PNP - tests/readme.rs
+// Copyright (C) 2026 JuanenRac (Electro Hobby 3D) <electrohobby3d@gmail.com>
+// GPL-3.0-or-later - see LICENSE
+// =============================================================================
 //! What the README and the script run.sh promise can be run: they show the same sample, the command works on the files of examples/ (its output goes to a temporary folder) and the help runs.
 
 use std::path::PathBuf;

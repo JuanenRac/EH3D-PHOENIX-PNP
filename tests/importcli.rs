@@ -1,3 +1,8 @@
+// =============================================================================
+// EH3D-PHOENIX-PNP - tests/importcli.rs
+// Copyright (C) 2026 JuanenRac (Electro Hobby 3D) <electrohobby3d@gmail.com>
+// GPL-3.0-or-later - see LICENSE
+// =============================================================================
 //! The commands of the import and of the guided work as a person runs them with the example files: import-openpnp, assist, align-iterate, vacuum-calibrate and test-board-gen.
 
 use std::path::{Path, PathBuf};

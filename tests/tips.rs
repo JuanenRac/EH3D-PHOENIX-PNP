@@ -1,3 +1,8 @@
+// =============================================================================
+// EH3D-PHOENIX-PNP - tests/tips.rs
+// Copyright (C) 2026 JuanenRac (Electro Hobby 3D) <electrohobby3d@gmail.com>
+// GPL-3.0-or-later - see LICENSE
+// =============================================================================
 //! The nozzle tips that a package accepts: the rules of the configuration, the choice of one tip for every kind of part with the fewest changes of tip, the tips of the catalog that are kept,
 //! and the plan that follows.
 

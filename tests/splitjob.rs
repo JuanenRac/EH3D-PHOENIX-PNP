@@ -1,3 +1,8 @@
+// =============================================================================
+// EH3D-PHOENIX-PNP - tests/splitjob.rs
+// Copyright (C) 2026 JuanenRac (Electro Hobby 3D) <electrohobby3d@gmail.com>
+// GPL-3.0-or-later - see LICENSE
+// =============================================================================
 //! One board shared between machines: whole feeders to each, the work balanced, the same answer for the same tables, and `split-job`.
 
 use eh3d_phoenix_pnp::feeding::{assign, from_csv as feeders_from_csv};

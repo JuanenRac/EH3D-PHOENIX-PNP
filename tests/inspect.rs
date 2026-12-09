@@ -1,3 +1,8 @@
+// =============================================================================
+// EH3D-PHOENIX-PNP - tests/inspect.rs
+// Copyright (C) 2026 JuanenRac (Electro Hobby 3D) <electrohobby3d@gmail.com>
+// GPL-3.0-or-later - see LICENSE
+// =============================================================================
 //! The look at the part on the nozzle: the table of sizes, the limits, the symmetry of the part, the file of readings and the CSV of the result.
 
 use eh3d_phoenix_pnp::error::Code;

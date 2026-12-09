@@ -1,3 +1,8 @@
+// =============================================================================
+// EH3D-PHOENIX-PNP - tests/pnp.rs
+// Copyright (C) 2026 JuanenRac (Electro Hobby 3D) <electrohobby3d@gmail.com>
+// GPL-3.0-or-later - see LICENSE
+// =============================================================================
 use eh3d_phoenix_pnp::feeders::{assign, assign_side, from_csv as feeders_csv, Feeder};
 use eh3d_phoenix_pnp::parts::{from_csv, from_kicad_pos, parse, Part, Side};
 use eh3d_phoenix_pnp::plan::{plan, Settings};

@@ -1,3 +1,8 @@
+// =============================================================================
+// EH3D-PHOENIX-PNP - tests/refill.rs
+// Copyright (C) 2026 JuanenRac (Electro Hobby 3D) <electrohobby3d@gmail.com>
+// GPL-3.0-or-later - see LICENSE
+// =============================================================================
 //! The table of feeders after reels are changed: the count of the new reel, the strip that starts again, the tray that cannot hold more than its cells, every refusal, and `feeder-refill`.
 
 use eh3d_phoenix_pnp::deplete::deplete;

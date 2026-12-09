@@ -1,3 +1,8 @@
+// =============================================================================
+// EH3D-PHOENIX-PNP - tests/equivalent.rs
+// Copyright (C) 2026 JuanenRac (Electro Hobby 3D) <electrohobby3d@gmail.com>
+// GPL-3.0-or-later - see LICENSE
+// =============================================================================
 //! Parts that another part already on a feeder can stand for: a part that has a feeder of its own stays on it, one that has not goes to the feeder with the most parts left that holds an
 //! equivalent, a part is never served by a feeder that ran out, the answer does not depend on the order of the files, and the command ends with 2 when a part still has no feeder.
 

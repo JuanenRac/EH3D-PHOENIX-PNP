@@ -1,3 +1,8 @@
+// =============================================================================
+// EH3D-PHOENIX-PNP - tests/marks.rs
+// Copyright (C) 2026 JuanenRac (Electro Hobby 3D) <electrohobby3d@gmail.com>
+// GPL-3.0-or-later - see LICENSE
+// =============================================================================
 //! Boards marked as bad (X-out), the parts that are marks, and the marks of two levels (the panel and the board).
 
 use eh3d_phoenix_pnp::config::MachineConfig;

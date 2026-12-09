@@ -1,3 +1,8 @@
+// =============================================================================
+// EH3D-PHOENIX-PNP - tests/csvguard.rs
+// Copyright (C) 2026 JuanenRac (Electro Hobby 3D) <electrohobby3d@gmail.com>
+// GPL-3.0-or-later - see LICENSE
+// =============================================================================
 //! The exported tables against a spreadsheet that runs formulas: a text cell that starts like one gets a quote in front, numbers stay as they are, and a table that is read back gives the
 //! very texts that were written. Round trips of the writers that are read again, with a fixed seed and with hostile texts.
 

@@ -1,3 +1,8 @@
+// =============================================================================
+// EH3D-PHOENIX-PNP - tests/fabfuzz.rs
+// Copyright (C) 2026 JuanenRac (Electro Hobby 3D) <electrohobby3d@gmail.com>
+// GPL-3.0-or-later - see LICENSE
+// =============================================================================
 //! Chance on a fixed seed for the readers and writers of the files for assembly: every reader is given the example files damaged in many ways and must answer with a value or an error, never a
 //! panic; and the properties they promise (the order of designators is a total order, a list written as ranges is read back, a placement list is read back, a name of the convention is
 //! written the same after being read, a search gives only names of the library). The numbers are the same on every run: the seed is in the message of a failure.

@@ -1,3 +1,8 @@
+// =============================================================================
+// EH3D-PHOENIX-PNP - tests/job.rs
+// Copyright (C) 2026 JuanenRac (Electro Hobby 3D) <electrohobby3d@gmail.com>
+// GPL-3.0-or-later - see LICENSE
+// =============================================================================
 //! The job: steps, pauses, retries, policies, feeders that fail, saved state, and whole jobs from a board and from a panel.
 
 use eh3d_phoenix_pnp::catalog::Catalog;

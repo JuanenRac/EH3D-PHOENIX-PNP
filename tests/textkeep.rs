@@ -1,3 +1,8 @@
+// =============================================================================
+// EH3D-PHOENIX-PNP - tests/textkeep.rs
+// Copyright (C) 2026 JuanenRac (Electro Hobby 3D) <electrohobby3d@gmail.com>
+// GPL-3.0-or-later - see LICENSE
+// =============================================================================
 //! A value that looks like a number is text: a part number such as 1234, a package such as 0402 and an identifier with leading zeros such as 007 are kept as they were written by every reader of
 //! a table, and by the writers that give a table back. Another program lost the leading zeros of a package when it read a table; this is the test that keeps this one from doing so.
 

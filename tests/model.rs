@@ -1,3 +1,8 @@
+// =============================================================================
+// EH3D-PHOENIX-PNP - tests/model.rs
+// Copyright (C) 2026 JuanenRac (Electro Hobby 3D) <electrohobby3d@gmail.com>
+// GPL-3.0-or-later - see LICENSE
+// =============================================================================
 //! The data model: error codes, lengths, the configuration file, the tables of parts and packages, the rotation corrections and the profiles of the CSV readers.
 
 use eh3d_phoenix_pnp::catalog::{Catalog, Defaults};

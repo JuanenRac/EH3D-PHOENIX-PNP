@@ -1,3 +1,8 @@
+// =============================================================================
+// EH3D-PHOENIX-PNP - src/footcheck.rs
+// Copyright (C) 2026 JuanenRac (Electro Hobby 3D) <electrohobby3d@gmail.com>
+// GPL-3.0-or-later - see LICENSE
+// =============================================================================
 // EH3D-PHOENIX-PNP - the packages of a board checked against the library of packages.
 // Copyright (C) 2026 JuanenRac (Electro Hobby 3D). GPL-3.0-or-later.
 //! The packages that a CAD program writes in its position file (`R_0603_1608Metric`, `Resistor_SMD:R_0603_1608Metric`, `C0805`, `SOT-23-5`) are not always the names of the table of packages

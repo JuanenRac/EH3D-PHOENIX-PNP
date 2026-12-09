@@ -1,3 +1,8 @@
+// =============================================================================
+// EH3D-PHOENIX-PNP - tests/bom_order.rs
+// Copyright (C) 2026 JuanenRac (Electro Hobby 3D) <electrohobby3d@gmail.com>
+// GPL-3.0-or-later - see LICENSE
+// =============================================================================
 //! The list of parts to buy: the rows that are the same part added together, the spare, the parts not to be mounted, the settings and the command `bom-order`.
 
 use eh3d_phoenix_pnp::bom::{order, order_csv, Bom, MAX_BOM_ROWS, MAX_ORDER_BOARDS};

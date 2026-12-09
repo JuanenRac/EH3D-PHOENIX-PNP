@@ -1,3 +1,8 @@
+// =============================================================================
+// EH3D-PHOENIX-PNP - tests/names.rs
+// Copyright (C) 2026 JuanenRac (Electro Hobby 3D) <electrohobby3d@gmail.com>
+// GPL-3.0-or-later - see LICENSE
+// =============================================================================
 //! The names of the files of the repository: no two differ only in case, and none is a name that Windows keeps for a device or cannot hold. A system that does not tell capitals from
 //! small letters (Windows, macOS) takes two names that differ only in case for one file, and a name like `aux` or `a:b` cannot be written there at all.
 

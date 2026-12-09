@@ -1,3 +1,8 @@
+// =============================================================================
+// EH3D-PHOENIX-PNP - tests/lottrace.rs
+// Copyright (C) 2026 JuanenRac (Electro Hobby 3D) <electrohobby3d@gmail.com>
+// GPL-3.0-or-later - see LICENSE
+// =============================================================================
 //! The trace of the lots: which lot each placed part came from, what is missing, the table of lots that is read with care, and `lot-trace`.
 
 use eh3d_phoenix_pnp::feeding::{assign, from_csv as feeders_from_csv};

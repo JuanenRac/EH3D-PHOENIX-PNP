@@ -1,3 +1,8 @@
+// =============================================================================
+// EH3D-PHOENIX-PNP - tests/runs.rs
+// Copyright (C) 2026 JuanenRac (Electro Hobby 3D) <electrohobby3d@gmail.com>
+// GPL-3.0-or-later - see LICENSE
+// =============================================================================
 //! The same job run many times on the simulated machine: one seed for each run, the runs that placed everything, the ones an error stopped, the parts put aside, the times and `simulate-runs`.
 
 use eh3d_phoenix_pnp::catalog::Catalog;

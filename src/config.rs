@@ -1,3 +1,8 @@
+// =============================================================================
+// EH3D-PHOENIX-PNP - src/config.rs
+// Copyright (C) 2026 JuanenRac (Electro Hobby 3D) <electrohobby3d@gmail.com>
+// GPL-3.0-or-later - see LICENSE
+// =============================================================================
 //! The configuration of the machine and of the planner: a text file of `key = value` lines, the same format as the other programs of the suite use. Every key is optional and keeps the
 //! default when it is missing; a key that is not known, written twice, not a valid value or outside its range is an error that names the line. The numbers that decide how the machine
 //! moves, how often it tries again or what is safe live here and never in the code.

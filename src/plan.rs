@@ -1,3 +1,8 @@
+// =============================================================================
+// EH3D-PHOENIX-PNP - src/plan.rs
+// Copyright (C) 2026 JuanenRac (Electro Hobby 3D) <electrohobby3d@gmail.com>
+// GPL-3.0-or-later - see LICENSE
+// =============================================================================
 //! The order in which the parts are placed. A machine with several nozzles picks a batch of parts, goes to the board and places them; the plan walks the places nearest-first
 //! and cuts the walk in batches, and inside a batch the feeders are visited nearest-first too.
 

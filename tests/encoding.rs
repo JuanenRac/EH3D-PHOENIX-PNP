@@ -1,3 +1,8 @@
+// =============================================================================
+// EH3D-PHOENIX-PNP - tests/encoding.rs
+// Copyright (C) 2026 JuanenRac (Electro Hobby 3D) <electrohobby3d@gmail.com>
+// GPL-3.0-or-later - see LICENSE
+// =============================================================================
 //! The encoding of the text files: only UTF-8 is read, in the library, in the commands and in the window. A byte order mark of UTF-8 is taken off without a word; UTF-16 (with a byte order
 //! mark or found by its NUL bytes), Latin-1 and any other bytes that are not UTF-8 are refused with the stable code `PHOENIX-PNP-072`, which says in the eight languages that the file has to
 //! be saved again as UTF-8.

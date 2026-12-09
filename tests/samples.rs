@@ -1,3 +1,8 @@
+// =============================================================================
+// EH3D-PHOENIX-PNP - tests/samples.rs
+// Copyright (C) 2026 JuanenRac (Electro Hobby 3D) <electrohobby3d@gmail.com>
+// GPL-3.0-or-later - see LICENSE
+// =============================================================================
 //! The small examples of the calibrations and of the teaching of feeders: they are read, they give the figures they were made with, and the file of measures of several feeders is strict.
 
 use eh3d_phoenix_pnp::calibrate::{

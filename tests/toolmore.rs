@@ -1,3 +1,8 @@
+// =============================================================================
+// EH3D-PHOENIX-PNP - tests/toolmore.rs
+// Copyright (C) 2026 JuanenRac (Electro Hobby 3D) <electrohobby3d@gmail.com>
+// GPL-3.0-or-later - see LICENSE
+// =============================================================================
 //! The tools of the Tools tab that compare and count, without the window: the parts diff, the settings diff, the board statistics, the stock of a queue, the feeders after a job and the
 //! journal of a simulated job. Each one gives what its command gives, with the same refusals, and what it writes is never written over a file.
 

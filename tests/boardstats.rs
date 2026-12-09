@@ -1,3 +1,8 @@
+// =============================================================================
+// EH3D-PHOENIX-PNP - tests/boardstats.rs
+// Copyright (C) 2026 JuanenRac (Electro Hobby 3D) <electrohobby3d@gmail.com>
+// GPL-3.0-or-later - see LICENSE
+// =============================================================================
 //! What a table of parts holds and the parts that sit too near each other: the counts, the box, the pairs found with a grid (checked against the plain comparison of every pair), the limits and `board-stats`.
 
 use eh3d_phoenix_pnp::boardstats::{near, near_text, stats, NEAR_RANGE_MM};

@@ -1,3 +1,8 @@
+// =============================================================================
+// EH3D-PHOENIX-PNP - tests/teach.rs
+// Copyright (C) 2026 JuanenRac (Electro Hobby 3D) <electrohobby3d@gmail.com>
+// GPL-3.0-or-later - see LICENSE
+// =============================================================================
 //! Teaching a strip or a tray from places measured on the machine: the pitch, the angle, the skew, the checks, and that the result is the feeder the planner then walks along.
 
 use eh3d_phoenix_pnp::calibrate::{teach_strip, teach_tray};

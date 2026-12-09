@@ -1,3 +1,8 @@
+// =============================================================================
+// EH3D-PHOENIX-PNP - tests/simviews.rs
+// Copyright (C) 2026 JuanenRac (Electro Hobby 3D) <electrohobby3d@gmail.com>
+// GPL-3.0-or-later - see LICENSE
+// =============================================================================
 //! Two views of a simulated job read from its journal: how busy each nozzle and each feeder was and where the machine waited, and the light a signal tower would show at each second.
 
 use eh3d_phoenix_pnp::busy::{analyse, read_journal, Step};

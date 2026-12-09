@@ -1,3 +1,8 @@
+// =============================================================================
+// EH3D-PHOENIX-PNP - tests/bomfeed.rs
+// Copyright (C) 2026 JuanenRac (Electro Hobby 3D) <electrohobby3d@gmail.com>
+// GPL-3.0-or-later - see LICENSE
+// =============================================================================
 //! The bill of materials against the feeders and the table of packages: a line covered, short or with no feeder, the parts that two lines share, the feeders that are switched off, the package
 //! that has no row, the table that is written, what always holds and the command `bom-feeders`.
 

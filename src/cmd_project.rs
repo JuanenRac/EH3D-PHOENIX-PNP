@@ -1,3 +1,8 @@
+// =============================================================================
+// EH3D-PHOENIX-PNP - src/cmd_project.rs
+// Copyright (C) 2026 JuanenRac (Electro Hobby 3D) <electrohobby3d@gmail.com>
+// GPL-3.0-or-later - see LICENSE
+// =============================================================================
 //! The command `phoenix-pnp project ...`: the work kept in the branch `pnp/` of an `.eh3d` project. The exit code is 2 when the project holds something out of date or wrong.
 
 use std::path::{Path, PathBuf};

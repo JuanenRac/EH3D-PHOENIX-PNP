@@ -1,3 +1,8 @@
+// =============================================================================
+// EH3D-PHOENIX-PNP - tests/visionsim.rs
+// Copyright (C) 2026 JuanenRac (Electro Hobby 3D) <electrohobby3d@gmail.com>
+// GPL-3.0-or-later - see LICENSE
+// =============================================================================
 //! The simulated camera made less perfect (blur, uneven light, pixels that turn black or white, spoilt pictures) and the readings it gives for `part-inspect` and `fiducial-check`: the
 //! settings of the vision file, the pictures, the readings of the parts and of the marks, and the two commands that make the files those checks read.
 

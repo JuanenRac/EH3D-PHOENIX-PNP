@@ -1,3 +1,8 @@
+// =============================================================================
+// EH3D-PHOENIX-PNP - tests/exchange.rs
+// Copyright (C) 2026 JuanenRac (Electro Hobby 3D) <electrohobby3d@gmail.com>
+// GPL-3.0-or-later - see LICENSE
+// =============================================================================
 //! A job in a file for other programs: the plan and the state of each part, written from a plan or from a job, read back with every check, damaged files, and the commands `job-export`
 //! and `job-import`.
 

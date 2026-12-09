@@ -1,3 +1,8 @@
+// =============================================================================
+// EH3D-PHOENIX-PNP - src/planner.rs
+// Copyright (C) 2026 JuanenRac (Electro Hobby 3D) <electrohobby3d@gmail.com>
+// GPL-3.0-or-later - see LICENSE
+// =============================================================================
 //! The planner that knows the machine configuration and the tables of parts: ranks, the order strategies, nozzle tips, the angle limits of the nozzle and the time that the moves take.
 //!
 //! * A **rank** is a whole number on a kind of part. The ranks are grouped in blocks of `rank_step` (with the usual 10, the ranks 0 to 9 are one block, 10 to 19 the next, and -10 to -1

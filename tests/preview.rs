@@ -1,3 +1,8 @@
+// =============================================================================
+// EH3D-PHOENIX-PNP - tests/preview.rs
+// Copyright (C) 2026 JuanenRac (Electro Hobby 3D) <electrohobby3d@gmail.com>
+// GPL-3.0-or-later - see LICENSE
+// =============================================================================
 //! The picture of the plan: what it holds, that nothing in it can break the file, how it keeps to its size and the option `--svg` of `schedule`.
 
 use eh3d_phoenix_pnp::config::OrderStrategy;

@@ -1,3 +1,8 @@
+// =============================================================================
+// EH3D-PHOENIX-PNP - src/loadsheet.rs
+// Copyright (C) 2026 JuanenRac (Electro Hobby 3D) <electrohobby3d@gmail.com>
+// GPL-3.0-or-later - see LICENSE
+// =============================================================================
 //! The load sheet: which kind of part goes in which slot of the machine. The kinds that most parts of the board need are given the free slots nearest to the middle of the board, so the
 //! head has the shortest way to and from the feeders; a tape only goes in a slot that is wide enough for it. The sheet can be printed for the operator or read back as the file of
 //! feeders that the planner uses.

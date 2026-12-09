@@ -1,3 +1,8 @@
+// =============================================================================
+// EH3D-PHOENIX-PNP - src/motion.rs
+// Copyright (C) 2026 JuanenRac (Electro Hobby 3D) <electrohobby3d@gmail.com>
+// GPL-3.0-or-later - see LICENSE
+// =============================================================================
 //! The time a move takes. An axis speeds up to its top speed, runs, and slows down; with a jerk limit the acceleration itself is ramped (an S-curve), without it the profile is a
 //! trapezoid. A short move never reaches the top speed. X and Y move at the same time, so a move takes as long as the slower of the two axes.
 

@@ -1,3 +1,8 @@
+// =============================================================================
+// EH3D-PHOENIX-PNP - tests/feedlib.rs
+// Copyright (C) 2026 JuanenRac (Electro Hobby 3D) <electrohobby3d@gmail.com>
+// GPL-3.0-or-later - see LICENSE
+// =============================================================================
 //! Whether a library of feeders agrees with itself: slots, pitches, cells, empty feeders, packages, places out of reach and places that clash.
 
 use eh3d_phoenix_pnp::catalog::Catalog;

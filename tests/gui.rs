@@ -1,3 +1,8 @@
+// =============================================================================
+// EH3D-PHOENIX-PNP - tests/gui.rs
+// Copyright (C) 2026 JuanenRac (Electro Hobby 3D) <electrohobby3d@gmail.com>
+// GPL-3.0-or-later - see LICENSE
+// =============================================================================
 //! The window without a screen: the words in eight languages, the colours, the files that are loaded and told apart, the plan and its problems, the fixes, the simulated job that is
 //! paused, resumed and stepped, the geometry of the view, the tables and their selection, the guide, the settings and the whole path from files to a finished job.
 

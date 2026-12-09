@@ -1,3 +1,8 @@
+// =============================================================================
+// EH3D-PHOENIX-PNP - tests/more.rs
+// Copyright (C) 2026 JuanenRac (Electro Hobby 3D) <electrohobby3d@gmail.com>
+// GPL-3.0-or-later - see LICENSE
+// =============================================================================
 //! More tests: units and delimiters of the position files, the rows that are wrong, the file of feeders and the keys of parts and feeders.
 
 use eh3d_phoenix_pnp::feeders::{from_csv as feeders_csv, Feeder};

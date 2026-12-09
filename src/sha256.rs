@@ -1,3 +1,8 @@
+// =============================================================================
+// EH3D-PHOENIX-PNP - src/sha256.rs
+// Copyright (C) 2026 JuanenRac (Electro Hobby 3D) <electrohobby3d@gmail.com>
+// GPL-3.0-or-later - see LICENSE
+// =============================================================================
 // EH3D-PHOENIX-PNP - SHA-256 and the keyed hash HMAC-SHA-256, for the signature of a record of a board.
 // Copyright (C) 2026 JuanenRac (Electro Hobby 3D). GPL-3.0-or-later.
 //! A record of a board that says which reel each part came from is only worth something if a change to it can be seen. This is the hash of the standard (FIPS 180-4) and the keyed hash

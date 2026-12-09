@@ -1,3 +1,8 @@
+// =============================================================================
+// EH3D-PHOENIX-PNP - tests/openpnp.rs
+// Copyright (C) 2026 JuanenRac (Electro Hobby 3D) <electrohobby3d@gmail.com>
+// GPL-3.0-or-later - see LICENSE
+// =============================================================================
 //! The read-only import of the configuration files of another program: the bounded XML reader (limits, no entities, never a panic), the units, the mapping of packages, parts and feeders,
 //! the findings with their file and line, and the files damaged on a fixed seed. The fixtures are written for these tests; none is a file of a real machine.
 

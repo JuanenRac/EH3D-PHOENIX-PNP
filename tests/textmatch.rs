@@ -1,3 +1,8 @@
+// =============================================================================
+// EH3D-PHOENIX-PNP - tests/textmatch.rs
+// Copyright (C) 2026 JuanenRac (Electro Hobby 3D) <electrohobby3d@gmail.com>
+// GPL-3.0-or-later - see LICENSE
+// =============================================================================
 //! The pattern matcher of the driver profiles: what it reads, what it refuses, that the time it takes is bounded whatever the pattern, and that no pattern or text, made by chance on a fixed
 //! seed, makes it panic.
 

@@ -1,3 +1,8 @@
+// =============================================================================
+// EH3D-PHOENIX-PNP - src/feeding.rs
+// Copyright (C) 2026 JuanenRac (Electro Hobby 3D) <electrohobby3d@gmail.com>
+// GPL-3.0-or-later - see LICENSE
+// =============================================================================
 //! Feeders with more than a tape at a fixed place: a priority, a tray of cells or a strip with a pitch, and a way to switch one off. The table of feeders is the same CSV as before with
 //! more optional columns, and the choice of the feeder for a part does not depend on the order in which the parts or the feeders are listed.
 

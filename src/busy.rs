@@ -1,3 +1,8 @@
+// =============================================================================
+// EH3D-PHOENIX-PNP - src/busy.rs
+// Copyright (C) 2026 JuanenRac (Electro Hobby 3D) <electrohobby3d@gmail.com>
+// GPL-3.0-or-later - see LICENSE
+// =============================================================================
 // EH3D-PHOENIX-PNP - where the time of a simulated job goes, nozzle by nozzle and feeder by feeder, read from its journal.
 // Copyright (C) 2026 JuanenRac (Electro Hobby 3D). GPL-3.0-or-later.
 //! `simulate --journal` writes one row for each step (`step,at_s,took_s,action,reference,feeder,nozzle,result,status`). This reads that file back and says how busy each nozzle and each

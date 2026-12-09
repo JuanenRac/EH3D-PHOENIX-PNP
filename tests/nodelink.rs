@@ -1,3 +1,8 @@
+// =============================================================================
+// EH3D-PHOENIX-PNP - tests/nodelink.rs
+// Copyright (C) 2026 JuanenRac (Electro Hobby 3D) <electrohobby3d@gmail.com>
+// GPL-3.0-or-later - see LICENSE
+// =============================================================================
 //! The link to the head node and to the feeder node, tried against nodes on a computer that speak their contract: the states read from the answers, the orders and their refusals, a refused
 //! token, silence, the hold that keeps a machine still, faults drawn from a fixed seed, and the interlock of the axes that reads whether the head is clear.
 

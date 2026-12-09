@@ -1,3 +1,8 @@
+// =============================================================================
+// EH3D-PHOENIX-PNP - tests/camera.rs
+// Copyright (C) 2026 JuanenRac (Electro Hobby 3D) <electrohobby3d@gmail.com>
+// GPL-3.0-or-later - see LICENSE
+// =============================================================================
 //! The model of the camera: places into pixels and pixels into places, the turn and the mirror of the picture, the lens, the settings of the camera and the heads' cameras, and the
 //! simulated camera that reads a part through the model, with and without a picture.
 

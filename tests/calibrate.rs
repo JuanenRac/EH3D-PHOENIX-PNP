@@ -1,3 +1,8 @@
+// =============================================================================
+// EH3D-PHOENIX-PNP - tests/calibrate.rs
+// Copyright (C) 2026 JuanenRac (Electro Hobby 3D) <electrohobby3d@gmail.com>
+// GPL-3.0-or-later - see LICENSE
+// =============================================================================
 //! The calibrations of the camera and of the nozzle: the fits, the files they read, the lines of the configuration they give, the G-code that follows the runout and the two commands.
 //! The expected numbers are the ones of the model that made the points.
 

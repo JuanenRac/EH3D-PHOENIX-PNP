@@ -1,3 +1,8 @@
+// =============================================================================
+// EH3D-PHOENIX-PNP - tests/toolflow.rs
+// Copyright (C) 2026 JuanenRac (Electro Hobby 3D) <electrohobby3d@gmail.com>
+// GPL-3.0-or-later - see LICENSE
+// =============================================================================
 //! The panels of the Tools tab for the reels that last, the nozzles compared, the trouble spots of the runs and the changes of the feeders between the jobs of a queue, and the values of the
 //! forms that live in the machine file: each panel gives what its command gives, and the values are read from the file and kept in it.
 

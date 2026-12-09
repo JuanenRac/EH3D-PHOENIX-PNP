@@ -1,3 +1,8 @@
+// =============================================================================
+// EH3D-PHOENIX-PNP - tests/deplete.rs
+// Copyright (C) 2026 JuanenRac (Electro Hobby 3D) <electrohobby3d@gmail.com>
+// GPL-3.0-or-later - see LICENSE
+// =============================================================================
 //! The table of feeders after a job: the counts that are left, the strip that moves along, the tray that keeps its place, a state that is not of the table, and `feeder-deplete`.
 
 use eh3d_phoenix_pnp::deplete::deplete;

@@ -1,3 +1,8 @@
+// =============================================================================
+// EH3D-PHOENIX-PNP - tests/nozzles.rs
+// Copyright (C) 2026 JuanenRac (Electro Hobby 3D) <electrohobby3d@gmail.com>
+// GPL-3.0-or-later - see LICENSE
+// =============================================================================
 //! The board planned with one nozzle, then two, up to six: the rows, the fastest, what each nozzle takes off the one before, the heads of the configuration left out, the text, the table and
 //! `nozzle-compare`.
 

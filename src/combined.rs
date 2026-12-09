@@ -1,3 +1,8 @@
+// =============================================================================
+// EH3D-PHOENIX-PNP - src/combined.rs
+// Copyright (C) 2026 JuanenRac (Electro Hobby 3D) <electrohobby3d@gmail.com>
+// GPL-3.0-or-later - see LICENSE
+// =============================================================================
 // EH3D-PHOENIX-PNP - the calibration of the camera from a pattern that stays still while the head moves.
 // Copyright (C) 2026 JuanenRac (Electro Hobby 3D). GPL-3.0-or-later.
 //! `camera-calibrate` moves the head over one mark and `camera-pattern` looks at a whole sheet from one place; this does both at once. A sheet with a grid of points of a known pitch is

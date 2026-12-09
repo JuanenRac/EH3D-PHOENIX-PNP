@@ -1,3 +1,8 @@
+// =============================================================================
+// EH3D-PHOENIX-PNP - tests/polarity.rs
+// Copyright (C) 2026 JuanenRac (Electro Hobby 3D) <electrohobby3d@gmail.com>
+// GPL-3.0-or-later - see LICENSE
+// =============================================================================
 //! The sheet of the parts that have a direction: which parts are on it, their order, the CSV, the settings and the command `polarity-sheet`.
 
 use eh3d_phoenix_pnp::config::{MachineConfig, KEYS};

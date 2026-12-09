@@ -1,3 +1,8 @@
+// =============================================================================
+// EH3D-PHOENIX-PNP - tests/queue.rs
+// Copyright (C) 2026 JuanenRac (Electro Hobby 3D) <electrohobby3d@gmail.com>
+// GPL-3.0-or-later - see LICENSE
+// =============================================================================
 //! The queue of jobs: the file with its checksum, the states of an entry, the gate of the confirmation, the five commands and the tool of the window.
 
 use eh3d_phoenix_pnp::config::{MachineConfig, KEYS};

@@ -1,3 +1,8 @@
+// =============================================================================
+// EH3D-PHOENIX-PNP - src/dfm.rs
+// Copyright (C) 2026 JuanenRac (Electro Hobby 3D) <electrohobby3d@gmail.com>
+// GPL-3.0-or-later - see LICENSE
+// =============================================================================
 // EH3D-PHOENIX-PNP - the checks of a board for assembly (design for manufacturing), with the limits in the settings.
 // Copyright (C) 2026 JuanenRac (Electro Hobby 3D). GPL-3.0-or-later.
 //! A board that is fine on the screen may be hard to assemble: pads too near one another, bodies that touch, a hole inside a pad that is to be soldered, a track that ends in the middle of a

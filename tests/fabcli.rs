@@ -1,3 +1,8 @@
+// =============================================================================
+// EH3D-PHOENIX-PNP - tests/fabcli.rs
+// Copyright (C) 2026 JuanenRac (Electro Hobby 3D) <electrohobby3d@gmail.com>
+// GPL-3.0-or-later - see LICENSE
+// =============================================================================
 //! The commands of the files for assembly, run as a person runs them with the example files: the placement list and the bill, the check of a list, the conversion of a position file, the names of
 //! the footprints, the search, the checks for assembly, the stencil, and the two views of a journal.
 

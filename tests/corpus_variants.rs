@@ -1,3 +1,8 @@
+// =============================================================================
+// EH3D-PHOENIX-PNP - tests/corpus_variants.rs
+// Copyright (C) 2026 JuanenRac (Electro Hobby 3D) <electrohobby3d@gmail.com>
+// GPL-3.0-or-later - see LICENSE
+// =============================================================================
 //! The ten damaged copies of a small file (empty, cut in half, cut at ten bytes, cut and padded with zeros, with garbage at the end, with a UTF-8 byte order mark, with CR LF line ends, in
 //! UTF-16 of both orders and in Latin-1) given to every reader of the files of the position tables, the placement lists, the bills of materials, the feeders, the settings and the files of
 //! another program, and to the command line. Nothing here reads a private file: the samples are the example files of the repository and a few written below, small and of plain ASCII.

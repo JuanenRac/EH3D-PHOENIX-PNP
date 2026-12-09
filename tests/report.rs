@@ -1,3 +1,8 @@
+// =============================================================================
+// EH3D-PHOENIX-PNP - tests/report.rs
+// Copyright (C) 2026 JuanenRac (Electro Hobby 3D) <electrohobby3d@gmail.com>
+// GPL-3.0-or-later - see LICENSE
+// =============================================================================
 //! The report of a job: where the time went, the picks at the first attempt, the correction of the camera in histograms, the groups, the errors with their codes, what the person decided
 //! when an error stopped the job, and the text, the CSV, the JSON and the page that show it.
 

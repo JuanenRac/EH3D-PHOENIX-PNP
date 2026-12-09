@@ -1,3 +1,8 @@
+// =============================================================================
+// EH3D-PHOENIX-PNP - tests/reorient.rs
+// Copyright (C) 2026 JuanenRac (Electro Hobby 3D) <electrohobby3d@gmail.com>
+// GPL-3.0-or-later - see LICENSE
+// =============================================================================
 //! A table of parts turned, flipped or moved as a whole: the places, the angles, the sides, what does not change, and `pos-transform`.
 
 use eh3d_phoenix_pnp::asmexport::{write, Format, Sides, Unit};

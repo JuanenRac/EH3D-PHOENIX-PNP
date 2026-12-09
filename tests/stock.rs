@@ -1,3 +1,8 @@
+// =============================================================================
+// EH3D-PHOENIX-PNP - tests/stock.rs
+// Copyright (C) 2026 JuanenRac (Electro Hobby 3D) <electrohobby3d@gmail.com>
+// GPL-3.0-or-later - see LICENSE
+// =============================================================================
 //! Whether the feeders that are loaded hold enough for a number of boards, the parts that a person still has to buy after the ones in the feeders, and the commands `stock` and `bom-order --have`.
 
 use eh3d_phoenix_pnp::bom::{buy_after_stock, buy_csv, order, Bom, MAX_BOM_ROWS};

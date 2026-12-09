@@ -1,3 +1,8 @@
+// =============================================================================
+// EH3D-PHOENIX-PNP - tests/fwdiff.rs
+// Copyright (C) 2026 JuanenRac (Electro Hobby 3D) <electrohobby3d@gmail.com>
+// GPL-3.0-or-later - see LICENSE
+// =============================================================================
 //! What two dumps of the configuration of a firmware give differently: the lines of G-code are read as values by letter, `80` and `80.00` are the same, the part a line is for is in the key, and
 //! a change of firmware brings the warning to reset the EEPROM. Garbage from a fixed seed never breaks the reader, and the command ends with 2 when the values differ.
 

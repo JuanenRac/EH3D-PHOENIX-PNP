@@ -1,3 +1,8 @@
+// =============================================================================
+// EH3D-PHOENIX-PNP - tests/pkggen.rs
+// Copyright (C) 2026 JuanenRac (Electro Hobby 3D) <electrohobby3d@gmail.com>
+// GPL-3.0-or-later - see LICENSE
+// =============================================================================
 //! The sizes of the common packages from their names: the chips of the EIA codes, the small outlines, the SOIC, TSSOP, QFN, DFN and QFP, the table they make, and the command.
 
 use eh3d_phoenix_pnp::catalog::Catalog;

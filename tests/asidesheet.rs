@@ -1,3 +1,8 @@
+// =============================================================================
+// EH3D-PHOENIX-PNP - tests/asidesheet.rs
+// Copyright (C) 2026 JuanenRac (Electro Hobby 3D) <electrohobby3d@gmail.com>
+// GPL-3.0-or-later - see LICENSE
+// =============================================================================
 //! The sheet of the parts that a person places by hand: the parts put aside and left out, the ones a stopped job did not get to, the order of the sheet, the table and `aside-sheet`.
 
 use eh3d_phoenix_pnp::asidesheet::build;

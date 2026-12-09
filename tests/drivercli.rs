@@ -1,3 +1,8 @@
+// =============================================================================
+// EH3D-PHOENIX-PNP - tests/drivercli.rs
+// Copyright (C) 2026 JuanenRac (Electro Hobby 3D) <electrohobby3d@gmail.com>
+// GPL-3.0-or-later - see LICENSE
+// =============================================================================
 //! The commands of the G-code driver as a person runs them with the example files: driver-check, driver-test, driver-run, safety-replay, homing-repeat and bringup. All of them talk to the
 //! simulated controller only.
 

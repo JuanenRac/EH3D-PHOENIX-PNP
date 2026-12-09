@@ -1,3 +1,8 @@
+// =============================================================================
+// EH3D-PHOENIX-PNP - tests/shot.rs
+// Copyright (C) 2026 JuanenRac (Electro Hobby 3D) <electrohobby3d@gmail.com>
+// GPL-3.0-or-later - see LICENSE
+// =============================================================================
 //! The picture mode of the window: its arguments are read and checked without a screen, and a build without the window says so.
 
 use eh3d_phoenix_pnp::error::Lang;

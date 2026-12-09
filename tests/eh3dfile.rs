@@ -1,3 +1,8 @@
+// =============================================================================
+// EH3D-PHOENIX-PNP - tests/eh3dfile.rs
+// Copyright (C) 2026 JuanenRac (Electro Hobby 3D) <electrohobby3d@gmail.com>
+// GPL-3.0-or-later - see LICENSE
+// =============================================================================
 //! The branch `pnp/` of an `.eh3d` project: what is saved comes back byte for byte, every other branch (known or not) keeps its bytes, a copy taken from `pcb/` is told as out of date
 //! when its source changes, an imported file of each kind is kept with its report, and a damaged file is an error and never a crash. Every project here is made up.
 

@@ -1,3 +1,8 @@
+// =============================================================================
+// EH3D-PHOENIX-PNP - tests/machsheet.rs
+// Copyright (C) 2026 JuanenRac (Electro Hobby 3D) <electrohobby3d@gmail.com>
+// GPL-3.0-or-later - see LICENSE
+// =============================================================================
 //! The specification sheet of the machine: what the owner wrote in the settings is shown, what nobody measured says so in eight languages and no figure is made up, and a report of a job carries
 //! the sheet when at least one field is given.
 

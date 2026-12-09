@@ -1,3 +1,8 @@
+// =============================================================================
+// EH3D-PHOENIX-PNP - tests/dfm.rs
+// Copyright (C) 2026 JuanenRac (Electro Hobby 3D) <electrohobby3d@gmail.com>
+// GPL-3.0-or-later - see LICENSE
+// =============================================================================
 //! The checks of a board for assembly (spaces, pads, holes, tracks, fiducials, tooling holes, tabs) with the limits in the settings, the report in the eight languages, and the openings of the
 //! paste stencil made from the pads: the reduction, the windows of a thermal pad, the area ratio and the thickness.
 

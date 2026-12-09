@@ -1,3 +1,8 @@
+// =============================================================================
+// EH3D-PHOENIX-PNP - src/gcodesim.rs
+// Copyright (C) 2026 JuanenRac (Electro Hobby 3D) <electrohobby3d@gmail.com>
+// GPL-3.0-or-later - see LICENSE
+// =============================================================================
 // EH3D-PHOENIX-PNP - a simulated G-code controller: it speaks the dialect of Marlin or of Klipper so that a driver can be tried with no machine.
 // Copyright (C) 2026 JuanenRac (Electro Hobby 3D). GPL-3.0-or-later.
 //! `GcodeSim` takes a line of G-code and answers as a controller does (`ok`, the position of `M114` with its `E`, `echo:busy` lines, `Error:` lines, a controller that halts) and keeps a

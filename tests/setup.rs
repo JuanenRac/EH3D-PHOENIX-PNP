@@ -1,3 +1,8 @@
+// =============================================================================
+// EH3D-PHOENIX-PNP - tests/setup.rs
+// Copyright (C) 2026 JuanenRac (Electro Hobby 3D) <electrohobby3d@gmail.com>
+// GPL-3.0-or-later - see LICENSE
+// =============================================================================
 //! The setup sheet: the feeders to load by slot, the parts that are missing, the nozzle tips and their wear, the calibrations the job depends on, the warnings, the eight languages, the
 //! command `setup-sheet` and the tool of the Tools tab.
 

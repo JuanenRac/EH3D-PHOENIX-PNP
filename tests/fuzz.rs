@@ -1,3 +1,8 @@
+// =============================================================================
+// EH3D-PHOENIX-PNP - tests/fuzz.rs
+// Copyright (C) 2026 JuanenRac (Electro Hobby 3D) <electrohobby3d@gmail.com>
+// GPL-3.0-or-later - see LICENSE
+// =============================================================================
 //! Chance on a fixed seed: every reader of a file is given the example files damaged in many ways and must answer with a value or an error, never a panic; and boards made by chance keep
 //! the properties that the tools promise (what is written is read back, a transform keeps the distances, a split gives every part once, the odds stay between 0 and 1, a request that
 //! is made is taken by the server in memory). The numbers are the same on every run, so a failure can be repeated: the seed is in its message.

@@ -1,3 +1,8 @@
+// =============================================================================
+// EH3D-PHOENIX-PNP - src/vision.rs
+// Copyright (C) 2026 JuanenRac (Electro Hobby 3D) <electrohobby3d@gmail.com>
+// GPL-3.0-or-later - see LICENSE
+// =============================================================================
 //! The vision pipeline, on pictures made in memory: it measures where a part is under the nozzle and how much it is turned, from a grey picture, with the steps of a file of settings
 //! (`vision.cfg`). The steps are a mask, a filter for the noise, a threshold (a fixed one or the one of Otsu), the spots of the picture, a range of area for the spot that is the part,
 //! and the smallest rectangle, turned, that holds the spot. There is no real camera here: `render` draws the picture of a part from its true place, its turn and a noise that comes from

@@ -1,3 +1,8 @@
+// =============================================================================
+// EH3D-PHOENIX-PNP - tests/toolbox.rs
+// Copyright (C) 2026 JuanenRac (Electro Hobby 3D) <electrohobby3d@gmail.com>
+// GPL-3.0-or-later - see LICENSE
+// =============================================================================
 //! The Tools tab without the window: the settings that start its forms, each tool on the files of the examples, what it applies to the machine and what it writes, and that it never panics.
 
 use eh3d_phoenix_pnp::config::{MachineConfig, KEYS};

@@ -1,3 +1,8 @@
+// =============================================================================
+// EH3D-PHOENIX-PNP - tests/toolpanels.rs
+// Copyright (C) 2026 JuanenRac (Electro Hobby 3D) <electrohobby3d@gmail.com>
+// GPL-3.0-or-later - see LICENSE
+// =============================================================================
 //! The panels of the Tools tab for the reels that were changed, the parts that a person places by hand, the difference of two jobs, the places of the feeders and the many runs: each one gives
 //! what its command gives, with the same refusals, and what it writes is never written over a file.
 

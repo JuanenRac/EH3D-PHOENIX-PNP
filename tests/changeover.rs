@@ -1,3 +1,8 @@
+// =============================================================================
+// EH3D-PHOENIX-PNP - tests/changeover.rs
+// Copyright (C) 2026 JuanenRac (Electro Hobby 3D) <electrohobby3d@gmail.com>
+// GPL-3.0-or-later - see LICENSE
+// =============================================================================
 //! What has to be changed on the feeders between one job of a queue and the next: the reels to change, to put in and the ones that may stay, the steps of a queue, the text, the table and
 //! `queue-changeover`.
 

@@ -1,3 +1,8 @@
+// =============================================================================
+// EH3D-PHOENIX-PNP - tests/placeorder.rs
+// Copyright (C) 2026 JuanenRac (Electro Hobby 3D) <electrohobby3d@gmail.com>
+// GPL-3.0-or-later - see LICENSE
+// =============================================================================
 //! The composite order of the places: the list of keys and its directions, how two places compare, the groups, the setting `placement_order` and the plan that follows it.
 
 use eh3d_phoenix_pnp::catalog::Catalog;

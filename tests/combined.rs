@@ -1,3 +1,8 @@
+// =============================================================================
+// EH3D-PHOENIX-PNP - tests/combined.rs
+// Copyright (C) 2026 JuanenRac (Electro Hobby 3D) <electrohobby3d@gmail.com>
+// GPL-3.0-or-later - see LICENSE
+// =============================================================================
 //! The combined calibration of the camera: a pattern fixed to the bed while the head moves. The file of sightings, the fit of the camera, the turn of the sheet and the bending of the lens,
 //! the refusal while the setting is off, the settings, the command and the tool of the window. The expected numbers are the ones of the model that made the sightings.
 

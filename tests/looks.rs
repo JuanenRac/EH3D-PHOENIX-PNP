@@ -1,3 +1,8 @@
+// =============================================================================
+// EH3D-PHOENIX-PNP - tests/looks.rs
+// Copyright (C) 2026 JuanenRac (Electro Hobby 3D) <electrohobby3d@gmail.com>
+// GPL-3.0-or-later - see LICENSE
+// =============================================================================
 //! The extra looks of the camera at a part that was over the tolerance (`align_rereads`) and the counters of the looks for each feeder: the setting, the effect on the job, the time, the saved
 //! state, and the work report in its text, its JSON and its CSV.
 

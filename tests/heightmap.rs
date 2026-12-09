@@ -1,3 +1,8 @@
+// =============================================================================
+// EH3D-PHOENIX-PNP - tests/heightmap.rs
+// Copyright (C) 2026 JuanenRac (Electro Hobby 3D) <electrohobby3d@gmail.com>
+// GPL-3.0-or-later - see LICENSE
+// =============================================================================
 //! The height of a bent board from a grid of measured points: bilinear interpolation that returns the measured value on every point and a plane exactly, the correction of a placement against
 //! the zero, places outside the grid told and never guessed, a grid that is not whole refused, and the command ending with 2 when the board bends too much.
 

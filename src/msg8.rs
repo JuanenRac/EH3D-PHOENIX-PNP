@@ -1,3 +1,8 @@
+// =============================================================================
+// EH3D-PHOENIX-PNP - src/msg8.rs
+// Copyright (C) 2026 JuanenRac (Electro Hobby 3D) <electrohobby3d@gmail.com>
+// GPL-3.0-or-later - see LICENSE
+// =============================================================================
 // EH3D-PHOENIX-PNP - texts in the eight languages of the suite.
 // Copyright (C) 2026 JuanenRac (Electro Hobby 3D). GPL-3.0-or-later.
 //! A text of the program is a row of eight strings in the order of `Lang::ALL` (en, es, de, fr, it, ja, zh, pt of Portugal); `{name}` marks a place that `fill` replaces.

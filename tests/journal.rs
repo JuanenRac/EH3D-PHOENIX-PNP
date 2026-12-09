@@ -1,3 +1,8 @@
+// =============================================================================
+// EH3D-PHOENIX-PNP - tests/journal.rs
+// Copyright (C) 2026 JuanenRac (Electro Hobby 3D) <electrohobby3d@gmail.com>
+// GPL-3.0-or-later - see LICENSE
+// =============================================================================
 //! The journal of a simulated job: one row for each step, the same steps as a job that is not recorded, the error that stopped it, a cut at a number of steps and `simulate --journal`.
 
 use eh3d_phoenix_pnp::catalog::Catalog;

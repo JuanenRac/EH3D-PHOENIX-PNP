@@ -1,3 +1,8 @@
+// =============================================================================
+// EH3D-PHOENIX-PNP - src/vacuumcal.rs
+// Copyright (C) 2026 JuanenRac (Electro Hobby 3D) <electrohobby3d@gmail.com>
+// GPL-3.0-or-later - see LICENSE
+// =============================================================================
 // EH3D-PHOENIX-PNP - the thresholds of the vacuum from readings of the sensor.
 // Copyright (C) 2026 JuanenRac (Electro Hobby 3D). GPL-3.0-or-later.
 //! A nozzle is judged by the level its vacuum sensor reads: above `vacuum_pick_min_kpa` after a pick the part is held, under `vacuum_release_max_kpa` after a place it is gone. Those two figures

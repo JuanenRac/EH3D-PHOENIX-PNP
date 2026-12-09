@@ -1,3 +1,8 @@
+// =============================================================================
+// EH3D-PHOENIX-PNP - src/lotage.rs
+// Copyright (C) 2026 JuanenRac (Electro Hobby 3D) <electrohobby3d@gmail.com>
+// GPL-3.0-or-later - see LICENSE
+// =============================================================================
 // EH3D-PHOENIX-PNP - how old the reels in the feeders are, from the date codes of their lots.
 // Copyright (C) 2026 JuanenRac (Electro Hobby 3D). GPL-3.0-or-later.
 //! Solder-wettability and moisture limits are given in time from the date a part was made, and the reel says when: the date code `YYWW` (two digits of the year, two of the week; `YYYYWW` is

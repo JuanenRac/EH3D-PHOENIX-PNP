@@ -1,3 +1,8 @@
+// =============================================================================
+// EH3D-PHOENIX-PNP - tests/slotbank.rs
+// Copyright (C) 2026 JuanenRac (Electro Hobby 3D) <electrohobby3d@gmail.com>
+// GPL-3.0-or-later - see LICENSE
+// =============================================================================
 //! The physical occupation of the slots of the banks of feeders: how many slots a tape takes, that no two feeders overlap and that each one is inside the bank and inside the reach of the head,
 //! the states free, occupied, depleted and jammed with the table of moves between them walked completely, the table of the banks, and the link with the chain of a feeder node.
 

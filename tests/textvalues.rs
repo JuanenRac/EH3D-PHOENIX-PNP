@@ -1,3 +1,8 @@
+// =============================================================================
+// EH3D-PHOENIX-PNP - tests/textvalues.rs
+// Copyright (C) 2026 JuanenRac (Electro Hobby 3D) <electrohobby3d@gmail.com>
+// GPL-3.0-or-later - see LICENSE
+// =============================================================================
 //! A value that looks like a number is text: a part number such as `0402` or `007`, a value such as `1e3`, a reference such as `1234` keep their zeros, their letters and their spelling through
 //! every reader of a table and every writer of one. These tests run each table with such values and fail if a reader turns one of them into a number.
 

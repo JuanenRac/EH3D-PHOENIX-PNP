@@ -1,3 +1,8 @@
+// =============================================================================
+// EH3D-PHOENIX-PNP - src/slotbank.rs
+// Copyright (C) 2026 JuanenRac (Electro Hobby 3D) <electrohobby3d@gmail.com>
+// GPL-3.0-or-later - see LICENSE
+// =============================================================================
 // EH3D-PHOENIX-PNP - the physical occupation of the slots of the banks of feeders.
 // Copyright (C) 2026 JuanenRac (Electro Hobby 3D). GPL-3.0-or-later.
 //! A bank of feeders is a row of slots, each `slot_pitch_mm` wide, on the left or on the right of the work table. A tape feeder is wider than its tape: a tape of W millimetres takes the next

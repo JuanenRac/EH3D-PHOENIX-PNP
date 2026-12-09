@@ -1,3 +1,8 @@
+// =============================================================================
+// EH3D-PHOENIX-PNP - tests/interlock.rs
+// Copyright (C) 2026 JuanenRac (Electro Hobby 3D) <electrohobby3d@gmail.com>
+// GPL-3.0-or-later - see LICENSE
+// =============================================================================
 //! Interlocks of the axes: a move is refused while the signal a rule asks for is not in the state it asks for, an unknown signal does not satisfy a rule, a refusal stops the session the way
 //! a move outside the limits does, and none of it needs a controller beyond the simulated one.
 

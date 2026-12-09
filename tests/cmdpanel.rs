@@ -1,3 +1,8 @@
+// =============================================================================
+// EH3D-PHOENIX-PNP - tests/cmdpanel.rs
+// Copyright (C) 2026 JuanenRac (Electro Hobby 3D) <electrohobby3d@gmail.com>
+// GPL-3.0-or-later - see LICENSE
+// =============================================================================
 // The panels of the commands of the driver and the assistants: what is typed into one is split safely, the command-line program that sits beside the window is run with it, and what it
 // prints comes back. The program is the real one (`phoenix-pnp`), so a panel and its command cannot disagree.
 use eh3d_phoenix_pnp::error::Lang;

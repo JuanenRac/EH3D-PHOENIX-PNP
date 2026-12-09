@@ -1,3 +1,8 @@
+// =============================================================================
+// EH3D-PHOENIX-PNP - tests/panelize.rs
+// Copyright (C) 2026 JuanenRac (Electro Hobby 3D) <electrohobby3d@gmail.com>
+// GPL-3.0-or-later - see LICENSE
+// =============================================================================
 //! The panel made from a grid of one board: the places, the names, the boards marked as bad, the fiducials, the checks of the numbers and the command `panelize`.
 
 use eh3d_phoenix_pnp::error::Code;

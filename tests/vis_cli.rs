@@ -1,3 +1,8 @@
+// =============================================================================
+// EH3D-PHOENIX-PNP - tests/vis_cli.rs
+// Copyright (C) 2026 JuanenRac (Electro Hobby 3D) <electrohobby3d@gmail.com>
+// GPL-3.0-or-later - see LICENSE
+// =============================================================================
 //! The commands `part-inspect`, `fiducial-check` and `feeder-check`, and the report of the feeders of `simulate`, run as the program.
 
 use std::path::PathBuf;

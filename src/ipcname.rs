@@ -1,3 +1,8 @@
+// =============================================================================
+// EH3D-PHOENIX-PNP - src/ipcname.rs
+// Copyright (C) 2026 JuanenRac (Electro Hobby 3D) <electrohobby3d@gmail.com>
+// GPL-3.0-or-later - see LICENSE
+// =============================================================================
 // EH3D-PHOENIX-PNP - the names of the footprints by the public convention of IPC-7351B.
 // Copyright (C) 2026 JuanenRac (Electro Hobby 3D). GPL-3.0-or-later.
 //! The convention writes the shape of a footprint in its name: the letters of the family (`RESC` a chip resistor, `CAPC`, `INDC`, `LEDC`, `SOIC`, `SOT`, `QFP`, `QFN`, ...), the sizes in

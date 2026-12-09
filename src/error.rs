@@ -1,3 +1,8 @@
+// =============================================================================
+// EH3D-PHOENIX-PNP - src/error.rs
+// Copyright (C) 2026 JuanenRac (Electro Hobby 3D) <electrohobby3d@gmail.com>
+// GPL-3.0-or-later - see LICENSE
+// =============================================================================
 //! The error codes of the program, `PHOENIX-PNP-NNN`, and their short meaning in the eight languages of the suite. A code never changes its number once it is published; the detail that
 //! follows it names the file, the line, the key or the value that caused the error.
 

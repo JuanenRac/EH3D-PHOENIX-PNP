@@ -1,3 +1,8 @@
+// =============================================================================
+// EH3D-PHOENIX-PNP - tests/runway.rs
+// Copyright (C) 2026 JuanenRac (Electro Hobby 3D) <electrohobby3d@gmail.com>
+// GPL-3.0-or-later - see LICENSE
+// =============================================================================
 //! How many boards each reel lasts: what the plan takes from each feeder for a board, the whole boards a reel lasts, the reel that runs out first, the feeders that are off or not used, and
 //! `reel-runway`.
 

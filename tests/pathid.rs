@@ -1,3 +1,8 @@
+// =============================================================================
+// EH3D-PHOENIX-PNP - tests/pathid.rs
+// Copyright (C) 2026 JuanenRac (Electro Hobby 3D) <electrohobby3d@gmail.com>
+// GPL-3.0-or-later - see LICENSE
+// =============================================================================
 //! Portable paths: how a path is kept in a saved file and how two paths are told to be the same file, the same on Windows and on Linux (the text is worked on, no file is opened), and the queue
 //! that keeps its paths that way.
 

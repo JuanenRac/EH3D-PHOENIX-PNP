@@ -1,3 +1,8 @@
+// =============================================================================
+// EH3D-PHOENIX-PNP - src/gcodedriver.rs
+// Copyright (C) 2026 JuanenRac (Electro Hobby 3D) <electrohobby3d@gmail.com>
+// GPL-3.0-or-later - see LICENSE
+// =============================================================================
 // EH3D-PHOENIX-PNP - the profile of a G-code driver: what a Marlin or a Klipper controller is told and how it answers, kept in a file.
 // Copyright (C) 2026 JuanenRac (Electro Hobby 3D). GPL-3.0-or-later.
 //! A machine whose controller speaks G-code (Marlin through a serial line, Klipper through Moonraker) is described by a file of `key = value` lines and not by code: the lines that

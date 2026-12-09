@@ -1,3 +1,8 @@
+// =============================================================================
+// EH3D-PHOENIX-PNP - src/export.rs
+// Copyright (C) 2026 JuanenRac (Electro Hobby 3D) <electrohobby3d@gmail.com>
+// GPL-3.0-or-later - see LICENSE
+// =============================================================================
 //! What the plan is turned into for a person or for a simulator: a report to print, the list of the parts that are missing, and a G-code that only moves the head (for a simulator of
 //! the movements; it has no commands for the pump, the valves or the nozzle, because those depend on the machine and nothing here has run on one).
 
