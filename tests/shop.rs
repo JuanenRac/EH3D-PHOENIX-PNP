@@ -955,7 +955,7 @@ fn server_discover_asks_nothing_of_the_network_unless_it_is_turned_on() {
     let on = write(&dir, "machine.cfg", "server_mdns = on\n");
     let o = run(&["server-discover", "--sim", "--config", p(&on)]);
     assert_eq!(code(&o), 0, "{}", err(&o));
-    assert_eq!(out(&o).trim_end(), "192.168.0.180:18200");
+    assert_eq!(out(&o).trim_end(), "192.0.2.10:18200");
     // with the switch off the simulated resolver is not asked either
     assert_eq!(code(&run(&["server-discover", "--sim"])), 1);
     if !eh3d_phoenix_pnp::server::HAS_MDNS {

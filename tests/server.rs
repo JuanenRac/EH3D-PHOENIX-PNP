@@ -127,11 +127,11 @@ fn the_server_is_in_the_settings_and_the_local_mode_is_the_default() {
         )
     );
     let c = MachineConfig::parse(
-        "mode = Server\nserver_address = 192.168.0.180:18200\nserver_token = abc\nserver_machine = pnp-1\nserver_timeout_s = 2.5\nserver_poll_ms = 100\nserver_attempts = 5\n",
+        "mode = Server\nserver_address = 10.20.30.40:18200\nserver_token = abc\nserver_machine = pnp-1\nserver_timeout_s = 2.5\nserver_poll_ms = 100\nserver_attempts = 5\n",
     )
     .unwrap();
     assert_eq!(c.mode, Mode::Server);
-    assert_eq!(c.server_address, "192.168.0.180:18200");
+    assert_eq!(c.server_address, "10.20.30.40:18200");
     assert_eq!(
         (c.server_timeout_s, c.server_poll_ms, c.server_attempts),
         (2.5, 100, 5)
@@ -188,7 +188,7 @@ fn a_token_is_never_shown_by_the_diff_of_two_settings() {
 #[test]
 fn the_address_the_machine_and_the_token_are_checked_before_anything_is_sent() {
     let t = Target::new(
-        " http://192.168.0.180:18200/ ",
+        " http://10.20.30.40:18200/ ",
         " tok ",
         " m1 ",
         5.0,
@@ -198,7 +198,7 @@ fn the_address_the_machine_and_the_token_are_checked_before_anything_is_sent() {
     .unwrap();
     assert_eq!(
         (t.address.as_str(), t.token.as_str(), t.machine.as_str()),
-        ("192.168.0.180:18200", "tok", "m1")
+        ("10.20.30.40:18200", "tok", "m1")
     );
     for (a, tok, m) in [
         ("", "", "m1"),

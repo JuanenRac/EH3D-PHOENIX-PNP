@@ -18,7 +18,7 @@ fn config(text: &str) -> MachineConfig {
 }
 
 fn served() -> MachineConfig {
-    config("mode = server\nserver_address = 192.168.0.180:18200\nserver_machine = pnp-1\nserver_token = never-print-this\nserver_timeout_s = 2.5\nserver_retries = 3\nserver_mdns = on\n")
+    config("mode = server\nserver_address = 10.20.30.40:18200\nserver_machine = pnp-1\nserver_token = never-print-this\nserver_timeout_s = 2.5\nserver_retries = 3\nserver_mdns = on\n")
 }
 
 fn scratch(tag: &str) -> PathBuf {
@@ -39,7 +39,7 @@ fn over_sim(cfg: &MachineConfig, sim: &SimServer) -> ServerUi {
 fn the_keys_of_the_settings_are_the_settings_of_the_client_and_back() {
     let cfg = served();
     let s = settings_of(&cfg).unwrap();
-    assert_eq!(s.server_address, "192.168.0.180:18200");
+    assert_eq!(s.server_address, "10.20.30.40:18200");
     assert_eq!(s.server_machine, "pnp-1");
     assert_eq!(s.server_token.expose(), "never-print-this");
     // a try of 2.5 seconds is three whole seconds for the client
@@ -101,7 +101,7 @@ fn the_languages_of_the_window_are_the_languages_of_the_panel() {
 fn a_person_logs_in_and_out_on_the_server_in_memory() {
     let sim = SimServer::new();
     let cfg =
-        config("mode = server\nserver_address = 192.168.0.180:18200\nserver_machine = pnp-1\n");
+        config("mode = server\nserver_address = 10.20.30.40:18200\nserver_machine = pnp-1\n");
     let mut ui = over_sim(&cfg, &sim);
     let mut cfg = cfg;
     ui.refresh();
@@ -126,7 +126,7 @@ fn a_person_logs_in_and_out_on_the_server_in_memory() {
 fn a_wrong_password_is_told_and_nothing_is_logged_in() {
     let sim = SimServer::new();
     let mut cfg =
-        config("mode = server\nserver_address = 192.168.0.180:18200\nserver_machine = pnp-1\n");
+        config("mode = server\nserver_address = 10.20.30.40:18200\nserver_machine = pnp-1\n");
     let mut ui = over_sim(&cfg, &sim);
     ui.handle(Action::OpenLogin, &mut cfg);
     ui.panel.login.name = "admin".into();
@@ -147,14 +147,14 @@ fn a_wrong_password_is_told_and_nothing_is_logged_in() {
 fn applying_the_settings_changes_the_configuration_and_the_mode_follows_the_address() {
     let mut cfg = MachineConfig::default();
     let mut ui = ServerUi::new(&cfg);
-    ui.panel.form.address = "192.168.0.180:18200".into();
+    ui.panel.form.address = "10.20.30.40:18200".into();
     ui.panel.form.machine = "pnp-2".into();
     ui.panel.form.token_input = "typed-token".into();
     ui.panel.form.timeout_s = "7".into();
     ui.panel.form.retries = "4".into();
     ui.panel.form.mdns = true;
     let applied = ui.handle(Action::Apply, &mut cfg).expect("applied");
-    assert_eq!(cfg.server_address, "192.168.0.180:18200");
+    assert_eq!(cfg.server_address, "10.20.30.40:18200");
     assert_eq!(cfg.server_machine, "pnp-2");
     assert_eq!(cfg.server_token, "typed-token");
     assert_eq!(cfg.server_timeout_s, 7.0);
@@ -176,10 +176,10 @@ fn settings_that_are_wrong_are_refused_and_change_nothing() {
     let mut ui = ServerUi::new(&cfg);
     for (address, timeout, retries) in [
         ("no port here", "5", "2"),
-        ("192.168.0.180:18200", "0", "2"),
-        ("192.168.0.180:18200", "121", "2"),
-        ("192.168.0.180:18200", "5", "6"),
-        ("192.168.0.180:18200", "five", "2"),
+        ("10.20.30.40:18200", "0", "2"),
+        ("10.20.30.40:18200", "121", "2"),
+        ("10.20.30.40:18200", "5", "6"),
+        ("10.20.30.40:18200", "five", "2"),
     ] {
         ui.panel.form.address = address.into();
         ui.panel.form.timeout_s = timeout.into();
@@ -192,7 +192,7 @@ fn settings_that_are_wrong_are_refused_and_change_nothing() {
         assert_eq!(cfg, before);
     }
     ui.handle(Action::Undo, &mut cfg);
-    assert_eq!(ui.panel.form.address, "192.168.0.180:18200");
+    assert_eq!(ui.panel.form.address, "10.20.30.40:18200");
 }
 
 #[test]
@@ -206,7 +206,7 @@ fn the_lines_go_to_the_file_of_settings_without_the_token_and_the_rest_of_the_fi
     .unwrap();
     let mut cfg = config(&std::fs::read_to_string(&file).unwrap());
     let mut ui = ServerUi::new(&cfg);
-    ui.panel.form.address = "192.168.0.180:18200".into();
+    ui.panel.form.address = "10.20.30.40:18200".into();
     ui.panel.form.machine = "pnp-3".into();
     ui.panel.form.token_input = "secret-typed".into();
     let applied = ui.handle(Action::Apply, &mut cfg).expect("applied");
@@ -215,7 +215,7 @@ fn the_lines_go_to_the_file_of_settings_without_the_token_and_the_rest_of_the_fi
     assert!(text.contains("# my machine"));
     assert!(text.contains("nozzles = 2"));
     assert!(text.contains("mode = server"));
-    assert!(text.contains("server_address = 192.168.0.180:18200"));
+    assert!(text.contains("server_address = 10.20.30.40:18200"));
     assert!(text.contains("server_machine = pnp-3"));
     assert!(!text.contains("secret-typed"));
     assert!(!text.contains("server_token"));
@@ -253,7 +253,7 @@ fn the_window_state_keeps_the_applied_settings_in_the_file_that_was_loaded_and_n
     std::fs::write(&file, "nozzles = 2\n").unwrap();
     let mut s = AppState::new(UiSettings::default());
     assert_eq!(s.load_paths(std::slice::from_ref(&file)), 1);
-    s.server.panel.form.address = "192.168.0.180:18200".into();
+    s.server.panel.form.address = "10.20.30.40:18200".into();
     s.server.panel.form.machine = "pnp-4".into();
     s.server.panel.form.token_input = "state-secret".into();
     s.server_action(Action::Apply);
@@ -279,9 +279,9 @@ fn the_window_state_keeps_the_applied_settings_in_the_file_that_was_loaded_and_n
     assert_eq!(s.server.panel.form.machine, "other");
     // with no file loaded the settings stay in the session and the log says so
     let mut free = AppState::new(UiSettings::default());
-    free.server.panel.form.address = "192.168.0.180:18200".into();
+    free.server.panel.form.address = "10.20.30.40:18200".into();
     free.server_action(Action::Apply);
-    assert_eq!(free.ws.cfg.server_address, "192.168.0.180:18200");
+    assert_eq!(free.ws.cfg.server_address, "10.20.30.40:18200");
     assert!(free.log.entries().len() == 1);
     let _ = std::fs::remove_dir_all(&dir);
 }

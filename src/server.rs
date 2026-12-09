@@ -129,7 +129,7 @@ impl Target {
             return Err("server_address is empty: say where the server is (host:port)".into());
         }
         if address.contains(['/', ' ', '\r', '\n']) {
-            return Err("server_address is a host and a port, such as 192.168.0.180:18200".into());
+            return Err("server_address is a host and a port, such as 192.0.2.10:18200".into());
         }
         let machine = machine.trim();
         if machine.is_empty() {
@@ -311,7 +311,7 @@ pub fn discover(cfg: &MachineConfig, sim: bool) -> Result<Vec<String>, String> {
     )?;
     let client = sc::Client::connect(s);
     let client = if sim {
-        client.with_discovery(Box::new(Fixed(vec!["192.168.0.180:18200".to_string()])))
+        client.with_discovery(Box::new(Fixed(vec!["192.0.2.10:18200".to_string()])))
     } else {
         if cfg.server_mdns && !HAS_MDNS {
             return Err(
