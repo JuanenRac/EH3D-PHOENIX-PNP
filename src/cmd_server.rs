@@ -11,7 +11,6 @@
 
 use crate::cli_args::{finish, flag, num, switch};
 use crate::cmd_nodes::fail;
-use crate::cmd_tools::language_and_config;
 use crate::commands::read_text;
 use eh3d_phoenix_pnp::config::MachineConfig;
 use eh3d_phoenix_pnp::error::{Code, Lang, PnpError};
@@ -26,6 +25,26 @@ use std::thread;
 use std::time::Duration;
 
 /// The way to the server of the settings (see `server::target_for`).
+/// The language and the settings of a command of the server, with the token of the server taken from the keychain of the system (one still in the
+/// settings file is moved there), by the switch `server_token_keychain`.
+fn language_and_config(args: &mut Vec<String>) -> Result<(Lang, MachineConfig), String> {
+    let path = args
+        .iter()
+        .position(|a| a == "--config")
+        .and_then(|i| args.get(i + 1))
+        .cloned();
+    let (lang, mut cfg) = crate::cmd_tools::language_and_config(args)?;
+    if let Some(path) = path {
+        let vault = eh3d_serverclient::program_vault();
+        if let Some(w) =
+            server::resolve_token(&mut cfg, std::path::Path::new(&path), vault.as_deref())
+        {
+            eprintln!("warning: {w}");
+        }
+    }
+    Ok((lang, cfg))
+}
+
 fn target(cfg: &MachineConfig, sim: bool) -> Result<Target, String> {
     server::target_for(cfg, sim)
 }

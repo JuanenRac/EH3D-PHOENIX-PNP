@@ -432,6 +432,13 @@ impl Workspace {
         } else {
             self.load_kind(kind, &name, &text)?;
         }
+        if kind == FileKind::Config {
+            // the token of the server comes from the keychain of the system (one still in the file is moved there), by server_token_keychain
+            let vault = eh3d_serverclient::program_vault();
+            if let Some(w) = crate::server::resolve_token(&mut self.cfg, path, vault.as_deref()) {
+                eprintln!("warning: {w}");
+            }
+        }
         Ok(kind)
     }
 

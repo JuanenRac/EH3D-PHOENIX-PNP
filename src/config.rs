@@ -26,7 +26,7 @@ pub const MAX_CONFIG_BYTES: usize = 262_144;
 const MAX_LINE_CHARS: usize = 4096;
 
 /// Every key that the file knows, in the order of the example `examples/machine.cfg`.
-pub const KEYS: [&str; 284] = [
+pub const KEYS: [&str; 285] = [
     "schema_version",
     "language",
     "max_file_bytes",
@@ -230,6 +230,7 @@ pub const KEYS: [&str; 284] = [
     "server_plain_any_host",
     "server_tls_pin",
     "server_tls_pinning",
+    "server_token_keychain",
     "nozzle_z_tol_mm",
     "tape_pitch_tol_mm",
     "shift_minutes",
@@ -803,6 +804,9 @@ pub struct MachineConfig {
     /// With an `https://` address: the SHA-256 fingerprints of the certificate of the server (comma-separated) and whether only those are taken (on).
     pub server_tls_pin: String,
     pub server_tls_pinning: bool,
+    /// The token is kept in the keychain of the system and not in the settings file: the switch `server_token_keychain` of the client of the suite
+    /// (on by default). See [`crate::server::resolve_token`].
+    pub server_token_keychain: bool,
     /// The most that the height of a nozzle may differ from the mean of the nozzles before `nozzle-zcal` calls it out of line (0.001 to 1 mm).
     pub nozzle_z_tol_mm: f64,
     /// The most that the pitch of a tape feeder may differ from the pitch its package asks for before `tape-check` refuses it (0 to 2 mm).
@@ -1157,6 +1161,7 @@ impl Default for MachineConfig {
             server_plain_any_host: false,
             server_tls_pin: String::new(),
             server_tls_pinning: true,
+            server_token_keychain: true,
             nozzle_z_tol_mm: 0.02,
             tape_pitch_tol_mm: 0.05,
             shift_minutes: 480,
@@ -1936,6 +1941,7 @@ impl MachineConfig {
                 self.server_tls_pin = link.server_tls_pin.join(",")
             }
             "server_tls_pinning" => self.server_tls_pinning = flag(line, key, v)?,
+            "server_token_keychain" => self.server_token_keychain = flag(line, key, v)?,
             "nozzle_z_tol_mm" => self.nozzle_z_tol_mm = n(0.001, 1.0)?,
             "tape_pitch_tol_mm" => self.tape_pitch_tol_mm = n(0.0, 2.0)?,
             "shift_minutes" => self.shift_minutes = int(line, key, v, 30, 1440)? as u32,

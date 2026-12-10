@@ -17,6 +17,8 @@ const BIN: &str = env!("CARGO_BIN_EXE_phoenix-pnp");
 fn run(args: &[&str]) -> Output {
     Command::new(BIN)
         .args(args)
+        // the program never reaches the keychain of the computer that runs the tests
+        .env("EH3D_KEYCHAIN", "off")
         .current_dir(env!("CARGO_MANIFEST_DIR"))
         .output()
         .unwrap()

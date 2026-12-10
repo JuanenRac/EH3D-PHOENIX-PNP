@@ -33,6 +33,8 @@ fn root() -> PathBuf {
 fn run(args: &[&str]) -> Output {
     Command::new(BIN)
         .args(args)
+        // the program never reaches the keychain of the computer that runs the tests
+        .env("EH3D_KEYCHAIN", "off")
         .current_dir(root())
         .output()
         .unwrap()
@@ -192,15 +194,7 @@ fn a_token_is_never_shown_by_the_diff_of_two_settings() {
 
 #[test]
 fn the_address_the_machine_and_the_token_are_checked_before_anything_is_sent() {
-    let t = Target::new(
-        " http://10.20.30.40:18200/ ",
-        " tok ",
-        " m1 ",
-        5.0,
-        500,
-        3,
-    )
-    .unwrap();
+    let t = Target::new(" http://10.20.30.40:18200/ ", " tok ", " m1 ", 5.0, 500, 3).unwrap();
     assert_eq!(
         (t.address.as_str(), t.token.as_str(), t.machine.as_str()),
         ("10.20.30.40:18200", "tok", "m1")
@@ -2376,4 +2370,39 @@ fn the_commands_authorise_a_job_with_the_hash_that_server_status_shows() {
         assert_eq!(o.status.code(), Some(1), "{args:?}");
     }
     let _ = std::fs::remove_dir_all(dir);
+}
+
+#[test]
+fn the_token_moves_from_the_settings_file_to_the_keychain_by_the_one_switch_of_the_client() {
+    use eh3d_phoenix_pnp::server::resolve_token;
+    let dir = std::env::temp_dir().join(format!("phoenix-pnp-keychain-{}", std::process::id()));
+    std::fs::create_dir_all(&dir).unwrap();
+    let file = dir.join("machine.cfg");
+    let text = "mode = server\nserver_address = 10.20.30.40:18200\nserver_token = tok-in-file\nserver_machine = pnp-1\n";
+    std::fs::write(&file, text).unwrap();
+    let vault = sc::MemoryVault::default();
+    let mut cfg = MachineConfig::parse(text).unwrap();
+    assert!(cfg.server_token_keychain, "on by default");
+    assert!(resolve_token(&mut cfg, &file, Some(&vault)).is_none());
+    assert_eq!(cfg.server_token, "tok-in-file");
+    let written = std::fs::read_to_string(&file).unwrap();
+    assert!(!written.contains("tok-in-file"), "{written}");
+    assert!(written.contains("server_machine = pnp-1"), "{written}");
+    // read again: the file has no token, the keychain has it
+    let mut again = MachineConfig::parse(&written).unwrap();
+    resolve_token(&mut again, &file, Some(&vault));
+    assert_eq!(again.server_token, "tok-in-file");
+    // the switch off: the token stays in the file
+    let off = "server_token = tok-off\nserver_token_keychain = off\n";
+    std::fs::write(&file, off).unwrap();
+    let mut kept = MachineConfig::parse(off).unwrap();
+    resolve_token(&mut kept, &file, Some(&sc::MemoryVault::default()));
+    assert_eq!(kept.server_token, "tok-off");
+    assert!(std::fs::read_to_string(&file).unwrap().contains("tok-off"));
+    // no keychain: it stays, with a warning; a value that is not a switch is refused
+    let mut plain = MachineConfig::parse("server_token = tok-plain\n").unwrap();
+    assert!(resolve_token(&mut plain, &file, None).is_some());
+    assert_eq!(plain.server_token, "tok-plain");
+    assert!(MachineConfig::parse("server_token_keychain = maybe\n").is_err());
+    let _ = std::fs::remove_dir_all(&dir);
 }

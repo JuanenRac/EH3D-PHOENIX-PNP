@@ -460,6 +460,8 @@ fn main() -> ExitCode {
             return ExitCode::from(1);
         }
     }
+    // the token of the server may live in the keychain of the system: only the program opens it, never a test that calls its code
+    eh3d_serverclient::enable_system_keychain();
     match run(args) {
         Ok(()) => ExitCode::SUCCESS,
         Err(e) => {

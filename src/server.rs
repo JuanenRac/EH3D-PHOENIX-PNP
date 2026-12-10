@@ -186,6 +186,26 @@ impl Target {
     }
 }
 
+/// The token of the server by the switch `server_token_keychain` of the settings read from the file at `path` (the keychain of the client of the
+/// suite): a token still written in the file is moved into the keychain `vault` and the line `server_token` of the file is left empty; with no
+/// token in the file it is read from the keychain; with no keychain, or the switch off, it stays in the file, which only its owner can read. Gives
+/// the warning to show, if any. The program passes `eh3d_serverclient::program_vault()`; a test passes a keychain in memory.
+pub fn resolve_token(
+    cfg: &mut MachineConfig,
+    path: &std::path::Path,
+    vault: Option<&dyn sc::Vault>,
+) -> Option<String> {
+    let loaded = sc::resolve_file_token(
+        vault,
+        APP,
+        path,
+        &cfg.server_token,
+        cfg.server_token_keychain,
+    );
+    cfg.server_token = loaded.token.expose().to_string();
+    loaded.warning
+}
+
 /// The way to the server of the settings, or why there is none: the program works locally (`mode = local`), or the address or the machine is missing. With `sim` the target is the
 /// server in memory (the machine of the settings, or `sim-1`).
 pub fn target_for(cfg: &MachineConfig, sim: bool) -> Result<Target, String> {

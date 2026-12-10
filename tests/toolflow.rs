@@ -46,6 +46,8 @@ fn scratch(tag: &str) -> PathBuf {
 fn run(args: &[&str]) -> Output {
     Command::new(env!("CARGO_BIN_EXE_phoenix-pnp"))
         .args(args)
+        // the program never reaches the keychain of the computer that runs the tests
+        .env("EH3D_KEYCHAIN", "off")
         .current_dir(env!("CARGO_MANIFEST_DIR"))
         .output()
         .unwrap()
