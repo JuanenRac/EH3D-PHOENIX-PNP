@@ -105,8 +105,7 @@ fn the_languages_of_the_window_are_the_languages_of_the_panel() {
 #[test]
 fn a_person_logs_in_and_out_on_the_server_in_memory() {
     let sim = SimServer::new();
-    let cfg =
-        config("mode = server\nserver_address = 10.20.30.40:18200\nserver_machine = pnp-1\n");
+    let cfg = config("mode = server\nserver_address = 10.20.30.40:18200\nserver_machine = pnp-1\n");
     let mut ui = over_sim(&cfg, &sim);
     let mut cfg = cfg;
     ui.refresh();

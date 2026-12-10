@@ -416,6 +416,13 @@ pub struct PnpApp {
     stop_slot: Rect,
 }
 
+impl Drop for PnpApp {
+    fn drop(&mut self) {
+        // closing the window does not leave a script of the machine of the server going without a word
+        self.s.shutdown(std::time::Duration::from_secs(3));
+    }
+}
+
 impl PnpApp {
     pub fn new(ui: UiSettings, paths: &[PathBuf]) -> PnpApp {
         let panel_limits = ui.panel_limits();
@@ -2960,8 +2967,18 @@ impl PnpApp {
         let lang = super::serverui::view_lang(self.s.lang());
         self.s.server.refresh();
         // the shared panel of the server is wider than a narrow side column: what does not fit is reached sideways, not cut
+        let busy = self.s.server.busy();
+        if busy {
+            ui.horizontal(|ui| {
+                ui.spinner();
+                ui.label(tr(Text::CmdRunning, self.s.lang()));
+            });
+        }
         let action = ui
             .scope(|ui| {
+                if busy {
+                    ui.disable();
+                }
                 ui.spacing_mut().scroll = solid_bar();
                 egui::ScrollArea::horizontal()
                     .id_salt("server_scroll")
@@ -2979,7 +2996,12 @@ impl PnpApp {
 
     fn tools_tab(&mut self, ui: &mut egui::Ui) {
         let lang = self.s.lang();
+        let running = self.s.tool_running();
         ui.horizontal_wrapped(|ui| {
+            // the result of a tool under way is for its own page
+            if running {
+                ui.disable();
+            }
             for tool in Tool::ALL.into_iter().filter(|t| !CAMERA_TOOLS.contains(t)) {
                 if ui
                     .selectable_label(self.s.tools.tool == tool, tr(tool.text(), lang))
@@ -3525,6 +3547,7 @@ impl PnpApp {
         let lang = self.s.lang();
         let running = self.s.tools.queue.running();
         let armed = self.s.tools.queue.run_armed;
+        let busy = self.s.queue_busy();
         let mut act: Option<&'static str> = None;
         let mut picked: Option<String> = None;
         egui::ScrollArea::vertical()
@@ -3559,6 +3582,10 @@ impl PnpApp {
                     }
                 }
                 ui.horizontal_wrapped(|ui| {
+                    if busy {
+                        ui.disable();
+                        ui.spinner();
+                    }
                     if ui.button(tr(Text::QueueCheck, lang)).clicked() {
                         act = Some("check");
                     }
@@ -3587,7 +3614,10 @@ impl PnpApp {
                 ui.horizontal_wrapped(|ui| {
                     if armed {
                         if ui
-                            .add_enabled(!running, egui::Button::new(tr(Text::QueueRunSure, lang)))
+                            .add_enabled(
+                                !running && !busy,
+                                egui::Button::new(tr(Text::QueueRunSure, lang)),
+                            )
                             .clicked()
                         {
                             act = Some("run");
@@ -3596,7 +3626,10 @@ impl PnpApp {
                             act = Some("cancel");
                         }
                     } else if ui
-                        .add_enabled(!running, egui::Button::new(tr(Text::QueueRun, lang)))
+                        .add_enabled(
+                            !running && !busy,
+                            egui::Button::new(tr(Text::QueueRun, lang)),
+                        )
                         .clicked()
                     {
                         act = Some("run");
@@ -3636,7 +3669,10 @@ impl PnpApp {
                     });
                 ui.horizontal(|ui| {
                     ui.checkbox(&mut tab.panel, tr(Text::QueueIsPanel, lang));
-                    if ui.button(tr(Text::QueueAdd, lang)).clicked() {
+                    if ui
+                        .add_enabled(!busy, egui::Button::new(tr(Text::QueueAdd, lang)))
+                        .clicked()
+                    {
                         act = Some("add");
                     }
                 });
@@ -3656,15 +3692,15 @@ impl PnpApp {
         }
         match act {
             Some("refresh") => self.s.queue_refresh(),
-            Some("check") => self.s.queue_check(),
-            Some("confirm") => self.s.queue_confirm(),
+            Some("check") => self.s.queue_start_check(),
+            Some("confirm") => self.s.queue_start_confirm(),
             Some(edit @ ("revoke" | "skip" | "reset" | "remove" | "up" | "down")) => {
-                self.s.queue_edit(edit)
+                self.s.queue_start_edit(edit)
             }
             Some("run") => self.s.queue_run(),
             Some("cancel") => self.s.tools.queue.cancel_run(),
             Some("stop") => self.s.queue_stop(),
-            Some("add") => self.s.queue_add(),
+            Some("add") => self.s.queue_start_add(),
             _ => {}
         }
     }
@@ -3674,6 +3710,8 @@ impl PnpApp {
         let pal = self.s.ui.theme.palette();
         let lang = self.s.lang();
         let tool = self.s.tools.tool;
+        // the tools of the camera run at once, whatever the Tools panel is doing
+        let busy = self.s.tool_running() && !CAMERA_TOOLS.contains(&tool);
         if let Some(hint) = hint {
             ui.label(RichText::new(tr(hint, lang)).color(col(pal.dim)));
         }
@@ -3692,8 +3730,11 @@ impl PnpApp {
                         .desired_width(300.0)
                         .hint_text(tr(Text::ToolPathHint, lang)),
                 );
-                if ui.button(tr(Text::ToolRead, lang)).clicked() {
-                    self.s.tools_read_file();
+                if ui
+                    .add_enabled(!busy, egui::Button::new(tr(Text::ToolRead, lang)))
+                    .clicked()
+                {
+                    self.s.tools_start_file(false);
                 }
             });
         }
@@ -3713,15 +3754,25 @@ impl PnpApp {
                         .desired_width(300.0)
                         .hint_text(tr(Text::ToolPathHint, lang)),
                 );
-                if ui.button(tr(Text::ToolRead, lang)).clicked() {
-                    self.s.tools_read_second_file();
+                if ui
+                    .add_enabled(!busy, egui::Button::new(tr(Text::ToolRead, lang)))
+                    .clicked()
+                {
+                    self.s.tools_start_file(true);
                 }
             });
         }
         let made = self.s.tools.made_by == Some(tool);
         ui.horizontal(|ui| {
-            if ui.button(tr(Text::ToolRun, lang)).clicked() {
-                self.s.tools_run();
+            if ui
+                .add_enabled(!busy, egui::Button::new(tr(Text::ToolRun, lang)))
+                .clicked()
+            {
+                self.s.tools_start();
+            }
+            if busy {
+                ui.spinner();
+                ui.label(tr(Text::CmdRunning, lang));
             }
             let can_apply = made
                 && matches!(
@@ -3865,6 +3916,9 @@ impl PnpApp {
             let dt = f64::from(ctx.input(|i| i.stable_dt));
             self.s.tick(dt);
             ctx.request_repaint();
+        }
+        if self.s.poll_background() {
+            ctx.request_repaint_after(std::time::Duration::from_millis(100));
         }
         if self.s.queue_poll() {
             ctx.request_repaint_after(std::time::Duration::from_millis(250));

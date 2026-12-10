@@ -9,6 +9,7 @@
 //! (`simulate --journal`). Each one reads the text that was typed or read from a file (or the tables that are loaded), calls the same library functions as its command and gives text, with the
 //! same refusals and the same codes of error. Nothing here moves a machine and nothing is written: the tab writes the result to the output folder, never over a file that exists.
 
+use super::texts::{tr, Text};
 use super::workspace::{read_file, Workspace};
 use crate::bom::Bom;
 use crate::config::MAX_CONFIG_BYTES;
@@ -22,6 +23,7 @@ use crate::{
     queuestock, refill, runs, runway, shiftoee, slots, tapesteps,
 };
 use std::path::Path;
+use std::sync::atomic::{AtomicBool, Ordering};
 
 /// The most lines of a result that are shown above the text of the file; the rest is in the file.
 pub const SHOWN_LINES: usize = 40;
@@ -426,6 +428,22 @@ pub fn server_machine_text(
     sim: bool,
     lang: Lang,
 ) -> Result<(String, String), String> {
+    server_machine_run(ws, script, sim, lang, &AtomicBool::new(false))
+}
+
+/// The same, ended by `cancel` (a general stop): once it is set no further line is sent to the server, a job of the script that was not started is not started, and the server is asked to
+/// cancel the one that is under way. A change of a feeder that the server already made is not taken back.
+pub fn server_machine_run(
+    ws: &Workspace,
+    script: &str,
+    sim: bool,
+    lang: Lang,
+    cancel: &AtomicBool,
+) -> Result<(String, String), String> {
+    let stopped = || cancel.load(Ordering::SeqCst);
+    if stopped() {
+        return Err(tr(Text::CmdStopped, lang).to_string());
+    }
     let t = server::target_for(&ws.cfg, sim)?;
     let mut r = server::connect(&t, sim, lang.code())?;
     let max_polls = ((60_000 / t.poll_ms.max(1)) as u32).max(2);
@@ -442,6 +460,9 @@ pub fn server_machine_text(
             continue;
         }
         let at = |why: String| format!("line {}: {why}", n + 1);
+        if stopped() {
+            return Err(at(tr(Text::CmdStopped, lang).to_string()));
+        }
         let words: Vec<&str> = line.split_whitespace().collect();
         match words.as_slice() {
             ["list"] => table = Some(r.feeders_table().map_err(at)?),
@@ -463,13 +484,15 @@ pub fn server_machine_text(
                 };
                 let request = calibrate_request(what, target, offset).map_err(at)?;
                 let end = r
-                    .run_job(
+                    .run_job_unless(
                         &format!("calibrate-{}", what.word()),
                         &request,
                         max_polls,
                         &mut wait,
+                        &stopped,
                     )
-                    .map_err(at)?;
+                    .map_err(at)?
+                    .ok_or_else(|| at(tr(Text::CmdStopped, lang).to_string()))?;
                 said.push_str(&format!("{}\n", end.line()));
                 if end.state != "done" {
                     return Err(at(format!("the calibration did not end done: {}", end.line())));
@@ -482,13 +505,15 @@ pub fn server_machine_text(
                 }
                 let rows = feeder_rows(&ws.feeders).map_err(at)?;
                 let end = r
-                    .run_job(
+                    .run_job_unless(
                         "feeders",
                         &server::feeders_request(&rows, true),
                         max_polls,
                         &mut wait,
+                        &stopped,
                     )
-                    .map_err(at)?;
+                    .map_err(at)?
+                    .ok_or_else(|| at(tr(Text::CmdStopped, lang).to_string()))?;
                 said.push_str(&format!("{}\n", end.line()));
                 if end.state != "done" {
                     return Err(at(format!("the table of feeders was not taken: {}", end.line())));
@@ -509,8 +534,15 @@ pub fn server_machine_text(
                     )));
                 }
                 let end = r
-                    .run_job("dry-run", &dry_run(made.request), max_polls, &mut wait)
-                    .map_err(at)?;
+                    .run_job_unless(
+                        "dry-run",
+                        &dry_run(made.request),
+                        max_polls,
+                        &mut wait,
+                        &stopped,
+                    )
+                    .map_err(at)?
+                    .ok_or_else(|| at(tr(Text::CmdStopped, lang).to_string()))?;
                 said.push_str(&format!("{} (dry run)\n", end.line()));
                 if end.state != "done" {
                     return Err(at(format!("the dry run did not end done: {}", end.line())));

@@ -14,6 +14,7 @@ use super::jobtab::JobFilter;
 use super::log::{Level, Log};
 use super::nodeview::Bench;
 use super::problems::{self, Fix, Problem};
+use super::queuetab::QueueTab;
 use super::samples::SampleFile;
 use super::serverui::ServerUi;
 use super::session::Session;
@@ -36,6 +37,9 @@ use crate::report::{self, ReportCheck, ReportInput};
 use crate::toolvalues;
 use eh3d_view::server_panel::Action as ServerAction;
 use std::path::{Path, PathBuf};
+use std::sync::atomic::Ordering;
+use std::sync::mpsc::{channel, Receiver, RecvTimeoutError, TryRecvError};
+use std::time::Duration;
 
 /// The tabs of the window.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -106,6 +110,35 @@ impl Tab {
             Tab::Log => Text::TabLog,
         }
     }
+}
+
+/// Runs `work` on a thread of its own, so that what draws the window (and the general stop) does not wait for it.
+fn background<T: Send + 'static>(work: impl FnOnce() -> T + Send + 'static) -> Receiver<T> {
+    let (answer, done) = channel();
+    std::thread::spawn(move || {
+        let _ = answer.send(work());
+    });
+    done
+}
+
+/// The tools of the camera fit a few typed points and have a panel of their own: they run at once, on the thread that draws.
+fn runs_at_once(tool: Tool) -> bool {
+    matches!(
+        tool,
+        Tool::Camera | Tool::CameraPattern | Tool::CameraCombined
+    )
+}
+
+/// A command of the Queue tool under way: what the form said when it started and what it gives back (the tool as the command left it and whether it succeeded).
+#[derive(Debug)]
+struct QueueJob {
+    /// Whether it changes the file of the queue.
+    changes: bool,
+    adds: bool,
+    file: String,
+    selected: String,
+    name: String,
+    done: Receiver<(QueueTab, bool)>,
 }
 
 /// The numbers of the plan for the line above the view.
@@ -192,6 +225,9 @@ pub struct AppState {
     finish_logged: bool,
     /// What the log was last told of the general stop under way: whether it had not arrived.
     stop_told: Option<bool>,
+    /// The tool that is running on a thread of its own and what it gives back.
+    tool_job: Option<(Tool, Receiver<Toolbox>)>,
+    queue_job: Option<QueueJob>,
 }
 
 impl AppState {
@@ -232,6 +268,8 @@ impl AppState {
             reported: None,
             finish_logged: false,
             stop_told: None,
+            tool_job: None,
+            queue_job: None,
         }
     }
 
@@ -497,12 +535,17 @@ impl AppState {
             self.queue_stop();
         }
         self.commands.stop_all();
+        self.tools.cancel.store(true, Ordering::SeqCst);
     }
 
     /// Takes the answers of the nodes, sends again a stop that has not arrived (`now_s` in seconds) and tells what came of a stop. To be called at every frame; gives whether
     /// something is still waited for.
     pub fn poll_stop(&mut self, now_s: f64) -> bool {
         self.bench.poll();
+        // a script for the machine of the server sends nothing more either
+        if self.bench.halted() {
+            self.tools.cancel.store(true, Ordering::SeqCst);
+        }
         // a node that became held while the job ran pauses it
         if self.bench.halted() && self.session.is_running() {
             self.pause();
@@ -942,9 +985,127 @@ impl AppState {
         self.tools.boards = boards.clamp(1, 100_000);
     }
 
-    /// Runs the open tool on what was loaded and typed.
+    /// Takes what came of the tool, the command of the queue and the call to the server that run on their own threads (to be called every frame); gives whether one is still
+    /// under way.
+    pub fn poll_background(&mut self) -> bool {
+        let tool = self.poll_tool();
+        let queue = self.poll_queue_job();
+        let server = self.server.poll();
+        tool || queue || server
+    }
+
+    /// Whether a tool is running on its own thread.
+    pub fn tool_running(&self) -> bool {
+        self.tool_job.is_some()
+    }
+
+    /// For when the window closes: a script on the machine of the server that is still running is told to stop, and is waited for up to `wait` so that it can ask the server to
+    /// cancel its job. The other threads end with the program; a command of the queue goes on by itself to its end, as it is a program of its own. Gives false when the script
+    /// did not end in time.
+    pub fn shutdown(&mut self, wait: Duration) -> bool {
+        let Some((Tool::ServerMachine, done)) = &self.tool_job else {
+            return true;
+        };
+        self.tools.cancel.store(true, Ordering::SeqCst);
+        let ended = !matches!(done.recv_timeout(wait), Err(RecvTimeoutError::Timeout));
+        if ended {
+            self.tool_job = None;
+        }
+        ended
+    }
+
+    /// Runs the open tool on a thread of its own, on a copy of what was loaded and typed; `poll_background` takes the result. One tool runs at a time. The script of the machine
+    /// of the server is refused while the nodes are stopped or held. The tools of the camera, which fit a few typed points and have a panel of their own, run at once. Gives
+    /// whether a tool was started or run.
+    pub fn tools_start(&mut self) -> bool {
+        let tool = self.tools.tool;
+        if runs_at_once(tool) {
+            self.tools_run();
+            return true;
+        }
+        if self.tool_job.is_some() {
+            return false;
+        }
+        if tool == Tool::ServerMachine && self.refused_halted() {
+            self.tools.clear_result();
+            self.tools.error = tr(Text::JobHeld, self.ui.lang).to_string();
+            return false;
+        }
+        self.take_job_state();
+        self.tools.clear_result();
+        self.tools.cancel = Default::default();
+        let (mut tools, ws, lang) = (self.tools.clone(), self.ws.clone(), self.ui.lang);
+        let done = background(move || {
+            tools.run(&ws, lang);
+            tools
+        });
+        self.tool_job = Some((tool, done));
+        true
+    }
+
+    /// Reads the file typed in the first (or the second) box and runs the tool, as `tools_start` does.
+    pub fn tools_start_file(&mut self, second: bool) {
+        // the tools of the camera run at once, so a tool under way does not hold them
+        if self.tool_job.is_some() && !runs_at_once(self.tools.tool) {
+            return;
+        }
+        let read = if second {
+            self.tools.read_second_file()
+        } else {
+            self.tools.read_file()
+        };
+        if read {
+            self.tools_start();
+        } else if !self.tools.error.is_empty() {
+            self.log.error(self.tools.error.clone());
+        }
+    }
+
+    fn poll_tool(&mut self) -> bool {
+        let Some((tool, done)) = &self.tool_job else {
+            return false;
+        };
+        let tool = *tool;
+        let result = match done.try_recv() {
+            Err(TryRecvError::Empty) => return true,
+            result => result.ok(),
+        };
+        self.tool_job = None;
+        // what one tool found is not shown under another
+        if self.tools.tool != tool {
+            return false;
+        }
+        match result {
+            Some(ran) => {
+                self.tools.info = ran.info;
+                self.tools.output = ran.output;
+                self.tools.error = ran.error;
+                self.tools.notice = ran.notice;
+                self.tools.made_by = ran.made_by;
+            }
+            None => self.tools.error = tr(Text::CmdStopped, self.ui.lang).to_string(),
+        }
+        if !self.tools.error.is_empty() {
+            self.log.error(self.tools.error.clone());
+        }
+        false
+    }
+
+    /// Runs the open tool on what was loaded and typed, and waits for it.
     pub fn tools_run(&mut self) {
         let lang = self.ui.lang;
+        self.take_job_state();
+        // the flag of a tool that is still running on its thread is kept, so that a stop still reaches it
+        if self.tool_job.is_none() {
+            self.tools.cancel = Default::default();
+        }
+        self.tools.run(&self.ws, lang);
+        if !self.tools.error.is_empty() {
+            self.log.error(self.tools.error.clone());
+        }
+    }
+
+    fn take_job_state(&mut self) {
         // the depletion of the feeders takes the state of the job that is under way when no state is given
         if matches!(self.tools.tool, Tool::FeederDeplete | Tool::AsideSheet) {
             self.tools.job_state = self
@@ -952,10 +1113,6 @@ impl AppState {
                 .job()
                 .map(|j| j.save_state())
                 .unwrap_or_default();
-        }
-        self.tools.run(&self.ws, lang);
-        if !self.tools.error.is_empty() {
-            self.log.error(self.tools.error.clone());
         }
     }
 
@@ -1046,8 +1203,112 @@ impl AppState {
         self.queue_logged();
     }
 
-    /// The press of the Run button of the Queue tool (the first press asks, unless `queue_gui_ask_run` is off).
+    /// Whether a command of the Queue tool is running on its own thread.
+    pub fn queue_busy(&self) -> bool {
+        self.queue_job.is_some()
+    }
+
+    /// `queue_add` on a thread of its own.
+    pub fn queue_start_add(&mut self) {
+        let (lang, relative) = (self.ui.lang, self.ws.cfg.queue_relative_paths);
+        self.queue_start(true, true, move |q| q.add(relative, lang));
+    }
+
+    /// `queue_check` on a thread of its own.
+    pub fn queue_start_check(&mut self) {
+        let lang = self.ui.lang;
+        self.queue_start(false, false, move |q| {
+            q.check(lang);
+            true
+        });
+    }
+
+    /// `queue_confirm` on a thread of its own.
+    pub fn queue_start_confirm(&mut self) {
+        let lang = self.ui.lang;
+        self.queue_start(true, false, move |q| q.confirm(lang));
+    }
+
+    /// `queue_edit` on a thread of its own.
+    pub fn queue_start_edit(&mut self, action: &str) {
+        let (lang, action) = (self.ui.lang, action.to_string());
+        self.queue_start(true, false, move |q| q.edit(&action, lang));
+    }
+
+    fn queue_start(
+        &mut self,
+        changes: bool,
+        adds: bool,
+        command: impl FnOnce(&mut QueueTab) -> bool + Send + 'static,
+    ) {
+        if self.queue_job.is_some() {
+            return;
+        }
+        let mut tab = self.tools.queue.clone();
+        self.tools.queue.cancel_run();
+        self.tools.queue.error.clear();
+        self.tools.queue.notice = tr(Text::CmdRunning, self.ui.lang).to_string();
+        let (file, selected, name) = (tab.file.clone(), tab.selected.clone(), tab.name.clone());
+        let done = background(move || {
+            let ok = command(&mut tab);
+            (tab, ok)
+        });
+        self.queue_job = Some(QueueJob {
+            changes,
+            adds,
+            file,
+            selected,
+            name,
+            done,
+        });
+    }
+
+    /// Takes into the Queue tool what a command said; what the person typed meanwhile stays.
+    fn poll_queue_job(&mut self) -> bool {
+        let Some(job) = &self.queue_job else {
+            return false;
+        };
+        let result = match job.done.try_recv() {
+            Err(TryRecvError::Empty) => return true,
+            result => result.ok(),
+        };
+        let Some(job) = self.queue_job.take() else {
+            return false;
+        };
+        let lang = self.ui.lang;
+        let queue = &mut self.tools.queue;
+        let Some((after, ok)) = result else {
+            queue.notice.clear();
+            queue.error = tr(Text::CmdStopped, lang).to_string();
+            self.queue_logged();
+            return false;
+        };
+        queue.output = after.output;
+        queue.notice = after.notice;
+        queue.error = after.error;
+        if job.changes {
+            if queue.file != job.file {
+                queue.refresh(lang);
+            } else {
+                queue.rows = after.rows;
+                if queue.selected == job.selected {
+                    queue.selected = after.selected;
+                }
+            }
+            if job.adds && ok && queue.name == job.name {
+                queue.name.clear();
+            }
+        }
+        self.queue_logged();
+        false
+    }
+
+    /// The press of the Run button of the Queue tool (the first press asks, unless `queue_gui_ask_run` is off). Nothing is run while another command of the queue is under way.
     pub fn queue_run(&mut self) {
+        if self.queue_busy() {
+            self.tools.queue.error = tr(Text::CmdRunning, self.ui.lang).to_string();
+            return;
+        }
         if self.refused_halted() {
             self.tools.queue.cancel_run();
             self.tools.queue.error = tr(Text::JobHeld, self.ui.lang).to_string();
@@ -1177,11 +1438,11 @@ impl AppState {
         }
     }
 
-    /// Does what the server panel asked. When the settings were applied they are in the configuration, and they are kept in the file of settings that was loaded (never the token); with no
+    /// Does what the server panel asked (what asks the server something runs on its own thread). When the settings were applied they are in the configuration, and they are kept in the file of settings that was loaded (never the token); with no
     /// file loaded they are only in the configuration of this session.
     pub fn server_action(&mut self, action: ServerAction) {
         let lang = self.ui.lang;
-        let Some(applied) = self.server.handle(action, &mut self.ws.cfg) else {
+        let Some(applied) = self.server.start(action, &mut self.ws.cfg) else {
             return;
         };
         let Some(path) = self.config_path.clone() else {

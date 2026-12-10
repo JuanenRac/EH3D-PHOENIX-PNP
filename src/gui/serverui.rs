@@ -9,7 +9,8 @@
 //! words in the languages of the suite. This ties it to this program: the keys of the settings (`server_address`, `server_token`, `server_machine`, `server_timeout_s`,
 //! `server_retries`, `server_mdns`) are what the panel shows and what it gives back when the person applies them, the program is `phoenix-pnp` for the server, and the lines that are
 //! kept in the settings file are the keys above and `mode`, never the token. A login is made with the name and password of a person (the password is wiped as soon as the call is
-//! made) and lives in the client, not in any file. Everything here works without a screen; `window` only draws the panel and hands its actions back.
+//! made) and lives in the client, not in any file. What asks the server something (`start`) runs on a thread of its own, so that a server that is slow to answer holds neither the
+//! window nor the general stop. Everything here works without a screen; `window` only draws the panel and hands its actions back.
 
 use crate::config::MachineConfig;
 use crate::error::Lang;
@@ -17,6 +18,7 @@ use crate::server::{Mode, APP};
 use eh3d_serverclient as sc;
 use eh3d_view::server_panel::{Action, ServerPanel};
 use eh3d_view::texts::Lang as ViewLang;
+use std::sync::mpsc::{channel, Receiver, TryRecvError};
 
 /// The language of the panel for a language of the window.
 pub fn view_lang(lang: Lang) -> ViewLang {
@@ -105,15 +107,41 @@ pub struct Applied {
 /// The panel and the client it works on.
 pub struct ServerUi {
     pub panel: ServerPanel,
-    client: sc::Client,
+    /// None while a thread has it.
+    client: Option<sc::Client>,
+    pending: Option<Pending>,
+}
+
+/// A call under way: the settings of its client, to make another if the thread is lost, and what it gives back.
+struct Pending {
+    settings: sc::Settings,
+    done: Receiver<(ServerPanel, sc::Client)>,
+}
+
+/// Whether an action asks the server something.
+fn calls_server(action: Action) -> bool {
+    matches!(
+        action,
+        Action::TestConnection
+            | Action::SubmitLogin
+            | Action::Logout
+            | Action::OpenSessions
+            | Action::RefreshSessions
+            | Action::CloseSession
+            | Action::ConfirmCloseSession
+    )
 }
 
 impl std::fmt::Debug for ServerUi {
     // neither the token nor a password is written out
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         f.debug_struct("ServerUi")
-            .field("link", &self.client.link())
-            .field("logged_in", &self.client.session().is_some())
+            .field("link", &self.client.as_ref().map(sc::Client::link))
+            .field(
+                "logged_in",
+                &self.client.as_ref().map(|c| c.session().is_some()),
+            )
+            .field("busy", &self.busy())
             .finish()
     }
 }
@@ -125,7 +153,8 @@ impl ServerUi {
         let client = sc::Client::connect(settings.clone());
         ServerUi {
             panel: ServerPanel::new(&settings, APP),
-            client,
+            client: Some(client),
+            pending: None,
         }
     }
 
@@ -134,7 +163,8 @@ impl ServerUi {
         let settings = settings_of(cfg).unwrap_or_default();
         ServerUi {
             panel: ServerPanel::new(&settings, APP),
-            client,
+            client: Some(client),
+            pending: None,
         }
     }
 
@@ -143,22 +173,71 @@ impl ServerUi {
         *self = ServerUi::new(cfg);
     }
 
-    /// The client, to read the state of the link and the login.
-    pub fn client(&self) -> &sc::Client {
-        &self.client
+    /// The client, to read the state of the link and the login; none while a call is under way.
+    pub fn client(&self) -> Option<&sc::Client> {
+        self.client.as_ref()
+    }
+
+    /// Whether a call to the server is under way.
+    pub fn busy(&self) -> bool {
+        self.pending.is_some()
     }
 
     /// Reads the state of the link again (the window calls it every frame; it only reads).
     pub fn refresh(&mut self) {
-        self.panel.refresh(&self.client);
+        if let Some(client) = &self.client {
+            self.panel.refresh(client);
+        }
+    }
+
+    /// Does what the window asked, as `handle` does, but an action that asks the server something runs on a thread of its own and `poll` takes what came of it. Nothing is done
+    /// while a call is under way.
+    pub fn start(&mut self, action: Action, cfg: &mut MachineConfig) -> Option<Applied> {
+        if !calls_server(action) {
+            return self.handle(action, cfg);
+        }
+        let mut client = self.client.take()?;
+        let mut panel = self.panel.clone();
+        // the password goes with the call and does not stay in the window while it lasts
+        self.panel.login.wipe_password();
+        let (answer, done) = channel();
+        self.pending = Some(Pending {
+            settings: client.settings().clone(),
+            done,
+        });
+        std::thread::spawn(move || {
+            panel.handle(action, &mut client);
+            let _ = answer.send((panel, client));
+        });
+        None
+    }
+
+    /// Takes what came of a call that ended (to be called every frame); gives whether one is still under way.
+    pub fn poll(&mut self) -> bool {
+        let Some(pending) = &self.pending else {
+            return false;
+        };
+        match pending.done.try_recv() {
+            Ok((panel, client)) => {
+                self.panel = panel;
+                self.client = Some(client);
+            }
+            Err(TryRecvError::Empty) => return true,
+            Err(TryRecvError::Disconnected) => {
+                self.panel = ServerPanel::new(&pending.settings, APP);
+                self.client = Some(sc::Client::connect(pending.settings.clone()));
+            }
+        }
+        self.pending = None;
+        false
     }
 
     /// Does what the window asked. When the person applied the settings they are put in `cfg`, a client is made with them and the lines to keep in the file are given.
     pub fn handle(&mut self, action: Action, cfg: &mut MachineConfig) -> Option<Applied> {
-        let settings = self.panel.handle(action, &mut self.client)?;
+        let settings = self.panel.handle(action, self.client.as_mut()?)?;
         apply_to(cfg, &settings);
-        self.client = sc::Client::connect(settings);
-        self.panel.refresh(&self.client);
+        self.client = Some(sc::Client::connect(settings));
+        self.refresh();
         Some(Applied {
             lines: lines_of(cfg),
         })

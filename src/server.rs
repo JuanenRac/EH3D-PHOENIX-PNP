@@ -1117,6 +1117,54 @@ impl<T: Transport> Remote<T> {
         self.follow(&job.id, max_polls, &mut |_| {}, wait)
     }
 
+    /// `run_job` that a general stop can end. `stop` is asked before the job is started and between the readings: once it says so, the job is not started, or the server is asked to cancel
+    /// the one that was. Gives None then; an error says when the server did not take the cancel.
+    pub fn run_job_unless(
+        &mut self,
+        name: &str,
+        request: &Value,
+        max_polls: u32,
+        wait: &mut dyn FnMut(),
+        stop: &dyn Fn() -> bool,
+    ) -> Result<Option<JobInfo>, String> {
+        let job = self.create(name, request)?;
+        if stop() {
+            return self.cancel_for_stop(&job.id);
+        }
+        // a start that got no answer may have arrived, so the stop is looked at before the answer of the start
+        let started = self.order(&job.id, Order::Start);
+        if stop() {
+            return self.cancel_for_stop(&job.id);
+        }
+        started?;
+        let mut polls = 0;
+        loop {
+            let read = self.job(&job.id);
+            polls += 1;
+            let over = matches!(&read, Ok(j) if j.finished());
+            if stop() && !over {
+                return self.cancel_for_stop(&job.id);
+            }
+            let last = read?;
+            if over || polls >= max_polls {
+                return Ok(Some(last));
+            }
+            wait();
+            if stop() {
+                return self.cancel_for_stop(&job.id);
+            }
+        }
+    }
+
+    fn cancel_for_stop(&mut self, id: &str) -> Result<Option<JobInfo>, String> {
+        match self.order(id, Order::Cancel) {
+            Ok(_) => Ok(None),
+            Err(why) => Err(format!(
+                "the server did not take the cancel of the job {id}: {why}"
+            )),
+        }
+    }
+
     fn feeders_path(&self) -> String {
         format!("/api/v1/work/machines/{}/feeders", self.machine)
     }

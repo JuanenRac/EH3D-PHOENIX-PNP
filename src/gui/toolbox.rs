@@ -43,6 +43,8 @@ use crate::setup::{self, PanelInfo};
 use crate::stock::stock_plan;
 use crate::toolvalues::ToolValues;
 use std::path::Path;
+use std::sync::atomic::AtomicBool;
+use std::sync::Arc;
 
 /// The tools of the tab.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -441,6 +443,8 @@ pub struct Toolbox {
     pub error: String,
     /// What was done last (written, applied), in the language of the window; empty when nothing was.
     pub notice: String,
+    /// Set by a general stop: the script of the Server machine panel sends no further line.
+    pub cancel: Arc<AtomicBool>,
 }
 
 fn failed(e: PnpError, lang: Lang) -> String {
@@ -517,6 +521,7 @@ impl Toolbox {
             made_by: None,
             error: String::new(),
             notice: String::new(),
+            cancel: Arc::default(),
         }
     }
 
@@ -743,9 +748,13 @@ impl Toolbox {
             Tool::NozzleCompare => toolmore::nozzle_compare_text(ws, self.nozzles_most, lang),
             Tool::Hotspots => toolmore::hotspots_text(ws, self.runs_count, self.runs_seed, lang),
             Tool::QueueChangeover => toolmore::changeover_text(ws, &self.queue.file, lang),
-            Tool::ServerMachine => {
-                toolmore::server_machine_text(ws, &self.server_script, self.server_sim, lang)
-            }
+            Tool::ServerMachine => toolmore::server_machine_run(
+                ws,
+                &self.server_script,
+                self.server_sim,
+                lang,
+                &self.cancel,
+            ),
             Tool::NozzleZ => toolmore::nozzle_z_text(ws, &self.zcal_text, self.zcal_tol_mm, lang),
             Tool::PanelFids => toolmore::panel_fids_text(ws, self.panelfids_sep_mm, lang),
             Tool::TapeSteps => toolmore::tape_steps_text(ws, lang),
