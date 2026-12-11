@@ -54,6 +54,7 @@ pub mod fpsearch;
 pub mod fwdiff;
 pub mod gcodedriver;
 pub mod gcodesim;
+pub mod gerberpaste;
 pub mod gui;
 pub mod heads;
 pub mod headsplit;

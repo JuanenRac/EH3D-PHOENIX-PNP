@@ -2,7 +2,7 @@
 
 This register is the single source of the state of each capability: `STATUS.md`, the README files and the capability matrix of the documentation hub cite it and never state a state that it does not. A state is one of `planned`, `prototype`, `implemented` and `validated`. `validated` means that a person has run the capability on a real machine and the evidence of the manifest says `bench` or `field`; nothing here is validated, because nothing of this program has moved a real machine.
 
-The register has 234 requirements: 172 implemented, 55 prototype, 7 planned and 0 validated. By progress: 172 done, 55 partial, 1 pending and 6 blocked. High coverage is not proof of correctness, so each row says how it is checked: the test that names it, and what it shows.
+The register has 234 requirements: 172 implemented, 56 prototype, 6 planned and 0 validated. By progress: 172 done, 56 partial, 0 pending and 6 blocked. High coverage is not proof of correctness, so each row says how it is checked: the test that names it, and what it shows.
 
 ## How to read the register
 
@@ -139,7 +139,7 @@ The check is `tests/reqs.rs`: it reads this table, finds each test and fails whe
 | PPNP-083 | A footprint of KiCad gives the body of a package. | implemented | done | host-test | `kicadmod::the_row_has_the_body_the_tape_and_the_height_of_the_package_or_the_person` | The pads are not kept. |
 | PPNP-084 | The mounting text of EAGLE is read with its unit and its turn. | implemented | done | host-test | `import::eagle_declares_its_unit_in_a_comment_and_accepts_a_plain_angle_when_the_format_is_given` | - |
 | PPNP-085 | A table or a settings file must be UTF-8 (the byte order mark of UTF-8 is taken off and the reports of the commands tell it once for each file with `utf8_bom_removed`); UTF-16 and Latin-1 are refused with `PHOENIX-PNP-072`. | prototype | partial | host-test | `encoding::a_table_of_parts_in_utf16_or_latin1_is_refused_by_the_window_and_the_one_in_utf8_is_read` | Other tools are read by the map of the columns, not by a profile of their own. |
-| PPNP-086 | The paste is taken from a Gerber file of the stencil. | planned | pending | none | `planned:dfm::the_apertures_are_read_from_a_gerber_file` | The apertures come from a table of features. |
+| PPNP-086 | The paste is taken from a Gerber file of the stencil. | prototype | partial | host-test | `dfm::the_apertures_are_read_from_a_gerber_file` | `gerberpaste::parse` reads the flashes of circles, rectangles and obrounds of a paste layer (absolute coordinates, leading zeros left out) with their area ratio; polygons and macros are counted and left out, and no command or window uses it yet. |
 | PPNP-087 | A turn that another program puts on a package is corrected by a table of rules. | implemented | done | host-test | `model::the_rotation_rules_keep_the_order_of_the_file_and_the_headers_extend_the_reader` | - |
 | PPNP-088 | A table of packages is made from their standard names. | implemented | done | host-test | `pkggen::the_small_outlines_the_soic_and_the_tssop_have_their_bodies` | - |
 | PPNP-089 | A plan is written as JSON, a load sheet, a report, a placement list for assemblers and the files that an assembly house asks for. | implemented | done | host-test | `exchange::a_plan_is_written_with_every_part_pending_and_read_back` | - |

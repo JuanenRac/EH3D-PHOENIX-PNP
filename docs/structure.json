@@ -1172,6 +1172,19 @@
           }
         },
         {
+          "name": "gerberpaste.rs",
+          "desc": {
+            "en": "the openings of the paste layer of a Gerber file",
+            "es": "las aberturas de la capa de pasta de un archivo Gerber",
+            "de": "die Öffnungen der Pastenlage einer Gerber-Datei",
+            "fr": "les ouvertures de la couche de pâte d'un fichier Gerber",
+            "it": "le aperture del livello della pasta di un file Gerber",
+            "ja": "Gerber ファイルのペースト層の開口",
+            "zh": "Gerber 文件锡膏层的开孔",
+            "pt": "as aberturas da camada de pasta de um ficheiro Gerber"
+          }
+        },
+        {
           "name": "heads.rs",
           "desc": {
             "en": "several heads: reach, sharing out the parts, waits for a feeder",
