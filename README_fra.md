@@ -18,7 +18,7 @@
 
 ---
 
-**Vérification d'honnêteté - ce qui fonctionne aujourd'hui :** une bibliothèque Rust et un programme en ligne de commande (`phoenix-pnp`) avec 2212 tests qui s'exécutent sur un ordinateur : lit le fichier de positions d'une carte, donne à chaque composant son alimentateur (avec des priorités, des plateaux et des bandes), lit les réglages de la machine dans un fichier, planifie l'ordre de pose pour une tête de jusqu'à six buses (rangs, pointes de buse, limites d'angle, temps des déplacements, panneaux), écrit une feuille de chargement et, sur une machine simulée, exécute le plan pas à pas avec des pannes injectées. Il a aussi une fenêtre (construite avec `--features gui`) dont la logique est testée sans écran ; le dessin lui-même n'est pas couvert par des tests et, bien que le programme prenne des captures de sa propre fenêtre (`--shot`), aucune personne n'a vérifié le dessin sur un écran. Il ne pilote aucune machine : il n'a pas été essayé sur une machine et il n'a pas été vérifié avec une collection de fichiers réels.
+**Vérification d'honnêteté - ce qui fonctionne aujourd'hui :** une bibliothèque Rust et un programme en ligne de commande (`phoenix-pnp`) avec 2213 tests qui s'exécutent sur un ordinateur : lit le fichier de positions d'une carte, donne à chaque composant son alimentateur (avec des priorités, des plateaux et des bandes), lit les réglages de la machine dans un fichier, planifie l'ordre de pose pour une tête de jusqu'à six buses (rangs, pointes de buse, limites d'angle, temps des déplacements, panneaux), écrit une feuille de chargement et, sur une machine simulée, exécute le plan pas à pas avec des pannes injectées. Il a aussi une fenêtre (construite avec `--features gui`) dont la logique est testée sans écran ; le dessin lui-même n'est pas couvert par des tests et, bien que le programme prenne des captures de sa propre fenêtre (`--shot`), aucune personne n'a vérifié le dessin sur un écran. Il ne pilote aucune machine : il n'a pas été essayé sur une machine et il n'a pas été vérifié avec une collection de fichiers réels.
 
 ---
 
@@ -31,7 +31,7 @@
 |---|---|
 | Version | `0.1.9` |
 | Maturité | Échafaudage |
-| Tests | 2212 |
+| Tests | 2213 |
 | Pile technique | Rust |
 | Sur du matériel réel | Non essayé : rien ici n'a fonctionné sur une machine |
 
@@ -47,7 +47,7 @@ Chaque ligne est une partie de ce dépôt et le feu dit où elle en est aujourd'
 |---|---|---|
 | Cœur | 🟡 | lit le fichier de positions d'une carte, donne à chaque composant son alimentateur (priorité, plateau, bande), planifie l'ordre de pose pour une tête de jusqu'à six buses avec des rangs, des pointes de buse, des limites d'angle et le temps des déplacements, planifie des panneaux et écrit la feuille de chargement ; testé sur un ordinateur avec des entrées normales et abîmées, pas avec une collection de fichiers réels. |
 | Ligne de commande | 🟡 | `phoenix-pnp` exécute les mêmes fonctions que la bibliothèque (`parts`, `check`, `plan`, `schedule`, `preflight`, `simulate`, `loadsheet`, `config-check`, `check-bottom`, `tables-check`, `recipe-check`, `import-centroid`, `vision-test`) et affiche le résultat ; chaque erreur revient comme un message avec son code `PHOENIX-PNP-NNN` et un code de sortie non nul. |
-| Tests | 🟡 | 2212 tests passent (`cargo test`), avec des cas normaux, des cas limites, des entrées abîmées et de petits cas générés. |
+| Tests | 🟡 | 2213 tests passent (`cargo test`), avec des cas normaux, des cas limites, des entrées abîmées et de petits cas générés. |
 | Configuration de la machine | 🟡 | un fichier `clé = valeur` avec une version, un validateur qui nomme la ligne et les limites de sécurité (course de Z, limites de X et Y, nouvelles tentatives, angles de buse) ; les valeurs n'ont pas été comparées à une machine réelle. |
 | Simulateur et travail | 🟡 | une horloge virtuelle, des pannes injectées au hasard (avec une graine) ou à un endroit choisi, des nouvelles tentatives, les politiques alerte et report, des alimentateurs qui s'éteignent après des pannes répétées, pause, pas à pas et un état enregistré pour reprendre ; il ne fait que simuler, rien n'a piloté une machine. |
 | Sécurité | 🟡 | Rust sûr et simple (`forbid(unsafe_code)`) : rien ne panique sur les fichiers reçus et une mauvaise valeur est une erreur avec sa raison ; pas de revue indépendante. |
@@ -471,16 +471,18 @@ cargo run --release --features gui
 
 Pour prendre une capture de la fenêtre sans l'ouvrir à la main, lancez-la avec `--shot FICHIER.png` (aussi `--size WxH`, `--theme phoenix|light|contrast`, `--wait N`, `--window TAB`, `--steps N`, `--lang CODE`, `--open FILE`, `--replace`) : elle s'ouvre à cette taille, enregistre le PNG, ne garde aucun réglage et se ferme toute seule (code de sortie 0 si le fichier a été écrit, 1 sinon, 2 si les arguments sont erronés). `--window` choisit l'onglet de la capture (`job`, `parts`, `packages`, `feeders`, `panels`, `boards`, `loadsheet`, `machine`, `problems` ou `log`) et `--steps N` fait N pas du travail simulé avant de la prendre, de sorte que l'onglet Travail montre un travail en cours.
 
+La fenêtre a un ruban avec quatre vues : **Préparer**, **Produire**, **Machine** et **Outils**. Chaque bouton a son dessin et son texte, réagit au pointeur et n'est là que lorsqu'il sert ; l'arrêt général vient toujours en premier. Les fichiers et le dossier de sortie sont dans la fenêtre *Chemins*, ce qui n'existe pas encore est listé à part, et *Exemples* charge une carte contrôleur inventée de 86 composants (`examples/devboard/`). Le mode image accepte aussi `--view prepare|produce|machine|tools`, `--tool NOM`, `--show paths|notyet|browser|examples|calibrate` et le nom de n'importe quel panneau avec `--window`.
+
 <p align="center">
-  <img src="images/screens/job_fr.png" alt="L'onglet Travail avec le travail simulé en cours" width="100%">
-  <img src="images/screens/machine_fr.png" alt="L'onglet Machine avec les réglages de la machine et la section du serveur" width="100%">
+  <img src="images/screens/job_fr.png" alt="La vue Produire : le ruban, la carte d'exemple et le travail simulé en cours" width="100%">
+  <img src="images/screens/machine_fr.png" alt="La vue Machine avec les réglages de la machine" width="100%">
 </p>
 
 La dernière ligne ouvre la fenêtre ; `phoenix-pnp` sans commande le fait aussi s'il a été construit avec `--features gui` (sous Linux la fenêtre demande les fichiers de développement de X11 ou Wayland et d'OpenGL). Avec une commande, le programme reste une ligne de commande. Sous Windows, `phoenix-pnp-gui` (construit avec la même fonctionnalité) ouvre la fenêtre sans console ; voir `docs/windows-console.md`.
 
 ## 🧪 Tests
 
-La suite compte 2212 tests (`cargo test`, exécutés sous Windows et Linux dans la CI). Ils vérifient les cas normaux, les cas limites et les entrées abîmées : les fichiers vides, le bruit et les fichiers coupés ne provoquent jamais de panique. De petits cas générés (à partir d'une graine fixe, donc avec les mêmes nombres à chaque exécution) vérifient que le plan ne dépend pas de l'ordre des fichiers, qu'un parcours n'est jamais allongé, qu'un travail enregistré puis repris n'importe où se termine comme celui qui ne s'est jamais arrêté, et que les longueurs et les angles se convertissent dans les deux sens. La CI exécute aussi `cargo fmt --check`, `cargo clippy` avec les avertissements en erreurs et `python -I tools/ci_validate.py`.
+La suite compte 2213 tests (`cargo test`, exécutés sous Windows et Linux dans la CI). Ils vérifient les cas normaux, les cas limites et les entrées abîmées : les fichiers vides, le bruit et les fichiers coupés ne provoquent jamais de panique. De petits cas générés (à partir d'une graine fixe, donc avec les mêmes nombres à chaque exécution) vérifient que le plan ne dépend pas de l'ordre des fichiers, qu'un parcours n'est jamais allongé, qu'un travail enregistré puis repris n'importe où se termine comme celui qui ne s'est jamais arrêté, et que les longueurs et les angles se convertissent dans les deux sens. La CI exécute aussi `cargo fmt --check`, `cargo clippy` avec les avertissements en erreurs et `python -I tools/ci_validate.py`.
 
 ## 🏗️ Compilation et publication
 
@@ -563,11 +565,14 @@ EH3D-PHOENIX-PNP/
 │   ├── gui/browse.rs                            le sélecteur de fichiers : dossiers et fichiers, monter, chemins saisis
 │   ├── gui/cmdpanel.rs                          les panneaux des quinze commandes de pilote et d'assistants : lancer, limite, sortie
 │   ├── gui/docking.rs                           les panneaux, les trois dispositions et la barre de menus donnés au cadre d'ancrage
+│   ├── gui/glyphs.rs                            les dessins des boutons du ruban
 │   ├── gui/jobtab.rs                            l'onglet Travail sans fenêtre : états, filtres, progression, dialogue d'erreur
 │   ├── gui/log.rs                               le journal avec niveaux et le texte du diagnostic à copier
 │   ├── gui/nodeview.rs                          ce que montrent les panneaux des emplacements et des nœuds : le banc, les voyants
 │   ├── gui/problems.rs                          les problèmes d'un travail et les corrections qui les règlent
 │   ├── gui/queuetab.rs                          l'outil File sans la fenêtre : la liste des travaux, le formulaire et les boutons
+│   ├── gui/ribbon.rs                            le ruban sans fenêtre : quatre vues, groupes, boutons
+│   ├── gui/ribbonui.rs                          le dessin du ruban : des boutons qui réagissent au pointeur
 │   ├── gui/samples.rs                           des exemples, de la petite carte à la grande
 │   ├── gui/serverui.rs                          le panneau du serveur de la fenêtre : réglages, lien, connexion ; gardés sans le jeton
 │   ├── gui/session.rs                           le travail simulé qu'on démarre, met en pause, reprend et avance pas à pas
@@ -831,6 +836,7 @@ EH3D-PHOENIX-PNP/
 │   ├── centroid.map                             la carte des colonnes de centroid_custom.csv
 │   ├── centroid_custom.csv                      un CSV de centroïdes avec d'autres noms de colonnes, des millièmes de pouce dans les en-têtes et des mots pour les faces
 │   ├── chip_0603.kicad_mod                      une empreinte de KiCad d'une puce 0603, pour package-kicad
+│   ├── devboard/                                une carte contrôleur inventée de 86 composants, avec ses chargeurs
 │   ├── driver_klipper.cfg                       un profil de pilote pour Klipper via Moonraker, chaque clé expliquée
 │   ├── driver_marlin.cfg                        un profil de pilote pour Marlin sur liaison série, chaque clé expliquée
 │   ├── equivalents.csv                          groupes de pièces qui peuvent se remplacer (group,value,package)

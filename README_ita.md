@@ -18,7 +18,7 @@
 
 ---
 
-**Verifica di onestà - cosa funziona oggi:** una libreria Rust e un programma a riga di comando (`phoenix-pnp`) con 2212 test che girano su un computer: legge il file delle posizioni di una scheda, assegna a ogni componente il suo alimentatore (con priorità, vassoi e strisce), legge le impostazioni della macchina da un file, pianifica l'ordine di posizionamento per una testa fino a sei ugelli (ranghi, punte degli ugelli, limiti d'angolo, tempo dei movimenti, pannelli), scrive un foglio di carico e, su una macchina simulata, esegue il piano passo dopo passo con guasti iniettati. Ha anche una finestra (compilata con `--features gui`) la cui logica è testata senza schermo; il disegno in sé non è coperto da test e, sebbene il programma acquisisca immagini della propria finestra (`--shot`), nessuna persona ha verificato il disegno su uno schermo. Non controlla nessuna macchina: non è stato provato su una macchina e non è stato verificato con una raccolta di file reali.
+**Verifica di onestà - cosa funziona oggi:** una libreria Rust e un programma a riga di comando (`phoenix-pnp`) con 2213 test che girano su un computer: legge il file delle posizioni di una scheda, assegna a ogni componente il suo alimentatore (con priorità, vassoi e strisce), legge le impostazioni della macchina da un file, pianifica l'ordine di posizionamento per una testa fino a sei ugelli (ranghi, punte degli ugelli, limiti d'angolo, tempo dei movimenti, pannelli), scrive un foglio di carico e, su una macchina simulata, esegue il piano passo dopo passo con guasti iniettati. Ha anche una finestra (compilata con `--features gui`) la cui logica è testata senza schermo; il disegno in sé non è coperto da test e, sebbene il programma acquisisca immagini della propria finestra (`--shot`), nessuna persona ha verificato il disegno su uno schermo. Non controlla nessuna macchina: non è stato provato su una macchina e non è stato verificato con una raccolta di file reali.
 
 ---
 
@@ -31,7 +31,7 @@
 |---|---|
 | Versione | `0.1.9` |
 | Maturità | Impalcatura |
-| Test | 2212 |
+| Test | 2213 |
 | Stack tecnologico | Rust |
 | Su hardware reale | Non provato: nulla di questo ha girato su una macchina |
 
@@ -47,7 +47,7 @@ Ogni riga è una parte di questo repository e il semaforo dice a che punto è og
 |---|---|---|
 | Nucleo | 🟡 | legge il file delle posizioni di una scheda, assegna a ogni componente il suo alimentatore (priorità, vassoio, striscia), pianifica l'ordine di posizionamento per una testa fino a sei ugelli con ranghi, punte degli ugelli, limiti d'angolo e il tempo dei movimenti, pianifica pannelli e scrive il foglio di carico; provato su un computer con ingressi normali e danneggiati, non con una raccolta di file reali. |
 | Riga di comando | 🟡 | `phoenix-pnp` esegue le stesse funzioni della libreria (`parts`, `check`, `plan`, `schedule`, `preflight`, `simulate`, `loadsheet`, `config-check`, `check-bottom`, `tables-check`, `recipe-check`, `import-centroid`, `vision-test`) e stampa il risultato; ogni errore torna come messaggio con il suo codice `PHOENIX-PNP-NNN` e un codice di uscita diverso da zero. |
-| Test | 🟡 | 2212 test passano (`cargo test`), con casi normali, casi limite, ingressi danneggiati e piccoli casi generati. |
+| Test | 🟡 | 2213 test passano (`cargo test`), con casi normali, casi limite, ingressi danneggiati e piccoli casi generati. |
 | Configurazione della macchina | 🟡 | un file `chiave = valore` con versione, un validatore che nomina la riga e i limiti di sicurezza (corsa di Z, limiti di X e Y, nuovi tentativi, angoli dell'ugello); i valori non sono stati confrontati con una macchina reale. |
 | Simulatore e lavoro | 🟡 | un orologio virtuale, guasti iniettati a caso (con un seme) o in un punto scelto, nuovi tentativi, le politiche allerta e rinvio, alimentatori che si spengono dopo guasti ripetuti, pausa, passo dopo passo e uno stato salvato da cui riprendere; simula soltanto, nulla ha mosso una macchina. |
 | Sicurezza | 🟡 | Rust sicuro e semplice (`forbid(unsafe_code)`): nulla va in panico con i file ricevuti e un valore errato è un errore con il suo motivo; nessuna revisione indipendente. |
@@ -471,16 +471,18 @@ cargo run --release --features gui
 
 Per fare un'immagine della finestra senza aprirla a mano, eseguila con `--shot FILE.png` (anche `--size WxH`, `--theme phoenix|light|contrast`, `--wait N`, `--window TAB`, `--steps N`, `--lang CODE`, `--open FILE`, `--replace`): si apre con quella dimensione, salva il PNG, non conserva impostazioni e si chiude da sola (codice di uscita 0 se il file è stato scritto, 1 se no, 2 per argomenti errati). `--window` sceglie la scheda dell'immagine (`job`, `parts`, `packages`, `feeders`, `panels`, `boards`, `loadsheet`, `machine`, `problems` o `log`) e `--steps N` esegue N passi del lavoro simulato prima di scattarla, così la scheda Lavoro mostra un lavoro in corso.
 
+La finestra ha una barra multifunzione con quattro viste: **Prepara**, **Produci**, **Macchina** e **Strumenti**. Ogni pulsante ha un disegno e il suo testo, reagisce al puntatore e c'è solo quando serve; l'arresto generale è sempre il primo. I file e la cartella di uscita sono nella finestra *Percorsi*, ciò che ancora non esiste è elencato a parte ed *Esempi* carica una scheda di controllo inventata di 86 parti (`examples/devboard/`). La modalità immagine accetta anche `--view prepare|produce|machine|tools`, `--tool NOME`, `--show paths|notyet|browser|examples|calibrate` e il nome di qualsiasi pannello in `--window`.
+
 <p align="center">
-  <img src="images/screens/job_it.png" alt="La scheda Lavoro con il lavoro simulato in corso" width="100%">
-  <img src="images/screens/machine_it.png" alt="La scheda Macchina con le impostazioni della macchina e la sezione del server" width="100%">
+  <img src="images/screens/job_it.png" alt="La vista Produci: la barra, la scheda di esempio e il lavoro simulato in corso" width="100%">
+  <img src="images/screens/machine_it.png" alt="La vista Macchina con le impostazioni della macchina" width="100%">
 </p>
 
 L'ultima riga apre la finestra; lo fa anche `phoenix-pnp` senza comando se è stato compilato con `--features gui` (su Linux la finestra richiede i file di sviluppo di X11 o Wayland e di OpenGL). Con un comando il programma resta una riga di comando. Su Windows, `phoenix-pnp-gui` (compilato con la stessa feature) apre la finestra senza console; vedi `docs/windows-console.md`.
 
 ## 🧪 Test
 
-La suite ha 2212 test (`cargo test`, eseguiti su Windows e Linux nella CI). Verificano i casi normali, i casi limite e gli ingressi danneggiati: file vuoti, spazzatura e file tagliati non provocano mai un panic. Piccoli casi generati (da un seme fisso, quindi con gli stessi numeri a ogni esecuzione) verificano che il piano non dipenda dall'ordine dei file, che un percorso non si allunghi mai, che un lavoro salvato e ripreso in qualsiasi punto finisca come quello che non si è mai fermato, e che lunghezze e angoli si convertano avanti e indietro. La CI esegue anche `cargo fmt --check`, `cargo clippy` con gli avvisi come errori e `python -I tools/ci_validate.py`.
+La suite ha 2213 test (`cargo test`, eseguiti su Windows e Linux nella CI). Verificano i casi normali, i casi limite e gli ingressi danneggiati: file vuoti, spazzatura e file tagliati non provocano mai un panic. Piccoli casi generati (da un seme fisso, quindi con gli stessi numeri a ogni esecuzione) verificano che il piano non dipenda dall'ordine dei file, che un percorso non si allunghi mai, che un lavoro salvato e ripreso in qualsiasi punto finisca come quello che non si è mai fermato, e che lunghezze e angoli si convertano avanti e indietro. La CI esegue anche `cargo fmt --check`, `cargo clippy` con gli avvisi come errori e `python -I tools/ci_validate.py`.
 
 ## 🏗️ Compilazione e rilascio
 
@@ -563,11 +565,14 @@ EH3D-PHOENIX-PNP/
 │   ├── gui/browse.rs                            il selettore di file: cartelle e file, su, percorsi digitati
 │   ├── gui/cmdpanel.rs                          i pannelli dei quindici comandi di driver e assistenti: esegui, limite, output
 │   ├── gui/docking.rs                           i pannelli, le tre disposizioni e la barra dei menu date al telaio dei pannelli
+│   ├── gui/glyphs.rs                            i disegni dei pulsanti della barra multifunzione
 │   ├── gui/jobtab.rs                            la scheda Lavoro senza finestra: stati, filtri, avanzamento, finestra d'errore
 │   ├── gui/log.rs                               il registro con livelli e il testo della diagnostica da copiare
 │   ├── gui/nodeview.rs                          ciò che mostrano i pannelli di slot e nodi: il banco, le luci, le celle
 │   ├── gui/problems.rs                          i problemi di un lavoro e le correzioni che li risolvono
 │   ├── gui/queuetab.rs                          lo strumento Coda senza la finestra: l'elenco dei lavori, il modulo e i pulsanti
+│   ├── gui/ribbon.rs                            la barra senza finestra: quattro viste, gruppi, pulsanti
+│   ├── gui/ribbonui.rs                          il disegno della barra: pulsanti che reagiscono al puntatore
 │   ├── gui/samples.rs                           esempi, dalla scheda piccola a quella grande
 │   ├── gui/serverui.rs                          il pannello del server della finestra: impostazioni, collegamento, accesso; salvati senza token
 │   ├── gui/session.rs                           il lavoro simulato che si avvia, mette in pausa, riprende e avanza passo dopo passo
@@ -831,6 +836,7 @@ EH3D-PHOENIX-PNP/
 │   ├── centroid.map                             la mappa delle colonne di centroid_custom.csv
 │   ├── centroid_custom.csv                      un CSV di centroidi con altri nomi di colonne, millesimi di pollice nelle intestazioni e parole per i lati
 │   ├── chip_0603.kicad_mod                      un'impronta di KiCad di un chip 0603, per package-kicad
+│   ├── devboard/                                una scheda di controllo inventata di 86 parti, con gli alimentatori
 │   ├── driver_klipper.cfg                       un profilo del driver per Klipper tramite Moonraker, ogni chiave spiegata
 │   ├── driver_marlin.cfg                        un profilo del driver per Marlin su linea seriale, ogni chiave spiegata
 │   ├── equivalents.csv                          gruppi di componenti che possono sostituirsi a vicenda (group,value,package)

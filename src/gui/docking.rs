@@ -12,14 +12,15 @@
 
 use super::app::Tab;
 use super::cmdpanel::Command;
+use super::ribbon;
 use super::texts::{lang_name, tr, Text};
 use super::theme::ThemeId;
 use crate::error::Lang;
 use eh3d_dock::about::{AboutBrand, Phoenix};
 use eh3d_dock::core::{AboutInfo, PanelDef};
-use eh3d_dock::geom::Side;
+use eh3d_dock::geom::{Side, Zone};
 use eh3d_dock::menu::{DockAction, Entry, Gen, Item, Label, Menu, MenuBar, StdAction};
-use eh3d_dock::model::{Layout, Node};
+use eh3d_dock::model::{DropTarget, Layout, Node};
 use eh3d_dock::sectors::Sector;
 use eh3d_dock::shortcuts::Shortcut;
 use eh3d_dock::stdmenus::{edit_menu, file_menu, help_menu, view_menu, window_menu, HelpOptions};
@@ -160,7 +161,7 @@ pub fn workspaces() -> Vec<Workspace> {
     let run = Node::row(
         0.68,
         Node::column(0.74, t(&[BOARD_VIEW]), t(&[CONSOLE, PROBLEMS])),
-        Node::column(0.5, t(&[JOB]), t(&[MACHINE, CAMERA, LOAD_SHEET])),
+        Node::column(0.72, t(&[JOB]), t(&[MACHINE, CAMERA, LOAD_SHEET])),
     );
     vec![
         Workspace::new("Setup", Layout::with_root(setup)),
@@ -185,9 +186,11 @@ pub fn about() -> AboutInfo {
     }
 }
 
-/// The three samples of the File menu.
+/// The samples of the File menu and of the ribbon.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum SampleKind {
+    /// The made-up controller board of `examples/devboard/`.
+    Board,
     Mini,
     Files,
     Large,
@@ -200,6 +203,10 @@ pub enum Cmd {
     Sample(SampleKind),
     /// Open a project file of the suite (`.eh3d`) to see its attachments.
     SuiteOpen,
+    /// Open the window of the files to load and the folder of the results.
+    Paths,
+    /// Open the list of what is not in the program yet.
+    NotYet,
     Plan,
     Start,
     Pause,
@@ -219,6 +226,12 @@ impl From<StdAction> for Cmd {
 
 fn own(word: Text) -> Label {
     Label::Own(text8(word))
+}
+
+/// A word of the ribbon as the text of the frame.
+fn ribbon_word(word: &ribbon::Word) -> Label {
+    let [en, es, de, fr, it, ja, zh, pt] = *word;
+    Label::Own(Text8([en, es, it, de, fr, pt, zh, ja]))
 }
 
 /// A word of the project of the suite as the text of the frame (English, Spanish, Italian, German, French, Portuguese, Chinese,
@@ -249,6 +262,11 @@ pub fn look_checks(theme: ThemeId, lang: Lang) -> Vec<(String, bool)> {
 pub fn menu_bar() -> MenuBar<Cmd> {
     let mut file = file_menu::<Cmd>(true);
     let samples = Menu::new("file.samples", own(Text::Sample))
+        .entry(Entry::app(
+            "sample.board",
+            ribbon_word(&ribbon::W_SAMPLE_BOARD),
+            Cmd::Sample(SampleKind::Board),
+        ))
         .entry(Entry::app(
             "sample.mini",
             own(Text::SampleMini),
@@ -282,6 +300,14 @@ pub fn menu_bar() -> MenuBar<Cmd> {
             DockAction::ShowPanel(ATTACHMENTS.to_string()),
         ));
     file.items.insert(at + 1, Item::Submenu(suite));
+    file.items.insert(
+        at + 2,
+        Item::Entry(Entry::app(
+            "file.paths",
+            ribbon_word(&ribbon::W_PATHS_TITLE),
+            Cmd::Paths,
+        )),
+    );
 
     let mut commands = Menu::new("tools.commands", own(Text::CommandsMenu));
     for c in Command::ALL {
@@ -311,7 +337,12 @@ pub fn menu_bar() -> MenuBar<Cmd> {
             DockAction::ShowPanel(NODES.to_string()),
         ))
         .sep()
-        .submenu(commands);
+        .submenu(commands)
+        .entry(Entry::app(
+            "tools.notyet",
+            ribbon_word(&ribbon::W_NOT_YET_TITLE),
+            Cmd::NotYet,
+        ));
 
     let mut view = view_menu::<Cmd>().sep();
     for t in ThemeId::ALL {
@@ -375,6 +406,25 @@ pub fn menu_state(f: &MenuFacts) -> (Vec<String>, Vec<(String, bool)>) {
         }
     }
     (off.into_iter().map(str::to_string).collect(), Vec::new())
+}
+
+/// Whether a panel holds a long form or a table that a narrow side column would cut.
+pub fn wants_room(panel: &str) -> bool {
+    panel == SLOTS || panel == NODES || Command::from_panel(panel).is_some()
+}
+
+/// Moves a panel to the group of the view of the board, as one more tab. A locked layout, or one without that view, stays as it is.
+pub fn beside_the_board(layout: &mut Layout, panel: &str) {
+    if layout.is_shown(BOARD_VIEW) {
+        let _ = layout.move_panel(
+            panel,
+            DropTarget::OnGroup {
+                anchor: BOARD_VIEW.to_string(),
+                zone: Zone::Center,
+                index: None,
+            },
+        );
+    }
 }
 
 /// Shows a panel and brings its tab to the front of its group. A locked layout keeps its arrangement, but the tab on show can still change.

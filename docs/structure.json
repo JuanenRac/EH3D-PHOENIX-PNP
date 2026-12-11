@@ -873,6 +873,19 @@
           }
         },
         {
+          "name": "gui/glyphs.rs",
+          "desc": {
+            "en": "the drawings of the buttons of the ribbon",
+            "es": "los dibujos de los botones de la cinta",
+            "de": "die Zeichnungen der Schaltflächen des Menübands",
+            "fr": "les dessins des boutons du ruban",
+            "it": "i disegni dei pulsanti della barra multifunzione",
+            "ja": "リボンのボタンの図柄",
+            "zh": "功能区按钮的图标",
+            "pt": "os desenhos dos botões do friso"
+          }
+        },
+        {
           "name": "gui/jobtab.rs",
           "desc": {
             "en": "the Job tab without the window: states, filters, progress, error dialog",
@@ -935,6 +948,32 @@
             "ja": "ウィンドウなしのキューツール：ジョブ一覧、フォーム、ボタン",
             "zh": "不含窗口的队列工具：作业列表、表单和按钮",
             "pt": "a ferramenta Fila sem a janela: a lista de trabalhos, o formulário e os botões"
+          }
+        },
+        {
+          "name": "gui/ribbon.rs",
+          "desc": {
+            "en": "the ribbon without the window: four views, groups, buttons",
+            "es": "la cinta sin la ventana: cuatro vistas, grupos y botones",
+            "de": "das Menüband ohne Fenster: vier Ansichten, Gruppen, Knöpfe",
+            "fr": "le ruban sans fenêtre : quatre vues, groupes, boutons",
+            "it": "la barra senza finestra: quattro viste, gruppi, pulsanti",
+            "ja": "ウィンドウなしのリボン：4つのビュー、グループ、ボタン",
+            "zh": "不含窗口的功能区：四个视图、分组和按钮",
+            "pt": "o friso sem a janela: quatro vistas, grupos e botões"
+          }
+        },
+        {
+          "name": "gui/ribbonui.rs",
+          "desc": {
+            "en": "the drawing of the ribbon: buttons that answer the pointer",
+            "es": "el dibujo de la cinta: botones que responden al puntero",
+            "de": "das Zeichnen des Menübands: Knöpfe reagieren auf den Zeiger",
+            "fr": "le dessin du ruban : des boutons qui réagissent au pointeur",
+            "it": "il disegno della barra: pulsanti che reagiscono al puntatore",
+            "ja": "リボンの描画：ポインターに反応するボタン",
+            "zh": "功能区的绘制：响应指针的按钮",
+            "pt": "o desenho do friso: botões que respondem ao ponteiro"
           }
         },
         {
@@ -4342,6 +4381,19 @@
             "ja": "package-kicad 用の、0603 チップの KiCad フットプリント",
             "zh": "用于 package-kicad 的 0603 贴片 KiCad 封装",
             "pt": "uma pegada do KiCad de um chip 0603, para package-kicad"
+          }
+        },
+        {
+          "name": "devboard/",
+          "desc": {
+            "en": "a made-up controller board of 86 parts, with its feeders",
+            "es": "una placa controladora inventada de 86 piezas, con sus alimentadores",
+            "de": "eine erfundene Steuerplatine mit 86 Teilen und ihren Feedern",
+            "fr": "une carte contrôleur inventée de 86 composants, avec ses chargeurs",
+            "it": "una scheda di controllo inventata di 86 parti, con gli alimentatori",
+            "ja": "86部品の架空の制御基板とフィーダー",
+            "zh": "虚构的 86 个元件控制板及其供料器",
+            "pt": "uma placa controladora inventada de 86 peças, com os alimentadores"
           }
         },
         {

@@ -206,6 +206,17 @@ pub fn package_size(package: &str, default_mm: f64) -> (f64, f64) {
     if name.contains("SOD") {
         return (2.7, 1.6);
     }
+    for (code, l, w) in [
+        ("SOT-223", 6.5, 3.5),
+        ("USB-C", 7.4, 9.0),
+        ("XTAL_3225", 3.2, 2.5),
+        ("L_4040", 4.0, 4.0),
+        ("SW_TACT", 6.0, 3.5),
+    ] {
+        if name.contains(code) {
+            return (l, w);
+        }
+    }
     (default_mm, default_mm)
 }
 

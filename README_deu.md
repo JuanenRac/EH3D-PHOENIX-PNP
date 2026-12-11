@@ -18,7 +18,7 @@
 
 ---
 
-**Ehrlichkeitscheck - was heute wirklich läuft:** eine Rust-Bibliothek und ein Kommandozeilenprogramm (`phoenix-pnp`) mit 2212 Tests, die auf einem Computer laufen: liest die Positionsdatei einer Platine, ordnet jedem Bauteil seinen Zuführer zu (mit Prioritäten, Trays und Streifen), liest die Maschineneinstellungen aus einer Datei, plant die Reihenfolge der Bestückung für einen Kopf mit bis zu sechs Düsen (Ränge, Düsenspitzen, Winkelgrenzen, Zeit der Bewegungen, Panels), schreibt eine Ladeliste und führt den Plan auf einer simulierten Maschine Schritt für Schritt mit eingespeisten Fehlern aus. Es hat außerdem ein Fenster (gebaut mit `--features gui`), dessen Logik ohne Bildschirm getestet wird; die Zeichnung selbst ist nicht durch Tests abgedeckt, und obwohl das Programm Bilder seines eigenen Fensters aufnimmt (`--shot`), hat keine Person die Zeichnung auf einem Bildschirm geprüft. Es steuert keine Maschine: Es wurde nicht auf einer Maschine erprobt und nicht an einer Sammlung echter Dateien geprüft.
+**Ehrlichkeitscheck - was heute wirklich läuft:** eine Rust-Bibliothek und ein Kommandozeilenprogramm (`phoenix-pnp`) mit 2213 Tests, die auf einem Computer laufen: liest die Positionsdatei einer Platine, ordnet jedem Bauteil seinen Zuführer zu (mit Prioritäten, Trays und Streifen), liest die Maschineneinstellungen aus einer Datei, plant die Reihenfolge der Bestückung für einen Kopf mit bis zu sechs Düsen (Ränge, Düsenspitzen, Winkelgrenzen, Zeit der Bewegungen, Panels), schreibt eine Ladeliste und führt den Plan auf einer simulierten Maschine Schritt für Schritt mit eingespeisten Fehlern aus. Es hat außerdem ein Fenster (gebaut mit `--features gui`), dessen Logik ohne Bildschirm getestet wird; die Zeichnung selbst ist nicht durch Tests abgedeckt, und obwohl das Programm Bilder seines eigenen Fensters aufnimmt (`--shot`), hat keine Person die Zeichnung auf einem Bildschirm geprüft. Es steuert keine Maschine: Es wurde nicht auf einer Maschine erprobt und nicht an einer Sammlung echter Dateien geprüft.
 
 ---
 
@@ -31,7 +31,7 @@
 |---|---|
 | Version | `0.1.9` |
 | Reifegrad | Gerüst |
-| Tests | 2212 |
+| Tests | 2213 |
 | Technologie-Stack | Rust |
 | Auf echter Hardware | Nicht erprobt: nichts davon lief an einer Maschine |
 
@@ -47,7 +47,7 @@ Jede Zeile ist ein Teil dieses Repositorys, und die Ampel sagt, wie weit er heut
 |---|---|---|
 | Kern | 🟡 | liest die Positionsdatei einer Platine, ordnet jedem Bauteil seinen Zuführer zu (Priorität, Tray, Streifen), plant die Reihenfolge der Bestückung für einen Kopf mit bis zu sechs Düsen mit Rängen, Düsenspitzen, Winkelgrenzen und der Zeit der Bewegungen, plant Panels und schreibt die Ladeliste; auf einem Computer mit normalen und beschädigten Eingaben getestet, nicht mit einer Sammlung echter Dateien. |
 | Kommandozeile | 🟡 | `phoenix-pnp` führt dieselben Funktionen wie die Bibliothek aus (`parts`, `check`, `plan`, `schedule`, `preflight`, `simulate`, `loadsheet`, `config-check`, `check-bottom`, `tables-check`, `recipe-check`, `import-centroid`, `vision-test`) und gibt das Ergebnis aus; jeder Fehler kommt als Meldung mit seinem Code `PHOENIX-PNP-NNN` und einem Exit-Code ungleich null zurück. |
-| Tests | 🟡 | 2212 Tests bestehen (`cargo test`), mit Normalfällen, Grenzfällen, beschädigten Eingaben und kleinen erzeugten Fällen. |
+| Tests | 🟡 | 2213 Tests bestehen (`cargo test`), mit Normalfällen, Grenzfällen, beschädigten Eingaben und kleinen erzeugten Fällen. |
 | Maschinenkonfiguration | 🟡 | eine Datei `Schlüssel = Wert` mit Version, ein Prüfer, der die Zeile nennt, und die Sicherheitsgrenzen (Z-Weg, Grenzen von X und Y, Wiederholungen, Düsenwinkel); die Werte wurden nicht mit einer echten Maschine verglichen. |
 | Simulator und Auftrag | 🟡 | eine virtuelle Uhr, zufällig (mit Startwert) oder an gewählter Stelle eingespeiste Fehler, Wiederholungen, die Richtlinien Alarm und Aufschieben, Zuführer, die nach wiederholten Fehlern abschalten, Pause, Einzelschritte und ein gespeicherter Zustand zum Fortsetzen; es simuliert nur, nichts hat eine Maschine bewegt. |
 | Sicherheit | 🟡 | Reines sicheres Rust (`forbid(unsafe_code)`): nichts gerät bei den übergebenen Dateien in Panik und ein schlechter Wert ist ein Fehler mit Begründung; keine unabhängige Prüfung. |
@@ -471,16 +471,18 @@ cargo run --release --features gui
 
 Um ein Bild des Fensters aufzunehmen, ohne es von Hand zu öffnen, starten Sie es mit `--shot DATEI.png` (auch `--size WxH`, `--theme phoenix|light|contrast`, `--wait N`, `--window TAB`, `--steps N`, `--lang CODE`, `--open FILE`, `--replace`): Es öffnet sich in dieser Größe, speichert das PNG, behält keine Einstellungen und schließt sich selbst (Exit-Code 0, wenn die Datei geschrieben wurde, 1, wenn nicht, 2 bei falschen Argumenten). `--window` wählt den Reiter des Bildes (`job`, `parts`, `packages`, `feeders`, `panels`, `boards`, `loadsheet`, `machine`, `problems` oder `log`), und `--steps N` führt vor der Aufnahme N Schritte des simulierten Auftrags aus, sodass der Reiter Auftrag einen laufenden Auftrag zeigt.
 
+Das Fenster hat ein Menüband mit vier Ansichten: **Rüsten**, **Fertigen**, **Maschine** und **Werkzeuge**. Jede Schaltfläche hat eine Zeichnung und ihren Text, reagiert auf den Zeiger und ist nur da, wenn sie etwas tut; der Gesamtstopp steht immer vorn. Dateien und Ausgabeordner liegen im Fenster *Pfade*, was es noch nicht gibt, steht in einer eigenen Liste, und *Beispiele* lädt eine erfundene Steuerplatine mit 86 Teilen (`examples/devboard/`). Der Bildmodus kennt außerdem `--view prepare|produce|machine|tools`, `--tool NAME`, `--show paths|notyet|browser|examples|calibrate` und den Namen jedes Bereichs bei `--window`.
+
 <p align="center">
-  <img src="images/screens/job_de.png" alt="Der Reiter Auftrag mit laufendem simuliertem Auftrag" width="100%">
-  <img src="images/screens/machine_de.png" alt="Der Reiter Maschine mit den Einstellungen der Maschine und dem Abschnitt Server" width="100%">
+  <img src="images/screens/job_de.png" alt="Die Ansicht Fertigen: Menüband, Beispielplatine und der laufende simulierte Auftrag" width="100%">
+  <img src="images/screens/machine_de.png" alt="Die Ansicht Maschine mit den Einstellungen der Maschine" width="100%">
 </p>
 
 Die letzte Zeile öffnet das Fenster; das tut auch `phoenix-pnp` ohne Befehl, wenn es mit `--features gui` gebaut wurde (unter Linux braucht das Fenster die Entwicklungsdateien von X11 oder Wayland und OpenGL). Mit einem Befehl bleibt das Programm eine Kommandozeile. Unter Windows öffnet `phoenix-pnp-gui` (mit demselben Feature gebaut) das Fenster ohne Konsole; siehe `docs/windows-console.md`.
 
 ## 🧪 Tests
 
-Die Suite hat 2212 Tests (`cargo test`, in der CI unter Windows und Linux ausgeführt). Sie prüfen die Normalfälle, die Grenzfälle und beschädigte Eingaben: leere Dateien, Müll und abgeschnittene Dateien führen nie zu einer Panik. Kleine erzeugte Fälle (aus einem festen Startwert, also mit denselben Zahlen bei jedem Lauf) prüfen, dass der Plan nicht von der Reihenfolge der Dateien abhängt, dass ein Weg nie länger wird, dass ein irgendwo gespeicherter und fortgesetzter Auftrag genauso endet wie einer, der nie angehalten wurde, und dass sich Längen und Winkel hin und zurück umrechnen lassen. Die CI führt außerdem `cargo fmt --check`, `cargo clippy` mit Warnungen als Fehlern und `python -I tools/ci_validate.py` aus.
+Die Suite hat 2213 Tests (`cargo test`, in der CI unter Windows und Linux ausgeführt). Sie prüfen die Normalfälle, die Grenzfälle und beschädigte Eingaben: leere Dateien, Müll und abgeschnittene Dateien führen nie zu einer Panik. Kleine erzeugte Fälle (aus einem festen Startwert, also mit denselben Zahlen bei jedem Lauf) prüfen, dass der Plan nicht von der Reihenfolge der Dateien abhängt, dass ein Weg nie länger wird, dass ein irgendwo gespeicherter und fortgesetzter Auftrag genauso endet wie einer, der nie angehalten wurde, und dass sich Längen und Winkel hin und zurück umrechnen lassen. Die CI führt außerdem `cargo fmt --check`, `cargo clippy` mit Warnungen als Fehlern und `python -I tools/ci_validate.py` aus.
 
 ## 🏗️ Build und Veröffentlichung
 
@@ -563,11 +565,14 @@ EH3D-PHOENIX-PNP/
 │   ├── gui/browse.rs                            die Dateiauswahl: Ordner und Dateien, hinauf, eingetippte Pfade
 │   ├── gui/cmdpanel.rs                          die Bereiche der fünfzehn Treiber- und Assistentenbefehle: ausführen, Grenze, Ausgabe
 │   ├── gui/docking.rs                           die Bereiche, die drei Anordnungen und die Menüleiste für den Andock-Rahmen
+│   ├── gui/glyphs.rs                            die Zeichnungen der Schaltflächen des Menübands
 │   ├── gui/jobtab.rs                            der Reiter Auftrag ohne Fenster: Zustände, Filter, Fortschritt, Fehlerdialog
 │   ├── gui/log.rs                               das Protokoll mit Stufen und der Text der kopierbaren Diagnose
 │   ├── gui/nodeview.rs                          was die Panels der Slots und Knoten zeigen: Prüfstand, Lichter, Zellen
 │   ├── gui/problems.rs                          die Probleme eines Auftrags und die Lösungen dafür
 │   ├── gui/queuetab.rs                          das Werkzeug Warteschlange ohne Fenster: Auftragsliste, Formular und Schaltflächen
+│   ├── gui/ribbon.rs                            das Menüband ohne Fenster: vier Ansichten, Gruppen, Knöpfe
+│   ├── gui/ribbonui.rs                          das Zeichnen des Menübands: Knöpfe reagieren auf den Zeiger
 │   ├── gui/samples.rs                           Beispiele, von der kleinen bis zur großen Platine
 │   ├── gui/serverui.rs                          das Serverpanel des Fensters: Einstellungen, Verbindung, Anmeldung; gespeichert ohne Token
 │   ├── gui/session.rs                           der simulierte Auftrag: starten, pausieren, fortsetzen, Einzelschritt
@@ -831,6 +836,7 @@ EH3D-PHOENIX-PNP/
 │   ├── centroid.map                             die Spaltenzuordnung von centroid_custom.csv
 │   ├── centroid_custom.csv                      ein Centroid-CSV mit anderen Spaltennamen, Mil in den Kopfzeilen und Wörtern für die Seiten
 │   ├── chip_0603.kicad_mod                      ein KiCad-Footprint eines 0603-Chips, für package-kicad
+│   ├── devboard/                                eine erfundene Steuerplatine mit 86 Teilen und ihren Feedern
 │   ├── driver_klipper.cfg                       ein Treiberprofil für Klipper über Moonraker, jeder Schlüssel erklärt
 │   ├── driver_marlin.cfg                        ein Treiberprofil für Marlin an einer seriellen Leitung, jeder Schlüssel erklärt
 │   ├── equivalents.csv                          Gruppen von Teilen, die einander ersetzen dürfen (group,value,package)

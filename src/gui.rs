@@ -14,11 +14,15 @@ pub mod app;
 pub mod browse;
 pub mod cmdpanel;
 pub mod docking;
+pub mod glyphs;
 pub mod jobtab;
 pub mod log;
 pub mod nodeview;
 pub mod problems;
 pub mod queuetab;
+pub mod ribbon;
+#[cfg(feature = "gui")]
+pub mod ribbonui;
 pub mod samples;
 pub mod serverui;
 pub mod session;

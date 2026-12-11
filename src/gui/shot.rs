@@ -10,7 +10,10 @@
 //! nothing of the person's changed.
 
 use super::app::Tab;
+use super::docking;
+use super::ribbon::View;
 use super::theme::ThemeId;
+use super::toolbox::Tool;
 use crate::error::Lang;
 use std::path::PathBuf;
 
@@ -44,6 +47,9 @@ pub struct ShotRequest {
     pub wait: u32,
 }
 
+/// What `--show` may hold open for a picture: the window of the files, the list of what does not exist yet, the file picker and two lists of the ribbon.
+pub const SHOWS: [&str; 5] = ["paths", "notyet", "browser", "examples", "calibrate"];
+
 /// What the window was asked for on the command line.
 #[derive(Debug, Clone, PartialEq, Eq, Default)]
 pub struct WindowArgs {
@@ -57,6 +63,14 @@ pub struct WindowArgs {
     pub window: Option<Tab>,
     /// The steps of the simulated job that are made before the picture (`--steps N`); none makes none.
     pub steps: Option<u32>,
+    /// A panel without a tab the picture shows (`--window NAME`).
+    pub panel: Option<String>,
+    /// The view of the ribbon of the picture (`--view NAME`).
+    pub view: Option<View>,
+    /// The tool of the Tools panel the picture shows (`--tool NAME`).
+    pub tool: Option<Tool>,
+    /// What is held open in the picture (`--show NAME`, one of [`SHOWS`]).
+    pub show: Option<&'static str>,
 }
 
 /// Reads a size written `WIDTHxHEIGHT` (`1280x720`, also with a capital X), each side between [`SIZE_MIN`] and [`SIZE_MAX`].
@@ -83,7 +97,7 @@ struct PictureOptions {
 }
 
 /// Reads the arguments of the window (after an optional leading `gui`): `--shot FILE.png`, `--size WxH`, `--theme`, `--wait N`, `--replace`, `--window TAB`, `--steps N`,
-/// `--lang CODE`, `--open FILE` and bare file names, of which at most `max_files` are accepted. The answer for a mistake is the reason.
+/// `--view NAME`, `--tool NAME`, `--show NAME`, `--lang CODE`, `--open FILE` and bare file names, of which at most `max_files` are accepted. The answer for a mistake is the reason.
 pub fn parse_window_args(args: &[String], max_files: usize) -> Result<WindowArgs, String> {
     let args = if args.first().is_some_and(|a| a == "gui") {
         &args[1..]
@@ -131,9 +145,39 @@ pub fn parse_window_args(args: &[String], max_files: usize) -> Result<WindowArgs
             }
             "--window" => {
                 let text = iter.next().ok_or("--window needs the name of a tab")?;
-                parsed.window = Some(Tab::from_key(text).ok_or(
-                    "--window is job, parts, packages, feeders, panels, boards, loadsheet, machine, problems or log",
-                )?);
+                match Tab::from_key(text) {
+                    Some(tab) => parsed.window = Some(tab),
+                    None => {
+                        let panel = docking::panel_defs().into_iter().find(|d| d.id == *text);
+                        parsed.panel = Some(panel.ok_or(
+                            "--window is job, parts, packages, feeders, panels, boards, loadsheet, machine, tools, problems, log or the name of a panel (board_view, camera, guide, slots, nodes, attachments, cmd_driver_check...)",
+                        )?.id);
+                    }
+                }
+            }
+            "--view" => {
+                let text = iter.next().ok_or("--view needs the name of a view")?;
+                parsed.view = Some(
+                    View::from_key(text).ok_or("--view is prepare, produce, machine or tools")?,
+                );
+            }
+            "--tool" => {
+                let text = iter.next().ok_or("--tool needs the name of a tool")?;
+                parsed.tool = Some(
+                    Tool::ALL
+                        .into_iter()
+                        .find(|t| t.key() == text.as_str())
+                        .ok_or("--tool does not name a tool")?,
+                );
+            }
+            "--show" => {
+                let text = iter.next().ok_or("--show needs a name")?;
+                parsed.show = Some(
+                    SHOWS
+                        .into_iter()
+                        .find(|s| *s == text.as_str())
+                        .ok_or("--show is paths, notyet, browser, examples or calibrate")?,
+                );
             }
             "--steps" => {
                 let text = iter.next().ok_or("--steps needs a number of steps")?;
@@ -172,8 +216,14 @@ pub fn parse_window_args(args: &[String], max_files: usize) -> Result<WindowArgs
             None
         }
     };
-    if parsed.shot.is_none() && (parsed.window.is_some() || parsed.steps.is_some()) {
-        return Err("--window and --steps need --shot".to_owned());
+    let scene = parsed.window.is_some()
+        || parsed.steps.is_some()
+        || parsed.panel.is_some()
+        || parsed.view.is_some()
+        || parsed.tool.is_some()
+        || parsed.show.is_some();
+    if parsed.shot.is_none() && scene {
+        return Err("--window, --steps, --view, --tool and --show need --shot".to_owned());
     }
     Ok(parsed)
 }

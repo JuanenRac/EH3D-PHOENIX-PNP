@@ -23,6 +23,32 @@ pub fn mini() -> Vec<SampleFile> {
     ]
 }
 
+/// The files of `examples/devboard/`: a made-up controller board of 86 parts with a feeder for each kind of part.
+pub fn board() -> Vec<SampleFile> {
+    let files: [(&str, &str); 4] = [
+        (
+            "machine.cfg",
+            include_str!("../../examples/devboard/machine.cfg"),
+        ),
+        (
+            "packages.csv",
+            include_str!("../../examples/devboard/packages.csv"),
+        ),
+        (
+            "board.pos",
+            include_str!("../../examples/devboard/board.pos"),
+        ),
+        (
+            "feeders.csv",
+            include_str!("../../examples/devboard/feeders.csv"),
+        ),
+    ];
+    files
+        .iter()
+        .map(|(n, t)| ((*n).to_string(), (*t).to_string()))
+        .collect()
+}
+
 /// The files of `examples/`.
 pub fn examples() -> Vec<SampleFile> {
     let files: [(&str, &str); 6] = [

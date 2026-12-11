@@ -18,7 +18,7 @@
 
 ---
 
-**Verificação de honestidade - o que funciona hoje:** uma biblioteca Rust e um programa de linha de comandos (`phoenix-pnp`) com 2212 testes que correm num computador: lê o ficheiro de posições de uma placa, dá a cada componente o seu alimentador (com prioridades, tabuleiros e tiras), lê as definições da máquina de um ficheiro, planeia a ordem de colocação para uma cabeça de até seis bicos (níveis, pontas de bico, limites de ângulo, tempo dos movimentos, painéis), escreve uma folha de carga e, numa máquina simulada, executa o plano passo a passo com falhas injetadas. Também tem uma janela (compilada com `--features gui`) cuja lógica é testada sem ecrã; o desenho em si não está coberto por testes e, embora o programa tire imagens da sua própria janela (`--shot`), nenhuma pessoa verificou o desenho num ecrã. Não controla nenhuma máquina: não foi experimentado numa máquina e não foi verificado com uma coleção de ficheiros reais.
+**Verificação de honestidade - o que funciona hoje:** uma biblioteca Rust e um programa de linha de comandos (`phoenix-pnp`) com 2213 testes que correm num computador: lê o ficheiro de posições de uma placa, dá a cada componente o seu alimentador (com prioridades, tabuleiros e tiras), lê as definições da máquina de um ficheiro, planeia a ordem de colocação para uma cabeça de até seis bicos (níveis, pontas de bico, limites de ângulo, tempo dos movimentos, painéis), escreve uma folha de carga e, numa máquina simulada, executa o plano passo a passo com falhas injetadas. Também tem uma janela (compilada com `--features gui`) cuja lógica é testada sem ecrã; o desenho em si não está coberto por testes e, embora o programa tire imagens da sua própria janela (`--shot`), nenhuma pessoa verificou o desenho num ecrã. Não controla nenhuma máquina: não foi experimentado numa máquina e não foi verificado com uma coleção de ficheiros reais.
 
 ---
 
@@ -31,7 +31,7 @@
 |---|---|
 | Versão | `0.1.9` |
 | Maturidade | Estrutura inicial |
-| Testes | 2212 |
+| Testes | 2213 |
 | Tecnologias | Rust |
 | Em hardware real | Não experimentado: nada disto correu numa máquina |
 
@@ -47,7 +47,7 @@ Cada linha é uma parte deste repositório e a luz diz até onde chega hoje. É 
 |---|---|---|
 | Núcleo | 🟡 | lê o ficheiro de posições de uma placa, dá a cada componente o seu alimentador (prioridade, tabuleiro, tira), planeia a ordem de colocação para uma cabeça de até seis bicos com níveis, pontas de bico, limites de ângulo e o tempo dos movimentos, planeia painéis e escreve a folha de carga; testado num computador com entradas normais e danificadas, não com uma coleção de ficheiros reais. |
 | Linha de comandos | 🟡 | `phoenix-pnp` executa as mesmas funções da biblioteca (`parts`, `check`, `plan`, `schedule`, `preflight`, `simulate`, `loadsheet`, `config-check`, `check-bottom`, `tables-check`, `recipe-check`, `import-centroid`, `vision-test`) e imprime o resultado; cada erro volta como uma mensagem com o seu código `PHOENIX-PNP-NNN` e um código de saída diferente de zero. |
-| Testes | 🟡 | 2212 testes passam (`cargo test`), com casos normais, casos-limite, entradas danificadas e pequenos casos gerados. |
+| Testes | 🟡 | 2213 testes passam (`cargo test`), com casos normais, casos-limite, entradas danificadas e pequenos casos gerados. |
 | Configuração da máquina | 🟡 | um ficheiro `chave = valor` com versão, um validador que indica a linha e os limites de segurança (curso de Z, limites de X e Y, repetições, ângulos do bico); os valores não foram comparados com uma máquina real. |
 | Simulador e trabalho | 🟡 | um relógio virtual, falhas injetadas ao acaso (com semente) ou num sítio escolhido, repetições, as políticas alerta e adiar, alimentadores que se desligam após falhas repetidas, pausa, passo a passo e um estado guardado para retomar; apenas simula, nada moveu uma máquina. |
 | Segurança | 🟡 | Rust seguro e simples (`forbid(unsafe_code)`): nada entra em pânico com os ficheiros recebidos e um valor mau é um erro com o seu motivo; sem revisão independente. |
@@ -471,16 +471,18 @@ cargo run --release --features gui
 
 Para tirar uma captura da janela sem a abrir à mão, execute-o com `--shot FICHEIRO.png` (também `--size WxH`, `--theme phoenix|light|contrast`, `--wait N`, `--window TAB`, `--steps N`, `--lang CODE`, `--open FILE`, `--replace`): abre-se com esse tamanho, guarda o PNG, não guarda definições e fecha-se sozinho (código de saída 0 se o ficheiro foi escrito, 1 se não, 2 se os argumentos estiverem errados). `--window` escolhe o separador da captura (`job`, `parts`, `packages`, `feeders`, `panels`, `boards`, `loadsheet`, `machine`, `problems` ou `log`) e `--steps N` faz N passos do trabalho simulado antes de a tirar, de modo que o separador Trabalho mostra um trabalho em curso.
 
+A janela tem um friso com quatro vistas: **Preparar**, **Produzir**, **Máquina** e **Utilitários**. Cada botão tem um desenho e o seu texto, responde ao ponteiro e só está presente quando serve para algo; a paragem geral vem sempre em primeiro. Os ficheiros e a pasta de saída estão na janela *Caminhos*, o que ainda não existe é listado à parte e *Exemplos* carrega uma placa controladora inventada de 86 peças (`examples/devboard/`). O modo de imagem aceita ainda `--view prepare|produce|machine|tools`, `--tool NOME`, `--show paths|notyet|browser|examples|calibrate` e o nome de qualquer painel em `--window`.
+
 <p align="center">
-  <img src="images/screens/job_pt.png" alt="O separador Trabalho com o trabalho simulado em curso" width="100%">
-  <img src="images/screens/machine_pt.png" alt="O separador Máquina com as definições da máquina e a secção do servidor" width="100%">
+  <img src="images/screens/job_pt.png" alt="A vista Produzir: o friso, a placa de exemplo e o trabalho simulado em curso" width="100%">
+  <img src="images/screens/machine_pt.png" alt="A vista Máquina com as definições da máquina" width="100%">
 </p>
 
 A última linha abre a janela; `phoenix-pnp` sem comando também a abre se foi compilado com `--features gui` (em Linux a janela precisa dos ficheiros de desenvolvimento de X11 ou Wayland e de OpenGL). Com um comando, o programa continua a ser uma linha de comandos. No Windows, `phoenix-pnp-gui` (compilado com a mesma funcionalidade) abre a janela sem consola; veja `docs/windows-console.md`.
 
 ## 🧪 Testes
 
-O conjunto tem 2212 testes (`cargo test`, executados em Windows e Linux na CI). Verificam os casos normais, os casos-limite e as entradas danificadas: ficheiros vazios, lixo e ficheiros cortados nunca provocam um pânico. Pequenos casos gerados (a partir de uma semente fixa, por isso dão os mesmos números em cada execução) verificam que o plano não depende da ordem dos ficheiros, que um percurso nunca fica mais comprido, que um trabalho guardado e retomado em qualquer ponto acaba como o que nunca parou, e que os comprimentos e os ângulos se convertem de ida e volta. A CI também executa `cargo fmt --check`, `cargo clippy` com os avisos como erros e `python -I tools/ci_validate.py`.
+O conjunto tem 2213 testes (`cargo test`, executados em Windows e Linux na CI). Verificam os casos normais, os casos-limite e as entradas danificadas: ficheiros vazios, lixo e ficheiros cortados nunca provocam um pânico. Pequenos casos gerados (a partir de uma semente fixa, por isso dão os mesmos números em cada execução) verificam que o plano não depende da ordem dos ficheiros, que um percurso nunca fica mais comprido, que um trabalho guardado e retomado em qualquer ponto acaba como o que nunca parou, e que os comprimentos e os ângulos se convertem de ida e volta. A CI também executa `cargo fmt --check`, `cargo clippy` com os avisos como erros e `python -I tools/ci_validate.py`.
 
 ## 🏗️ Compilação e publicação
 
@@ -563,11 +565,14 @@ EH3D-PHOENIX-PNP/
 │   ├── gui/browse.rs                            o seletor de ficheiros: pastas e ficheiros, subir, caminhos escritos
 │   ├── gui/cmdpanel.rs                          os painéis dos quinze comandos de controlador e assistentes: executar, limite, saída
 │   ├── gui/docking.rs                           os painéis, as três disposições e a barra de menus dados ao quadro de painéis
+│   ├── gui/glyphs.rs                            os desenhos dos botões do friso
 │   ├── gui/jobtab.rs                            o separador Trabalho sem janela: estados, filtros, progresso, diálogo de erro
 │   ├── gui/log.rs                               o registo com níveis e o texto do diagnóstico que se pode copiar
 │   ├── gui/nodeview.rs                          o que mostram os painéis de ranhuras e nós: a bancada, as luzes, as células
 │   ├── gui/problems.rs                          os problemas de um trabalho e as correções que os resolvem
 │   ├── gui/queuetab.rs                          a ferramenta Fila sem a janela: a lista de trabalhos, o formulário e os botões
+│   ├── gui/ribbon.rs                            o friso sem a janela: quatro vistas, grupos e botões
+│   ├── gui/ribbonui.rs                          o desenho do friso: botões que respondem ao ponteiro
 │   ├── gui/samples.rs                           exemplos, da placa pequena à grande
 │   ├── gui/serverui.rs                          o painel do servidor da janela: definições, ligação, início de sessão; guardadas sem o token
 │   ├── gui/session.rs                           o trabalho simulado que se inicia, pausa, retoma e avança passo a passo
@@ -831,6 +836,7 @@ EH3D-PHOENIX-PNP/
 │   ├── centroid.map                             o mapa das colunas de centroid_custom.csv
 │   ├── centroid_custom.csv                      um CSV de centroides com outros nomes de colunas, milésimas de polegada nos cabeçalhos e palavras para as faces
 │   ├── chip_0603.kicad_mod                      uma pegada do KiCad de um chip 0603, para package-kicad
+│   ├── devboard/                                uma placa controladora inventada de 86 peças, com os alimentadores
 │   ├── driver_klipper.cfg                       um perfil de driver para Klipper através do Moonraker, com cada chave explicada
 │   ├── driver_marlin.cfg                        um perfil de driver para Marlin em linha série, com cada chave explicada
 │   ├── equivalents.csv                          grupos de peças que se podem substituir entre si (group,value,package)

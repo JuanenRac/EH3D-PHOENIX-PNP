@@ -52,21 +52,23 @@ jobs:
           out="$GITHUB_WORKSPACE/window-pictures"
           export HOME=/tmp/pictures/home XDG_CONFIG_HOME=/tmp/pictures/config
           mkdir -p "$HOME" "$XDG_CONFIG_HOME" "$out"
-          shot() { xvfb-run -a -s "-screen 0 1920x1080x24" timeout 120 "$exe" gui "$@" --theme phoenix --size 1640x940 --wait 20 examples/board.pos examples/feeders.csv examples/machine.cfg; }
+          shot() { xvfb-run -a -s "-screen 0 1920x1080x24" timeout 120 "$exe" gui "$@" --theme phoenix --size 1640x940 --wait 20 examples/devboard/machine.cfg examples/devboard/packages.csv examples/devboard/board.pos examples/devboard/feeders.csv; }
           for lang in en es de fr it ja zh pt; do
-            shot --shot "$out/job_$lang.png" --window job --steps 9 --lang "$lang"
-            shot --shot "$out/machine_$lang.png" --window machine --lang "$lang"
+            shot --shot "$out/job_$lang.png" --view produce --window job --steps 60 --lang "$lang"
+            shot --shot "$out/machine_$lang.png" --view machine --window machine --lang "$lang"
+            shot --shot "$out/prepare_$lang.png" --view prepare --lang "$lang"
+            shot --shot "$out/tools_$lang.png" --view tools --tool bom --lang "$lang"
           done
           # the narrow sizes at which the side columns are checked
           for lang in en de; do
             for width in 1400 1520; do
-              shot_at() { xvfb-run -a -s "-screen 0 1920x1080x24" timeout 120 "$exe" gui "$@" --theme phoenix --size "${width}x900" --wait 20 examples/board.pos examples/feeders.csv examples/machine.cfg; }
+              shot_at() { xvfb-run -a -s "-screen 0 1920x1080x24" timeout 120 "$exe" gui "$@" --theme phoenix --size "${width}x900" --wait 20 examples/devboard/machine.cfg examples/devboard/packages.csv examples/devboard/board.pos examples/devboard/feeders.csv; }
               shot_at --shot "$out/narrow_${width}_job_$lang.png" --window job --steps 9 --lang "$lang"
               shot_at --shot "$out/narrow_${width}_feeders_$lang.png" --window feeders --lang "$lang"
             done
           done
           # one picture of the light look, to see that both read
-          xvfb-run -a -s "-screen 0 1920x1080x24" timeout 120 "$exe" gui --theme light --size 1640x940 --wait 20 --shot "$out/light_job_en.png" --window job --steps 9 --lang en examples/board.pos examples/feeders.csv examples/machine.cfg
+          xvfb-run -a -s "-screen 0 1920x1080x24" timeout 120 "$exe" gui --theme light --size 1640x940 --wait 20 --shot "$out/light_job_en.png" --window job --steps 9 --lang en examples/devboard/machine.cfg examples/devboard/packages.csv examples/devboard/board.pos examples/devboard/feeders.csv
           ls -l "$out"
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:

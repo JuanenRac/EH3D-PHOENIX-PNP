@@ -483,3 +483,36 @@ fn the_console_says_what_the_machine_does_in_the_language_of_the_window() {
         }
     }
 }
+
+/// The picture mode also chooses a view of the ribbon, a panel without a tab, a tool and a window or list to hold open.
+#[test]
+fn the_picture_mode_chooses_a_view_a_panel_a_tool_and_what_is_held_open() {
+    use eh3d_phoenix_pnp::gui::ribbon::View;
+    use eh3d_phoenix_pnp::gui::shot::parse_window_args;
+    use eh3d_phoenix_pnp::gui::toolbox::Tool;
+    let args = |list: &[&str]| list.iter().map(|s| s.to_string()).collect::<Vec<_>>();
+    let parsed = parse_window_args(
+        &args(&[
+            "--shot", "a.png", "--view", "tools", "--window", "nodes", "--tool", "bom", "--show",
+            "notyet",
+        ]),
+        1,
+    )
+    .unwrap();
+    assert_eq!(parsed.view, Some(View::Tools));
+    assert_eq!(parsed.panel.as_deref(), Some("nodes"));
+    assert_eq!(parsed.window, None);
+    assert_eq!(parsed.tool, Some(Tool::Bom));
+    assert_eq!(parsed.show, Some("notyet"));
+    for wrong in [
+        &["--shot", "a.png", "--view", "desk"][..],
+        &["--shot", "a.png", "--tool", "hammer"],
+        &["--shot", "a.png", "--show", "everything"],
+        &["--shot", "a.png", "--view"],
+        &["--view", "tools"],
+        &["--tool", "bom"],
+        &["--show", "paths"],
+    ] {
+        assert!(parse_window_args(&args(wrong), 1).is_err(), "{wrong:?}");
+    }
+}

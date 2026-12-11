@@ -12,15 +12,18 @@ use super::app::{fid_buffer, AppState, Tab};
 use super::browse::{self, Purpose};
 use super::cmdpanel::{self, Command};
 use super::docking::{self, Cmd, MenuFacts, SampleKind};
+use super::glyphs::Glyph;
 use super::jobtab::{self, PlaceState};
 use super::log::diagnostics;
 use super::nodeview::{self, Light, StopState};
 use super::problems::Fix;
+use super::ribbon::{self, say, Act, Facts, View};
+use super::ribbonui;
 use super::samples;
 use super::serverui::view_lang;
 use super::session::Next;
 use super::settings::{self, UiSettings};
-use super::shot::{self, ShotRequest, PATIENCE_FRAMES};
+use super::shot::{self, ShotRequest, WindowArgs, PATIENCE_FRAMES};
 use super::tables::{
     board_rows, feeder_rows, fiducial_rows, fit_columns, kind_rows, package_rows, part_rows,
     set_body, sort_feeders, sort_parts, FeederColumn, MarkState, PartColumn, PlanColumn, SortState,
@@ -28,7 +31,7 @@ use super::tables::{
 use super::texts::{tr, Text};
 use super::theme::{Palette, Rgb, ThemeId};
 use super::toolbox::{self, Tool};
-use super::view::{Point, Transform};
+use super::view::{Bounds, Point, Transform};
 use super::wizard::Step;
 use super::workspace::FileKind;
 use crate::catalog::PartProps;
@@ -49,7 +52,6 @@ use eh3d_dock::gui::Dock;
 use eh3d_dock::icons::Icon;
 use eh3d_dock::menu::{Chosen, DockAction, MenuBar, StdAction};
 use eh3d_dock::style;
-use eh3d_dock::texts::{tr as dock_word, DockText};
 use eh3d_dock::tokens::ThemeMode;
 use std::cell::RefCell;
 use std::path::{Path, PathBuf};
@@ -83,11 +85,13 @@ fn apply_visuals(ctx: &egui::Context, theme: ThemeId) {
         ThemeId::Phoenix | ThemeId::Contrast => ThemeMode::Dark,
     };
     style::apply(ctx, Phoenix::Pnp, mode);
+    let mut v = style::visuals(Phoenix::Pnp, mode);
     if theme != ThemeId::Contrast {
+        pointer_effects(&mut v);
+        ctx.set_visuals(v);
         return;
     }
     let pal = theme.palette();
-    let mut v = style::visuals(Phoenix::Pnp, mode);
     v.panel_fill = col(pal.background);
     v.window_fill = col(pal.panel);
     v.extreme_bg_color = col(pal.background);
@@ -103,7 +107,20 @@ fn apply_visuals(ctx: &egui::Context, theme: ThemeId) {
         widget.bg_fill = col(pal.raised);
         widget.weak_bg_fill = col(pal.raised);
     }
+    pointer_effects(&mut v);
     ctx.set_visuals(v);
+}
+
+/// What every button does under the pointer: it lights its edge in the colour of the program and grows a little; while it is pressed it takes that colour and sinks.
+fn pointer_effects(v: &mut egui::Visuals) {
+    let accent = v.hyperlink_color;
+    v.widgets.hovered.bg_stroke = Stroke::new(1.0, accent);
+    v.widgets.hovered.expansion = 1.5;
+    v.widgets.active.bg_stroke = Stroke::new(2.0, accent);
+    v.widgets.active.bg_fill = accent.gamma_multiply(0.4);
+    v.widgets.active.weak_bg_fill = accent.gamma_multiply(0.4);
+    v.widgets.active.expansion = -0.5;
+    v.interact_cursor = Some(egui::CursorIcon::PointingHand);
 }
 
 /// Fonts for the Chinese and Japanese texts, from the ones the system has.
@@ -149,6 +166,11 @@ fn icon() -> Option<egui::IconData> {
         width: info.width,
         height: info.height,
     })
+}
+
+/// The button of the main action of a form, in the colour of the program.
+fn style_button(words: &str) -> egui::Button<'static> {
+    eh3d_dock::gui::primary_button(Phoenix::Pnp, words)
 }
 
 /// A cell of a table: a text in a box of a fixed width.
@@ -331,8 +353,12 @@ fn sort_picker<C: Copy + PartialEq>(
                 ui.selectable_value(&mut sort.column, *c, tr(*t, lang));
             }
         });
-    let arrow = if sort.ascending { "^" } else { "v" };
-    if ui.small_button(arrow).clicked() {
+    let way = if sort.ascending {
+        &ribbon::W_ASCENDING
+    } else {
+        &ribbon::W_DESCENDING
+    };
+    if ui.button(say(way, lang)).clicked() {
         sort.ascending = !sort.ascending;
     }
 }
@@ -412,8 +438,16 @@ pub struct PnpApp {
     camera_slot: ToolSlot,
     /// The panel of the attachments of a project of the suite; the window has no project of its own, so the panel opens one.
     attachments: AttachPanel,
-    /// The room that the tool bar keeps for the button of the general stop.
+    /// The room that the ribbon keeps for the button of the general stop.
     stop_slot: Rect,
+    /// The view of the ribbon.
+    view: View,
+    /// The window of the files and of the folder of the results.
+    paths_open: bool,
+    /// The list of what does not exist yet.
+    notyet_open: bool,
+    /// The list of the ribbon kept unfolded, for a picture.
+    held: Option<Glyph>,
 }
 
 impl Drop for PnpApp {
@@ -452,6 +486,10 @@ impl PnpApp {
             },
             attachments,
             stop_slot: Rect::NOTHING,
+            view: View::default(),
+            paths_open: false,
+            notyet_open: false,
+            held: None,
         }
     }
 
@@ -491,6 +529,11 @@ impl PnpApp {
             .constrain(false)
             .show(ctx, |ui| {
                 ui.style_mut().wrap_mode = Some(egui::TextWrapMode::Extend);
+                let widgets = &mut ui.visuals_mut().widgets;
+                widgets.inactive.bg_stroke = Stroke::new(1.0, ink);
+                widgets.hovered.bg_stroke = Stroke::new(3.0, ink);
+                widgets.active.bg_stroke = Stroke::new(4.5, ink);
+                widgets.active.expansion = -2.0;
                 let words = RichText::new(tr(Text::NodeStopAll, lang))
                     .strong()
                     .size(16.0)
@@ -535,10 +578,30 @@ impl PnpApp {
         });
     }
 
-    /// The tool bar under the menus: the files, the job on the simulator, the theme and the guide. Each button does what the entry of the menus does.
-    fn top_bar(&mut self, ui: &mut egui::Ui) {
+    /// What decides which buttons the ribbon has.
+    fn ribbon_facts(&self) -> Facts {
+        let menu = self.menu_facts();
+        let phase = self.s.session.phase();
+        Facts {
+            view: self.view,
+            can_plan: menu.can_plan,
+            can_run: menu.can_start,
+            resumable: matches!(phase, Some(Phase::Paused | Phase::Stopped)),
+            running: menu.running,
+            can_step: menu.can_step,
+            has_job: menu.has_job,
+            can_export: menu.can_export,
+            can_undo: self.s.ws.can_undo(),
+            view_moved: !self.s.view.is_default(),
+            problems: !self.s.problems.is_empty(),
+            light: self.s.ui.theme == ThemeId::Light,
+            guide_open: self.s.wizard.open,
+        }
+    }
+
+    /// The ribbon under the menus, with the room of the general stop first. Gives the button that was pressed.
+    fn top_bar(&mut self, ui: &mut egui::Ui) -> Option<Act> {
         let lang = self.s.lang();
-        let words = view_lang(lang);
         let font = egui::FontId::proportional(16.0);
         let width = ui
             .painter()
@@ -549,157 +612,203 @@ impl PnpApp {
             )
             .size()
             .x;
-        let stop_size = Vec2::new((width + 32.0).max(160.0), 34.0);
-        style::tool_bar(ui, "bar", |ui| {
-            // first in the bar, so that no width of the window pushes it out
-            self.stop_slot = ui.allocate_exact_size(stop_size, egui::Sense::hover()).0;
-            style::tool_separator(ui);
-            if style::tool_button(
-                ui,
-                Icon::Open,
-                dock_word(words, DockText::Open),
-                false,
-                true,
-            ) {
-                self.s.open_browser(Purpose::Files);
-            }
-            let can_export = self.s.planned.is_some();
-            let export = tr(Text::SaveFiles, lang);
-            if style::tool_button(ui, Icon::Export, export, false, can_export) {
-                if let Err(e) = self.s.save_outputs() {
-                    self.s.log.error(e);
-                }
-            }
-            let undo = dock_word(words, DockText::Undo);
-            if style::tool_button(ui, Icon::Undo, undo, false, true) {
-                self.s.undo();
-            }
-            style::tool_separator(ui);
-            let can_plan = self.s.ws.can_plan();
-            let plan = tr(Text::Plan, lang);
-            if style::tool_button_labelled(ui, Icon::Layers, plan, false, can_plan) {
-                self.s.replan();
-            }
-            let phase = self.s.session.phase();
-            let resumable = matches!(phase, Some(Phase::Paused | Phase::Stopped));
-            let start_text = if resumable {
-                tr(Text::Resume, lang)
-            } else {
-                tr(Text::Start, lang)
-            };
-            let can_run = self.s.can_run_job() && phase != Some(Phase::Finished);
-            if style::tool_button_labelled(ui, Icon::Play, start_text, false, can_run) {
-                self.s.start();
-            }
-            let running = self.s.session.is_running();
-            let pause = tr(Text::Pause, lang);
-            if style::tool_button_labelled(ui, Icon::Pause, pause, false, running) {
-                self.s.pause();
-            }
-            let can_step = !self.s.bench.halted()
-                && (self.s.can_start() || self.s.session.has_job())
-                && phase != Some(Phase::Finished);
-            let step = tr(Text::Step, lang);
-            if style::tool_button_labelled(ui, Icon::Point, step, false, can_step) {
-                self.s.step();
-            }
-            let has_job = self.s.session.has_job();
-            let reset = tr(Text::Reset, lang);
-            if style::tool_button_labelled(ui, Icon::Reset, reset, false, has_job) {
-                self.s.reset_job();
-            }
-            style::tool_separator(ui);
-            let theme = self.s.ui.theme;
-            let other = if theme == ThemeId::Light {
-                ThemeId::Phoenix
-            } else {
-                ThemeId::Light
-            };
-            if style::tool_button(ui, Icon::Theme, tr(other.text(), lang), false, true) {
-                self.s.set_theme(other);
-            }
-            let open = self.s.wizard.open;
-            if style::tool_button(ui, Icon::Help, tr(Text::TabGuide, lang), open, true) {
-                self.s.wizard.open = !open;
-                self.s.ui.guide_seen = true;
-            }
-        });
+        let shown = ribbonui::show(
+            ui,
+            &ribbon::groups(&self.ribbon_facts()),
+            lang,
+            (width + 28.0).max(156.0),
+            say(&ribbon::W_SAFETY_STOP, lang),
+            self.held,
+        );
+        self.stop_slot = shown.stop_slot;
+        shown.chosen
     }
 
-    fn path_bar(&mut self, ui: &mut egui::Ui) {
-        let lang = self.s.lang();
-        egui::Panel::top("paths").show(ui, |ui| {
-            // what does not fit goes to a further row, whole: no button is cut at the edge of the window
-            ui.horizontal_wrapped(|ui| {
-                ui.style_mut().wrap_mode = Some(egui::TextWrapMode::Extend);
-                let font = egui::TextStyle::Button.resolve(ui.style());
-                let text_width = |ui: &egui::Ui, word: Text| {
-                    ui.painter()
-                        .layout_no_wrap(tr(word, lang).to_string(), font.clone(), Color32::WHITE)
-                        .size()
-                        .x
+    /// Does what a button of the ribbon asks; gives the panel to bring to the front, if one is asked for.
+    fn do_act(&mut self, act: Act, ctx: &egui::Context) -> Option<&'static str> {
+        match act {
+            Act::Show(view) => {
+                self.view = view;
+                return Some(view.front_panel());
+            }
+            Act::Open => self.s.open_browser(Purpose::Files),
+            Act::Sample(kind) => return self.do_command(Cmd::Sample(kind), ctx),
+            Act::Paths => self.paths_open = true,
+            Act::Save => return self.do_command(Cmd::Std(StdAction::Export), ctx),
+            Act::Undo => return self.do_command(Cmd::Std(StdAction::Undo), ctx),
+            Act::Plan => return self.do_command(Cmd::Plan, ctx),
+            Act::Start => return self.do_command(Cmd::Start, ctx),
+            Act::Pause => return self.do_command(Cmd::Pause, ctx),
+            Act::Step => return self.do_command(Cmd::Step, ctx),
+            Act::Reset => return self.do_command(Cmd::Reset, ctx),
+            Act::CopyReport => {
+                if let Some(text) = self.s.report_text() {
+                    ctx.copy_text(text);
+                }
+            }
+            Act::Panel(id) => return Some(id),
+            Act::Tool(tool) => return Some(self.choose_tool(tool)),
+            Act::FitView => self.s.view.reset(),
+            Act::ToggleTheme => {
+                let other = if self.s.ui.theme == ThemeId::Light {
+                    ThemeId::Phoenix
+                } else {
+                    ThemeId::Light
                 };
-                let gap = ui.spacing().item_spacing.x;
-                let pad = ui.spacing().button_padding.x * 2.0;
-                let browse = text_width(ui, Text::Browse) + pad;
-                let load = text_width(ui, Text::Load) + pad;
-                // what the name, the two buttons and the spaces take of the row of the files: the field gets no more than the rest
-                let files = text_width(ui, Text::Load) + browse + load + 3.0 * gap + 12.0;
-                let width = (ui.available_width() - 640.0)
-                    .min(ui.available_width() - files)
-                    .max(120.0);
-                // the name, the field and the button of the folder of the results
-                let folder = text_width(ui, Text::OutFolder) + 168.0 + browse + 2.0 * gap + 4.0;
-                ui.label(tr(Text::Load, lang));
-                let r = ui.add(
-                    egui::TextEdit::singleline(&mut self.s.path_text)
-                        .desired_width(width)
-                        .hint_text(tr(Text::LoadHint, lang)),
-                );
-                let enter = r.lost_focus() && ui.input(|i| i.key_pressed(egui::Key::Enter));
+                self.s.set_theme(other);
+            }
+            Act::Guide => {
+                self.s.wizard.open = !self.s.wizard.open;
+                self.s.ui.guide_seen = true;
+                if self.s.wizard.open {
+                    return Some(docking::GUIDE);
+                }
+            }
+            Act::NotYet => self.notyet_open = true,
+        }
+        None
+    }
+
+    /// Opens a tool in its panel: the tools of the camera have a panel of their own. While a tool runs, the one on show stays.
+    fn choose_tool(&mut self, tool: Tool) -> &'static str {
+        if CAMERA_TOOLS.contains(&tool) {
+            self.camera_slot.tool = tool;
+            return docking::CAMERA;
+        }
+        if !self.s.tool_running() && self.s.tools.tool != tool {
+            self.s.tools.tool = tool;
+            self.s.tools.clear_result();
+        }
+        docking::TOOLS
+    }
+
+    /// The files to load and the folder where the results are saved.
+    fn paths_form(&mut self, ui: &mut egui::Ui) {
+        let lang = self.s.lang();
+        style::section(ui, tr(Text::Load, lang));
+        ui.label(RichText::new(tr(Text::LoadHint, lang)).weak());
+        let mut load = false;
+        ui.horizontal(|ui| {
+            ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                load = ui.button(tr(Text::Load, lang)).clicked();
                 if ui.button(tr(Text::Browse, lang)).clicked() {
                     self.s.open_browser(Purpose::Files);
                 }
-                if ui.button(tr(Text::Load, lang)).clicked() || enter {
-                    let paths: Vec<PathBuf> = self
-                        .s
-                        .path_text
-                        .split(';')
-                        .map(|p| p.trim().trim_matches('"'))
-                        .filter(|p| !p.is_empty())
-                        .map(PathBuf::from)
-                        .collect();
-                    if !paths.is_empty() {
-                        self.s.load_paths(&paths);
-                        self.s.path_text.clear();
-                    }
-                }
-                // the folder of the results is not parted from its button: a group that does not fit starts a further row
-                if ui.available_size_before_wrap().x < folder + 6.0 + gap {
-                    ui.end_row();
-                } else {
-                    ui.separator();
-                }
-                ui.label(tr(Text::OutFolder, lang));
-                ui.add(
-                    egui::TextEdit::singleline(&mut self.s.ui.out_dir)
-                        .desired_width(160.0)
-                        .hint_text("."),
+                let r = ui.add(
+                    egui::TextEdit::singleline(&mut self.s.path_text)
+                        .desired_width(ui.available_width()),
                 );
+                load |= r.lost_focus() && ui.input(|i| i.key_pressed(egui::Key::Enter));
+            });
+        });
+        if load {
+            let paths: Vec<PathBuf> = self
+                .s
+                .path_text
+                .split(';')
+                .map(|p| p.trim().trim_matches('"'))
+                .filter(|p| !p.is_empty())
+                .map(PathBuf::from)
+                .collect();
+            if !paths.is_empty() {
+                self.s.load_paths(&paths);
+                self.s.path_text.clear();
+            }
+        }
+        ui.add_space(6.0);
+        style::section(ui, tr(Text::OutFolder, lang));
+        ui.horizontal(|ui| {
+            ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
                 if ui.button(tr(Text::Browse, lang)).clicked() {
                     self.s.open_browser(Purpose::Folder);
                 }
-                let can_save = self.s.planned.is_some();
-                if ui
-                    .add_enabled(can_save, egui::Button::new(tr(Text::SaveFiles, lang)))
-                    .clicked()
-                {
-                    if let Err(e) = self.s.save_outputs() {
-                        self.s.log.error(e);
-                    }
-                }
+                ui.add(
+                    egui::TextEdit::singleline(&mut self.s.ui.out_dir)
+                        .desired_width(ui.available_width())
+                        .hint_text("."),
+                );
             });
         });
+        let can_save = self.s.planned.is_some();
+        let save = style_button(tr(Text::SaveFiles, lang));
+        if ui.add_enabled(can_save, save).clicked() {
+            if let Err(e) = self.s.save_outputs() {
+                self.s.log.error(e);
+            }
+        }
+    }
+
+    /// The window of the files, when it is asked for.
+    fn paths_window(&mut self, ctx: &egui::Context) {
+        if !self.paths_open {
+            return;
+        }
+        let lang = self.s.lang();
+        let width = (ctx.content_rect().width() - 80.0).clamp(300.0, 640.0);
+        let mut open = true;
+        let mut close = false;
+        egui::Window::new(say(&ribbon::W_PATHS_TITLE, lang))
+            .id(egui::Id::unique("paths_window"))
+            .collapsible(false)
+            .resizable(false)
+            .open(&mut open)
+            .anchor(Align2::CENTER_CENTER, [0.0, 0.0])
+            .show(ctx, |ui| {
+                ui.set_width(width);
+                self.paths_form(ui);
+                ui.separator();
+                ui.horizontal(|ui| {
+                    ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                        close = ui.button(say(&ribbon::W_CLOSE, lang)).clicked();
+                    });
+                });
+            });
+        // the Esc key has already stopped the nodes; it closes the window as well
+        close |= ctx.input(|i| i.key_pressed(egui::Key::Escape));
+        self.paths_open = open && !close;
+    }
+
+    /// The list of what does not exist yet: in sight, turned off, and saying so.
+    fn notyet_window(&mut self, ctx: &egui::Context) {
+        if !self.notyet_open {
+            return;
+        }
+        let lang = self.s.lang();
+        let screen = ctx.content_rect();
+        let width = (screen.width() - 80.0).clamp(300.0, 560.0);
+        let mut open = true;
+        let mut close = false;
+        egui::Window::new(say(&ribbon::W_NOT_YET_TITLE, lang))
+            .id(egui::Id::unique("notyet_window"))
+            .collapsible(false)
+            .resizable(false)
+            .open(&mut open)
+            .anchor(Align2::CENTER_CENTER, [0.0, 0.0])
+            .show(ctx, |ui| {
+                ui.set_width(width);
+                ui.label(say(&ribbon::W_NOT_YET_HINT, lang));
+                ui.add_space(4.0);
+                egui::ScrollArea::vertical()
+                    .id_salt("notyet_list")
+                    .max_height((screen.height() - 260.0).max(120.0))
+                    .show(ui, |ui| {
+                        for entry in &ribbon::NOT_YET {
+                            let button = egui::Button::new(say(entry, lang))
+                                .wrap()
+                                .min_size(Vec2::new(width - 16.0, 26.0));
+                            ui.add_enabled(false, button)
+                                .on_disabled_hover_text(say(&ribbon::W_NOT_YET_TITLE, lang));
+                        }
+                    });
+                ui.separator();
+                ui.horizontal(|ui| {
+                    ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                        close = ui.button(say(&ribbon::W_CLOSE, lang)).clicked();
+                    });
+                });
+            });
+        close |= ctx.input(|i| i.key_pressed(egui::Key::Escape));
+        self.notyet_open = open && !close;
     }
 
     fn status_bar(&mut self, ui: &mut egui::Ui) {
@@ -720,6 +829,9 @@ impl PnpApp {
                 Some(Phase::Finished) => (tr(Text::PhaseFinished, lang), col(pal.ok)),
             };
             ui.label(RichText::new(text).strong().color(color));
+            if let Some(name) = self.s.ws.names.get(&FileKind::Parts) {
+                ui.label(RichText::new(name).color(col(pal.dim)));
+            }
             let (done, total) = self.s.session.progress();
             if total > 0 {
                 ui.add(
@@ -763,11 +875,7 @@ impl PnpApp {
                 ui.add_space(4.0);
                 if self.s.wizard.open {
                     let step = self.s.wizard.step;
-                    ui.label(
-                        RichText::new(tr(step.title(), lang))
-                            .strong()
-                            .color(col(pal.accent)),
-                    );
+                    style::section(ui, tr(step.title(), lang));
                     ui.label(tr(step.hint(), lang));
                     ui.add(
                         egui::ProgressBar::new((step.index() + 1) as f32 / Step::ALL.len() as f32)
@@ -799,11 +907,7 @@ impl PnpApp {
                     }
                     ui.separator();
                 }
-                ui.label(
-                    RichText::new(tr(Text::LoadedFiles, lang))
-                        .strong()
-                        .color(col(pal.accent)),
-                );
+                style::section(ui, tr(Text::LoadedFiles, lang));
                 if self.s.ws.names.is_empty() {
                     ui.label(RichText::new(tr(Text::NothingLoaded, lang)).color(col(pal.dim)));
                 }
@@ -1074,6 +1178,10 @@ impl PnpApp {
     /// The map of the work table with its layers.
     fn board_view_panel(&mut self, ui: &mut egui::Ui) {
         let lang = self.s.lang();
+        if self.s.scene.is_none() {
+            self.no_board(ui);
+            return;
+        }
         ui.horizontal_wrapped(|ui| {
             ui.checkbox(&mut self.s.ui.layers.parts, tr(Text::LayerParts, lang));
             ui.checkbox(&mut self.s.ui.layers.feeders, tr(Text::LayerFeeders, lang));
@@ -1092,6 +1200,38 @@ impl PnpApp {
         });
         let map_h = ui.available_height().max(120.0);
         self.paint_map(ui, map_h);
+    }
+
+    /// What a panel shows while there is no board: what to do and a button that loads the example board.
+    fn no_board(&mut self, ui: &mut egui::Ui) {
+        let lang = self.s.lang();
+        let load = style::empty_state(
+            ui,
+            Phoenix::Pnp,
+            Icon::Layers,
+            say(&ribbon::W_EMPTY_TITLE, lang),
+            tr(Text::DropHere, lang),
+            Some(say(&ribbon::W_LOAD_BOARD, lang)),
+        );
+        if load {
+            self.s.load_sample(&samples::board());
+        }
+    }
+
+    /// What a panel shows while it waits for a file: its name, which file it needs and a button that opens the file picker.
+    fn needs_file(&mut self, ui: &mut egui::Ui, icon: Icon, title: Text, hint: Text) {
+        let lang = self.s.lang();
+        let open = style::empty_state(
+            ui,
+            Phoenix::Pnp,
+            icon,
+            tr(title, lang),
+            tr(hint, lang),
+            Some(say(&ribbon::W_OPEN, lang)),
+        );
+        if open {
+            self.s.open_browser(Purpose::Files);
+        }
     }
 
     /// The calibrations of the camera, with the tool and the result of their own.
@@ -1232,6 +1372,8 @@ impl PnpApp {
             }
             None => {
                 ui.label(RichText::new(tr(Text::NoPlan, lang)).color(col(pal.dim)));
+                self.no_board(ui);
+                return;
             }
         }
         ui.separator();
@@ -1569,7 +1711,7 @@ impl PnpApp {
             self.s.view.reset();
         }
         let (w, h) = (f64::from(rect.width()), f64::from(rect.height()));
-        let tf = Transform::new(&scene.bounds, (w, h), 28.0, &self.s.view);
+        let tf = Transform::new(&scene.bounds, (w, h), 48.0, &self.s.view);
         let k = tf.scale();
         let at = |q: Point| {
             let s = tf.to_screen(q);
@@ -1602,7 +1744,38 @@ impl PnpApp {
         let axis = Stroke::new(1.5, alpha(col(pal.dim), 160));
         p.line_segment([at((low.0, 0.0)), at((high.0, 0.0))], axis);
         p.line_segment([at((0.0, low.1)), at((0.0, high.1))], axis);
+        // the board under its parts
+        let mut board = Bounds::default();
+        for sh in &scene.shapes {
+            for c in sh.outline {
+                board.add(c);
+            }
+        }
+        if !board.is_empty() {
+            let corners = Rect::from_two_pos(
+                at((board.min.0 - 2.5, board.max.1 + 2.5)),
+                at((board.max.0 + 2.5, board.min.1 - 2.5)),
+            );
+            p.rect_filled(corners, 6.0, col(pal.board));
+            p.rect_stroke(
+                corners,
+                6.0,
+                Stroke::new(1.5, alpha(col(pal.accent), 150)),
+                StrokeKind::Outside,
+            );
+        }
         if layers.feeders {
+            // the names are written when the nearest two feeders leave room for them
+            let apart = scene
+                .feeders
+                .iter()
+                .enumerate()
+                .flat_map(|(i, a)| {
+                    scene.feeders[i + 1..]
+                        .iter()
+                        .map(move |b| at(a.at).distance(at(b.at)))
+                })
+                .fold(f32::INFINITY, f32::min);
             for f in &scene.feeders {
                 let c = at(f.at);
                 let colour = if f.enabled {
@@ -1610,17 +1783,23 @@ impl PnpApp {
                 } else {
                     alpha(col(pal.feeder), 70)
                 };
-                p.circle_filled(c, 5.0, colour);
+                let side = (2.2 * k as f32).clamp(4.0, 18.0).min(apart.max(4.0));
+                let body = Rect::from_center_size(c, Vec2::new(side * 1.6, side));
+                p.rect_filled(body, 2.0, colour.gamma_multiply(0.45));
+                p.rect_stroke(body, 2.0, Stroke::new(1.0, colour), StrokeKind::Inside);
+                p.circle_filled(c, 2.5, colour);
                 if self.s.selection.is_feeder(&f.id) {
                     p.circle_stroke(c, 9.0, Stroke::new(2.0, col(pal.accent2)));
                 }
-                p.text(
-                    c + Vec2::new(8.0, -8.0),
-                    Align2::LEFT_BOTTOM,
-                    &f.id,
-                    FontId::proportional(11.0),
-                    col(pal.dim),
-                );
+                if apart >= 11.0 || self.s.selection.is_feeder(&f.id) {
+                    p.text(
+                        c + Vec2::new(side * 0.8 + 3.0, 0.0),
+                        Align2::LEFT_CENTER,
+                        &f.id,
+                        FontId::proportional(11.0),
+                        col(pal.dim),
+                    );
+                }
             }
         }
         if layers.path {
@@ -1632,13 +1811,23 @@ impl PnpApp {
                 pal.accent2,
                 pal.danger,
             ];
+            // the trip of the head that is under way stands out; with many parts the others would hide the board
+            let now = match self.s.session.next() {
+                Next::Pick(i) | Next::Place(i) if self.s.session.has_job() => {
+                    scene.shapes.iter().find(|s| s.index == i).map(|s| s.batch)
+                }
+                _ => None,
+            };
+            let faint = if scene.shapes.len() > 20 { 55 } else { 150 };
             for pair in scene.path.windows(2) {
                 if pair[0].1 == pair[1].1 {
                     let c = col(colours[pair[0].1 % colours.len()]);
-                    p.line_segment(
-                        [at(pair[0].0), at(pair[1].0)],
-                        Stroke::new(1.2, alpha(c, 150)),
-                    );
+                    let stroke = if now == Some(pair[0].1) {
+                        Stroke::new(2.0, c)
+                    } else {
+                        Stroke::new(1.0, alpha(c, faint))
+                    };
+                    p.line_segment([at(pair[0].0), at(pair[1].0)], stroke);
                 }
             }
         }
@@ -1651,7 +1840,9 @@ impl PnpApp {
                     Some(Status::Placed) => alpha(col(pal.ok), 200),
                     Some(Status::Deferred) => alpha(col(pal.warn), 200),
                     Some(Status::Skipped) => alpha(col(pal.warn), 110),
-                    _ => alpha(col(pal.accent), 70),
+                    // a part that is not there yet: the dark body of a component
+                    _ if pal.dark => Color32::from_rgb(44, 50, 56),
+                    _ => Color32::from_rgb(104, 112, 120),
                 };
                 let chosen = self.s.selection.is_part(&sh.reference);
                 let is_next = matches!(next, Next::Pick(i) | Next::Place(i) if i == sh.index);
@@ -1672,7 +1863,33 @@ impl PnpApp {
                 } else {
                     let outline: Vec<Pos2> = sh.outline.iter().map(|q| at(*q)).collect();
                     p.add(egui::Shape::convex_polygon(outline, fill, stroke));
-                    if layers.polarity && px >= 10.0 {
+                    // the metal ends of a chip part
+                    let (long, short) = sh.size;
+                    if long <= 3.5 && long > short * 1.3 && px >= 8.0 {
+                        let [a, b, c, d] = sh.outline.map(at);
+                        let metal = Color32::from_rgb(190, 196, 204);
+                        for quad in [
+                            [a, a.lerp(b, 0.24), d.lerp(c, 0.24), d],
+                            [a.lerp(b, 0.76), b, c, d.lerp(c, 0.76)],
+                        ] {
+                            p.add(egui::Shape::convex_polygon(
+                                quad.to_vec(),
+                                metal,
+                                Stroke::NONE,
+                            ));
+                        }
+                    }
+                    // the name of a part that is big enough to hold it
+                    if !chosen && (sh.size.0.min(sh.size.1) * k) as f32 >= 30.0 {
+                        p.text(
+                            at(sh.at),
+                            Align2::CENTER_CENTER,
+                            &sh.reference,
+                            FontId::proportional(12.0),
+                            Color32::WHITE,
+                        );
+                    }
+                    if layers.polarity && px >= 10.0 && (long > 3.5 || long <= short * 1.3) {
                         let mark: Vec<Pos2> = sh.mark.iter().map(|q| at(*q)).collect();
                         p.add(egui::Shape::convex_polygon(
                             mark,
@@ -1908,7 +2125,7 @@ impl PnpApp {
             &self.s.ui,
             "pkgsb",
             &[
-                130.0, 50.0, 80.0, 60.0, 100.0, 80.0, 50.0, 70.0, 70.0, 70.0, 30.0,
+                130.0, 50.0, 80.0, 60.0, 100.0, 80.0, 50.0, 70.0, 70.0, 70.0, 100.0,
             ],
             &titles,
             &[],
@@ -2036,7 +2253,7 @@ impl PnpApp {
                                 set_body(&mut props, body.0, body.1);
                                 changed = true;
                             }
-                            if r.defined && ui.small_button("x").clicked() {
+                            if r.defined && ui.small_button(tr(Text::DeleteRow, lang)).clicked() {
                                 remove = Some(r.name.clone());
                             }
                         });
@@ -2452,7 +2669,7 @@ impl PnpApp {
         let pal = self.s.ui.theme.palette();
         let lang = self.s.lang();
         let Some(panel) = self.s.ws.panel.clone() else {
-            ui.label(RichText::new(tr(Text::NoPanel, lang)).color(col(pal.dim)));
+            self.needs_file(ui, Icon::Grid, Text::TabPanels, Text::NoPanel);
             return;
         };
         ui.label(
@@ -2713,10 +2930,12 @@ impl PnpApp {
         let mut use_folder = false;
         let mut close = false;
         let mut open = true;
+        let middle = ctx.content_rect().center() - Vec2::new(310.0, 190.0);
         egui::Window::new(title)
             .open(&mut open)
             .collapsible(false)
             .default_size([620.0, 460.0])
+            .default_pos(Pos2::new(middle.x.max(8.0), middle.y.max(8.0)))
             .show(ctx, |ui| {
                 ui.horizontal(|ui| {
                     if ui.button(tr(Text::UpFolder, lang)).clicked() {
@@ -2790,7 +3009,7 @@ impl PnpApp {
         let pal = self.s.ui.theme.palette();
         let lang = self.s.lang();
         let Some(sheet) = self.s.ws.load_sheet() else {
-            ui.label(RichText::new(tr(Text::SlotsMissing, lang)).color(col(pal.dim)));
+            self.needs_file(ui, Icon::Report, Text::TabLoadSheet, Text::SlotsMissing);
             return;
         };
         let titles = [
@@ -2997,22 +3216,44 @@ impl PnpApp {
     fn tools_tab(&mut self, ui: &mut egui::Ui) {
         let lang = self.s.lang();
         let running = self.s.tool_running();
+        let now = self.s.tools.tool;
+        let family = ribbon::TOOL_FAMILIES
+            .iter()
+            .position(|(_, _, tools)| tools.contains(&now))
+            .unwrap_or(0);
+        let mut chosen = None;
         ui.horizontal_wrapped(|ui| {
             // the result of a tool under way is for its own page
             if running {
                 ui.disable();
             }
-            for tool in Tool::ALL.into_iter().filter(|t| !CAMERA_TOOLS.contains(t)) {
-                if ui
-                    .selectable_label(self.s.tools.tool == tool, tr(tool.text(), lang))
-                    .clicked()
-                    && self.s.tools.tool != tool
-                {
-                    self.s.tools.tool = tool;
-                    self.s.tools.clear_result();
+            for (i, (name, _, tools)) in ribbon::TOOL_FAMILIES.iter().enumerate() {
+                let words = RichText::new(say(name, lang)).strong();
+                if ui.selectable_label(i == family, words).clicked() && i != family {
+                    chosen = tools.first().copied();
                 }
             }
         });
+        let (name, _, tools) = ribbon::TOOL_FAMILIES[family];
+        style::section(ui, say(name, lang));
+        ui.horizontal_wrapped(|ui| {
+            if running {
+                ui.disable();
+            }
+            for tool in tools.iter().copied() {
+                if ui
+                    .selectable_label(now == tool, tr(tool.text(), lang))
+                    .clicked()
+                    && now != tool
+                {
+                    chosen = Some(tool);
+                }
+            }
+        });
+        if let Some(tool) = chosen {
+            self.s.tools.tool = tool;
+            self.s.tools.clear_result();
+        }
         ui.separator();
         match self.s.tools.tool {
             Tool::Backlash => self.tool_backlash(ui),
@@ -3975,6 +4216,7 @@ impl PnpApp {
             },
             Cmd::Sample(kind) => {
                 match kind {
+                    SampleKind::Board => self.s.load_sample(&samples::board()),
                     SampleKind::Mini => self.s.load_sample(&samples::mini()),
                     SampleKind::Files => self.s.load_sample(&samples::examples()),
                     SampleKind::Large => self.s.load_sample(&samples::large(400)),
@@ -3984,6 +4226,8 @@ impl PnpApp {
                 self.attachments.choose_project();
                 return Some(docking::ATTACHMENTS);
             }
+            Cmd::Paths => self.paths_open = true,
+            Cmd::NotYet => self.notyet_open = true,
             Cmd::Plan => {
                 if self.s.ws.can_plan() {
                     self.s.replan();
@@ -4022,6 +4266,8 @@ pub struct PnpWindow {
     bar: MenuBar<Cmd>,
     /// The tab the state was on when the panels were last told, to bring a panel forward when the guide or the command line moves it.
     seen_tab: Tab,
+    /// The arrangement of panels at the last frame, so that the ribbon follows one chosen in the menus.
+    seen_workspace: String,
 }
 
 impl PnpWindow {
@@ -4048,12 +4294,60 @@ impl PnpWindow {
                 }
             });
         }
+        let seen_workspace = dock.core().workspaces().current_name().to_string();
+        if let Ok(mut app) = shared.try_borrow_mut() {
+            if seen_workspace == "Run" {
+                app.view = View::Produce;
+            }
+        }
         PnpWindow {
             app: shared,
             dock,
             bar: docking::menu_bar(),
             seen_tab,
+            seen_workspace,
         }
+    }
+
+    /// Shows a panel and brings it to the front.
+    fn forward(&mut self, panel: &str) {
+        let roomy = docking::wants_room(panel) && !self.dock.core().layout().is_shown(panel);
+        let _ = self.dock.apply(DockAction::ShowPanel(panel.to_string()));
+        if roomy {
+            docking::beside_the_board(self.dock.core_mut().layout_mut(), panel);
+        }
+        docking::bring_forward(self.dock.core_mut().layout_mut(), panel);
+    }
+
+    /// A button of the ribbon: a view also takes its arrangement of panels.
+    fn act(&mut self, act: Act, ctx: &egui::Context) {
+        if let Act::Show(view) = act {
+            if let Some(name) = view.workspace() {
+                let _ = self
+                    .dock
+                    .apply(DockAction::SwitchWorkspace(name.to_string()));
+                self.seen_workspace = name.to_string();
+            }
+        }
+        let panel = self.app.borrow_mut().do_act(act, ctx);
+        if let Some(panel) = panel {
+            self.forward(panel);
+        }
+    }
+
+    /// The ribbon follows an arrangement chosen in the menus.
+    fn follow_workspace(&mut self) {
+        let now = self.dock.core().workspaces().current_name();
+        if now == self.seen_workspace {
+            return;
+        }
+        self.seen_workspace = now.to_string();
+        let view = match now {
+            "Run" => View::Produce,
+            "Setup" => View::Prepare,
+            _ => return,
+        };
+        self.app.borrow_mut().view = view;
     }
 
     fn handle(&mut self, chosen: Chosen<Cmd>, ctx: &egui::Context) {
@@ -4061,8 +4355,7 @@ impl PnpWindow {
             Chosen::App(cmd) => {
                 let forward = self.app.borrow_mut().do_command(cmd, ctx);
                 if let Some(panel) = forward {
-                    let _ = self.dock.apply(DockAction::ShowPanel(panel.to_string()));
-                    docking::bring_forward(self.dock.core_mut().layout_mut(), panel);
+                    self.forward(panel);
                 }
             }
             Chosen::Dock(DockAction::ShowPanel(panel)) => {
@@ -4106,15 +4399,20 @@ impl eframe::App for PnpWindow {
         if let Some(chosen) = chosen {
             self.handle(chosen, &ctx);
         }
+        self.follow_workspace();
+        let pressed = self.app.borrow_mut().top_bar(ui);
+        if let Some(act) = pressed {
+            self.act(act, &ctx);
+        }
         {
             let mut app = self.app.borrow_mut();
-            app.top_bar(ui);
             app.stop_line(ui);
-            app.path_bar(ui);
             app.status_bar(ui);
         }
         egui::CentralPanel::default().show(ui, |ui| self.dock.show(ui));
         let mut app = self.app.borrow_mut();
+        app.paths_window(&ctx);
+        app.notyet_window(&ctx);
         app.browser_window(&ctx);
         app.error_window(&ctx);
         app.stop_button(&ctx);
@@ -4254,7 +4552,7 @@ pub fn run_shot(
     files: &[PathBuf],
     lang: Lang,
     request: ShotRequest,
-    view: (Option<Tab>, u32),
+    scene: &WindowArgs,
 ) -> Result<(), String> {
     if !request.replace && request.output.exists() {
         return Err(format!(
@@ -4294,6 +4592,7 @@ pub fn run_shot(
     };
     let paths = files.to_vec();
     let theme = request.theme;
+    let scene = scene.clone();
     let outcome: ShotOutcome = Arc::new(Mutex::new(None));
     let outcome_for_app = outcome.clone();
     eframe::run_native(
@@ -4305,11 +4604,19 @@ pub fn run_shot(
             // the language and the theme that were asked for win over the ones that a configuration file loaded says
             app.s.set_lang(lang);
             app.s.set_theme(theme);
-            if let Some(tab) = view.0 {
+            if let Some(tab) = scene.window {
                 app.s.tab = tab;
             }
-            if view.1 > 0 {
-                app.s.run_steps(view.1);
+            if let Some(steps) = scene.steps {
+                app.s.run_steps(steps);
+            }
+            match scene.show {
+                Some("paths") => app.paths_open = true,
+                Some("notyet") => app.notyet_open = true,
+                Some("browser") => app.s.open_browser(Purpose::Files),
+                Some("examples") => app.held = Some(Glyph::Example),
+                Some("calibrate") => app.held = Some(Glyph::Target),
+                _ => {}
             }
             app.shot = Some(ShotState {
                 request,
@@ -4317,9 +4624,19 @@ pub fn run_shot(
                 outcome: outcome_for_app,
             });
             let mut window = PnpWindow::from_app(app);
+            // the view first, because it takes its own arrangement of panels
+            if let Some(view) = scene.view {
+                window.act(Act::Show(view), &cc.egui_ctx);
+            }
             // the window starts on the tab the state names, so a tab asked for has to be brought forward here
-            if let Some(tab) = view.0 {
+            if let Some(tab) = scene.window {
                 show_tab(&mut window.dock, tab);
+            }
+            if let Some(tool) = scene.tool {
+                window.act(Act::Tool(tool), &cc.egui_ctx);
+            }
+            if let Some(panel) = &scene.panel {
+                window.forward(panel);
             }
             Ok(Box::new(window))
         }),
@@ -4342,16 +4659,15 @@ pub fn take_picture(args: &[String]) -> u8 {
             return 2;
         }
     };
-    let Some(request) = parsed.shot else {
+    let Some(request) = parsed.shot.clone() else {
         eprintln!("error: --shot needs a file to write");
         return 2;
     };
-    let view = (parsed.window, parsed.steps.unwrap_or(0));
     match run_shot(
         &parsed.files,
         parsed.lang.unwrap_or(Lang::En),
         request,
-        view,
+        &parsed,
     ) {
         Ok(()) => 0,
         Err(e) => {
@@ -4395,15 +4711,15 @@ mod tests {
         texts
     }
 
-    /// The bar of the paths takes as many rows as it needs: its buttons are whole at every width and in every language.
+    /// The window of the files cuts none of its buttons, narrow or wide, in any language.
     #[test]
-    fn the_bar_of_the_paths_cuts_no_button_at_any_width() {
+    fn the_window_of_the_files_cuts_no_button_at_any_width() {
         for lang in Lang::ALL {
             let mut app = PnpApp::new(UiSettings::default(), &[]);
             app.s.set_lang(lang);
-            for width in [700.0, 1000.0, 1280.0, 1400.0, 1520.0, 1640.0, 1920.0] {
-                let texts = painted(Vec2::new(width, 600.0), |ui| app.path_bar(ui));
-                for word in [Text::Browse, Text::Load, Text::OutFolder, Text::SaveFiles] {
+            for width in [320.0, 420.0, 520.0, 640.0, 900.0] {
+                let texts = painted(Vec2::new(width, 600.0), |ui| app.paths_form(ui));
+                for word in [Text::Browse, Text::Load, Text::SaveFiles] {
                     let label = tr(word, lang);
                     let found: Vec<_> = texts.iter().filter(|t| t.0 == label).collect();
                     assert!(!found.is_empty(), "{lang:?} {width}: {label} is not drawn");
@@ -4418,42 +4734,44 @@ mod tests {
         }
     }
 
-    /// The folder of the results is never parted from its button, nor the files from theirs: each group is on one row at every width and in every language.
+    /// Every tool of the Tools panel is in one family of the ribbon, and only one; the three of the camera are in their own panel.
     #[test]
-    fn the_bar_of_the_paths_keeps_each_field_with_its_button() {
-        for lang in Lang::ALL {
-            let mut app = PnpApp::new(UiSettings::default(), &[]);
-            app.s.set_lang(lang);
-            for width in (14..=40).map(|n| n as f32 * 50.0) {
-                let texts = painted(Vec2::new(width, 600.0), |ui| app.path_bar(ui));
-                let places = |word: Text| -> Vec<Rect> {
-                    let label = tr(word, lang);
-                    texts.iter().filter(|t| t.0 == label).map(|t| t.1).collect()
-                };
-                let same_row = |a: Rect, b: Rect| (a.center().y - b.center().y).abs() < 6.0;
-                let browse = places(Text::Browse);
-                let name = places(Text::OutFolder);
-                assert_eq!((browse.len(), name.len()), (2, 1), "{lang:?} {width}");
-                // the field of 160 points stands between the name and its button
-                assert!(
-                    browse
-                        .iter()
-                        .any(|b| same_row(*b, name[0]) && b.min.x > name[0].max.x + 160.0),
-                    "{lang:?} {width}: the button of the folder is on another row: {name:?} {browse:?}"
-                );
-                let first = browse.iter().copied().min_by(|a, b| {
-                    a.min
-                        .y
-                        .total_cmp(&b.min.y)
-                        .then(a.min.x.total_cmp(&b.min.x))
-                });
-                let load = places(Text::Load);
-                assert!(
-                    first.is_some_and(|f| load.iter().all(|l| same_row(*l, f))),
-                    "{lang:?} {width}: the files are parted from their buttons: {load:?} {browse:?}"
-                );
-            }
+    fn every_tool_is_in_one_family() {
+        let listed: Vec<Tool> = ribbon::TOOL_FAMILIES
+            .iter()
+            .flat_map(|(_, _, tools)| tools.iter().copied())
+            .collect();
+        for tool in Tool::ALL {
+            let times = listed.iter().filter(|t| **t == tool).count();
+            let want = usize::from(!CAMERA_TOOLS.contains(&tool));
+            assert_eq!(times, want, "{tool:?}");
         }
+    }
+
+    /// A button of a view brings its panel and a button of a tool opens that tool.
+    #[test]
+    fn the_buttons_of_the_ribbon_open_what_they_name() {
+        let ctx = egui::Context::default();
+        let mut app = PnpApp::new(UiSettings::default(), &[]);
+        for view in View::ALL {
+            assert_eq!(app.do_act(Act::Show(view), &ctx), Some(view.front_panel()));
+            assert_eq!(app.view, view);
+        }
+        assert_eq!(app.do_act(Act::Tool(Tool::Bom), &ctx), Some(docking::TOOLS));
+        assert_eq!(app.s.tools.tool, Tool::Bom);
+        assert_eq!(
+            app.do_act(Act::Tool(Tool::CameraPattern), &ctx),
+            Some(docking::CAMERA)
+        );
+        assert_eq!(app.do_act(Act::Paths, &ctx), None);
+        assert_eq!(app.do_act(Act::NotYet, &ctx), None);
+        assert!(app.paths_open && app.notyet_open);
+        app.do_act(Act::Sample(SampleKind::Board), &ctx);
+        assert_eq!(app.s.summary().map(|m| m.parts), Some(86));
+        assert!(app.s.can_start(), "{:?}", app.s.problems);
+        assert!(ribbon::groups(&app.ribbon_facts())
+            .iter()
+            .all(|g| !g.items.is_empty()));
     }
 
     /// A program with the sample board, its feeders and its machine loaded and planned.

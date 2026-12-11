@@ -264,7 +264,7 @@ fn the_view_menu_lists_every_panel_and_the_tools_menu_opens_the_fifteen_commands
 }
 
 #[test]
-fn the_file_menu_holds_the_three_samples_and_the_actions_come_back_as_the_programs() {
+fn the_file_menu_holds_the_four_samples_and_the_actions_come_back_as_the_programs() {
     let bar = menu_bar();
     let c = core();
     let built = bar.resolve(&c.menu_context());
@@ -280,11 +280,21 @@ fn the_file_menu_holds_the_three_samples_and_the_actions_come_back_as_the_progra
     assert_eq!(
         got,
         [
+            Some(&Chosen::App(Cmd::Sample(SampleKind::Board))),
             Some(&Chosen::App(Cmd::Sample(SampleKind::Mini))),
             Some(&Chosen::App(Cmd::Sample(SampleKind::Files))),
             Some(&Chosen::App(Cmd::Sample(SampleKind::Large))),
         ]
     );
+    // the window of the files is in the File menu and the list of what does not exist yet in the Tools menu
+    let paths = file.iter().find(|i| i.id == "file.paths").expect("paths");
+    assert_eq!(paths.activate(), Some(&Chosen::App(Cmd::Paths)));
+    let tools = items(&built, "tools");
+    let later = tools
+        .iter()
+        .find(|i| i.id == "tools.notyet")
+        .expect("not yet");
+    assert_eq!(later.activate(), Some(&Chosen::App(Cmd::NotYet)));
     let ctx = c.menu_context();
     assert_eq!(
         bar.shortcut_action(&ctx, &Shortcut::plain("F5")),
