@@ -25,6 +25,8 @@ const GAP: f32 = 2.0;
 const BIG_MIN: f32 = 50.0;
 /// The width the words of a tall button take before they go to a second line.
 const BIG_WORDS: f32 = 64.0;
+/// The widest name of a text without spaces that is kept on one line.
+const ONE_LINE: f32 = 92.0;
 /// The room of the name of a group under its buttons.
 const CAPTION_H: f32 = SMALL + 5.0;
 
@@ -88,14 +90,14 @@ fn two_lines(ui: &Ui, words: &str) -> Arc<egui::Galley> {
                 .x
         })
         .fold(0.0_f32, f32::max);
-    // a text without spaces (Chinese, Japanese) may be broken anywhere
-    let unbroken = words.is_ascii() || words.contains(' ');
-    let mut width = if single <= BIG_WORDS {
+    // Chinese and Japanese may be broken anywhere, so a short name of theirs is kept on one line; a word of the other languages is never broken
+    let anywhere = words.chars().any(|c| c >= '\u{2E80}');
+    let mut width = if single <= BIG_WORDS || (anywhere && single <= ONE_LINE) {
         single
-    } else if unbroken {
-        longest.max(BIG_WORDS).max(single / 2.0)
-    } else {
+    } else if anywhere {
         BIG_WORDS.max(single / 2.0 + SMALL)
+    } else {
+        longest.max(BIG_WORDS).max(single / 2.0)
     };
     loop {
         let mut job = egui::text::LayoutJob::simple(
@@ -466,6 +468,24 @@ mod tests {
                 }
             }
         }
+    }
+
+    /// A long word with an accent is not cut in two, as a text without spaces would be.
+    #[test]
+    fn a_word_is_never_broken_in_two() {
+        let ctx = egui::Context::default();
+        ctx.run_ui(egui::RawInput::default(), |ui| {
+            for word in [
+                "Zuf\u{fc}hrungen",
+                "Alimentadores",
+                "Defini\u{e7}\u{f5}es",
+                "R\u{fc}ckg\u{e4}ngig",
+            ] {
+                assert_eq!(two_lines(ui, word).rows.len(), 1, "{word}");
+            }
+            assert!(two_lines(ui, "Plan speichern").rows.len() <= 2);
+        })
+        .drop_without_applying_deltas();
     }
 
     #[test]

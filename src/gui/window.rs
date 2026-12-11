@@ -173,6 +173,12 @@ fn style_button(words: &str) -> egui::Button<'static> {
     eh3d_dock::gui::primary_button(Phoenix::Pnp, words)
 }
 
+/// A field of a form with its name over it.
+fn named_field(ui: &mut egui::Ui, name: &str, text: &mut String, width: f32) {
+    ui.label(name);
+    ui.add(egui::TextEdit::singleline(text).desired_width(width));
+}
+
 /// A cell of a table: a text in a box of a fixed width.
 fn cell(ui: &mut egui::Ui, w: f32, text: impl Into<RichText>) {
     ui.add_sized([w, ROW_H - 2.0], egui::Label::new(text.into()).truncate());
@@ -3796,22 +3802,13 @@ impl PnpApp {
             .auto_shrink([false, false])
             .show(ui, |ui| {
                 let tab = &mut self.s.tools.queue;
-                egui::Grid::new("queue_files")
-                    .num_columns(2)
-                    .spacing([8.0, 4.0])
-                    .show(ui, |ui| {
-                        ui.label(tr(Text::QueueFile, lang));
-                        ui.horizontal(|ui| {
-                            ui.add(egui::TextEdit::singleline(&mut tab.file).desired_width(360.0));
-                            if ui.button(tr(Text::QueueRead, lang)).clicked() {
-                                act = Some("refresh");
-                            }
-                        });
-                        ui.end_row();
-                        ui.label(tr(Text::QueueSettings, lang));
-                        ui.add(egui::TextEdit::singleline(&mut tab.settings).desired_width(360.0));
-                        ui.end_row();
-                    });
+                // each name goes over its field: side by side, the long names of some languages leave no room in a narrow panel
+                let room = ui.available_width().min(360.0);
+                named_field(ui, tr(Text::QueueFile, lang), &mut tab.file, room);
+                if ui.button(tr(Text::QueueRead, lang)).clicked() {
+                    act = Some("refresh");
+                }
+                named_field(ui, tr(Text::QueueSettings, lang), &mut tab.settings, room);
                 ui.separator();
                 ui.label(RichText::new(tr(Text::QueueJobs, lang)).strong());
                 for row in &tab.rows {
@@ -3823,6 +3820,7 @@ impl PnpApp {
                     }
                 }
                 ui.horizontal_wrapped(|ui| {
+                    ui.style_mut().wrap_mode = Some(egui::TextWrapMode::Extend);
                     if busy {
                         ui.disable();
                         ui.spinner();
@@ -3853,6 +3851,7 @@ impl PnpApp {
                     }
                 });
                 ui.horizontal_wrapped(|ui| {
+                    ui.style_mut().wrap_mode = Some(egui::TextWrapMode::Extend);
                     if armed {
                         if ui
                             .add_enabled(
@@ -3884,31 +3883,22 @@ impl PnpApp {
                 });
                 ui.separator();
                 ui.label(RichText::new(tr(Text::QueueAddJob, lang)).strong());
-                egui::Grid::new("queue_form")
-                    .num_columns(2)
-                    .spacing([8.0, 4.0])
-                    .show(ui, |ui| {
-                        ui.label(tr(Text::QueueJobName, lang));
-                        ui.add(egui::TextEdit::singleline(&mut tab.name).desired_width(200.0));
-                        ui.end_row();
-                        ui.label(tr(Text::QueueSource, lang));
-                        ui.add(egui::TextEdit::singleline(&mut tab.source).desired_width(360.0));
-                        ui.end_row();
-                        ui.label(tr(Text::QueueFeeders, lang));
-                        ui.add(egui::TextEdit::singleline(&mut tab.feeders).desired_width(360.0));
-                        ui.end_row();
-                        ui.label(tr(Text::Boards, lang));
-                        ui.add(
-                            egui::DragValue::new(&mut tab.boards)
-                                .range(1..=1_000_000)
-                                .speed(1.0),
-                        );
-                        ui.end_row();
-                        ui.label(tr(Text::Side, lang));
-                        ui.add(egui::TextEdit::singleline(&mut tab.side).desired_width(80.0));
-                        ui.end_row();
-                    });
-                ui.horizontal(|ui| {
+                let room = ui.available_width().min(360.0);
+                named_field(ui, tr(Text::QueueJobName, lang), &mut tab.name, room);
+                named_field(ui, tr(Text::QueueSource, lang), &mut tab.source, room);
+                named_field(ui, tr(Text::QueueFeeders, lang), &mut tab.feeders, room);
+                ui.horizontal_wrapped(|ui| {
+                    ui.label(tr(Text::Boards, lang));
+                    ui.add(
+                        egui::DragValue::new(&mut tab.boards)
+                            .range(1..=1_000_000)
+                            .speed(1.0),
+                    );
+                    ui.label(tr(Text::Side, lang));
+                    ui.add(egui::TextEdit::singleline(&mut tab.side).desired_width(80.0));
+                });
+                ui.horizontal_wrapped(|ui| {
+                    ui.style_mut().wrap_mode = Some(egui::TextWrapMode::Extend);
                     ui.checkbox(&mut tab.panel, tr(Text::QueueIsPanel, lang));
                     if ui
                         .add_enabled(!busy, egui::Button::new(tr(Text::QueueAdd, lang)))
@@ -3965,10 +3955,12 @@ impl PnpApp {
                         .desired_width(f32::INFINITY),
                 );
             }
-            ui.horizontal(|ui| {
+            ui.horizontal_wrapped(|ui| {
+                ui.style_mut().wrap_mode = Some(egui::TextWrapMode::Extend);
+                let room = ui.available_width().min(300.0);
                 ui.add(
                     egui::TextEdit::singleline(&mut self.s.tools.path_text)
-                        .desired_width(300.0)
+                        .desired_width(room)
                         .hint_text(tr(Text::ToolPathHint, lang)),
                 );
                 if ui
@@ -3989,10 +3981,12 @@ impl PnpApp {
                         .desired_width(f32::INFINITY),
                 );
             }
-            ui.horizontal(|ui| {
+            ui.horizontal_wrapped(|ui| {
+                ui.style_mut().wrap_mode = Some(egui::TextWrapMode::Extend);
+                let room = ui.available_width().min(300.0);
                 ui.add(
                     egui::TextEdit::singleline(&mut self.s.tools.second_path_text)
-                        .desired_width(300.0)
+                        .desired_width(room)
                         .hint_text(tr(Text::ToolPathHint, lang)),
                 );
                 if ui
@@ -4004,7 +3998,8 @@ impl PnpApp {
             });
         }
         let made = self.s.tools.made_by == Some(tool);
-        ui.horizontal(|ui| {
+        ui.horizontal_wrapped(|ui| {
+            ui.style_mut().wrap_mode = Some(egui::TextWrapMode::Extend);
             if ui
                 .add_enabled(!busy, egui::Button::new(tr(Text::ToolRun, lang)))
                 .clicked()
@@ -4720,6 +4715,72 @@ mod tests {
             for width in [320.0, 420.0, 520.0, 640.0, 900.0] {
                 let texts = painted(Vec2::new(width, 600.0), |ui| app.paths_form(ui));
                 for word in [Text::Browse, Text::Load, Text::SaveFiles] {
+                    let label = tr(word, lang);
+                    let found: Vec<_> = texts.iter().filter(|t| t.0 == label).collect();
+                    assert!(!found.is_empty(), "{lang:?} {width}: {label} is not drawn");
+                    for (_, place, room) in found {
+                        assert!(
+                            room.expand(0.5).contains_rect(*place),
+                            "{lang:?} {width}: {label} is cut: {place:?} in {room:?}"
+                        );
+                    }
+                }
+            }
+        }
+    }
+
+    /// The buttons under the text of a tool take further lines in a narrow panel: none is cut, in any language.
+    #[test]
+    fn a_narrow_panel_cuts_no_button_of_a_tool() {
+        for lang in Lang::ALL {
+            let mut app = PnpApp::new(UiSettings::default(), &[]);
+            app.s.set_lang(lang);
+            app.s.tools.tool = Tool::Bom;
+            for width in [300.0, 340.0, 460.0] {
+                let texts = painted(Vec2::new(width, 900.0), |ui| {
+                    app.tool_io(ui, Some(Text::HintBom))
+                });
+                for word in [
+                    Text::ToolRead,
+                    Text::ToolRun,
+                    Text::ToolApply,
+                    Text::ToolSave,
+                    Text::ToolCopy,
+                ] {
+                    let label = tr(word, lang);
+                    let found: Vec<_> = texts.iter().filter(|t| t.0 == label).collect();
+                    assert!(!found.is_empty(), "{lang:?} {width}: {label} is not drawn");
+                    for (_, place, room) in found {
+                        assert!(
+                            room.expand(0.5).contains_rect(*place),
+                            "{lang:?} {width}: {label} is cut: {place:?} in {room:?}"
+                        );
+                    }
+                }
+            }
+        }
+    }
+
+    /// The form of the queue fits a narrow panel: none of its buttons is cut, in any language.
+    #[test]
+    fn a_narrow_panel_cuts_no_button_of_the_queue() {
+        for lang in Lang::ALL {
+            let mut app = PnpApp::new(UiSettings::default(), &[]);
+            app.s.set_lang(lang);
+            app.s.tools.tool = Tool::Queue;
+            for width in [320.0, 380.0, 520.0] {
+                let texts = painted(Vec2::new(width, 900.0), |ui| app.tool_queue(ui));
+                for word in [
+                    Text::QueueRead,
+                    Text::QueueCheck,
+                    Text::QueueConfirm,
+                    Text::QueueRevoke,
+                    Text::QueueRemove,
+                    Text::QueueDown,
+                    Text::QueueRun,
+                    Text::QueueStop,
+                    Text::QueueAdd,
+                ] {
                     let label = tr(word, lang);
                     let found: Vec<_> = texts.iter().filter(|t| t.0 == label).collect();
                     assert!(!found.is_empty(), "{lang:?} {width}: {label} is not drawn");
