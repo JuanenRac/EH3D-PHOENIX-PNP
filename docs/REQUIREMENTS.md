@@ -2,7 +2,7 @@
 
 This register is the single source of the state of each capability: `STATUS.md`, the README files and the capability matrix of the documentation hub cite it and never state a state that it does not. A state is one of `planned`, `prototype`, `implemented` and `validated`. `validated` means that a person has run the capability on a real machine and the evidence of the manifest says `bench` or `field`; nothing here is validated, because nothing of this program has moved a real machine.
 
-The register has 234 requirements: 170 implemented, 49 prototype, 15 planned and 0 validated. By progress: 170 done, 49 partial, 9 pending and 6 blocked. High coverage is not proof of correctness, so each row says how it is checked: the test that names it, and what it shows.
+The register has 234 requirements: 170 implemented, 51 prototype, 13 planned and 0 validated. By progress: 170 done, 51 partial, 7 pending and 6 blocked. High coverage is not proof of correctness, so each row says how it is checked: the test that names it, and what it shows.
 
 ## How to read the register
 
@@ -186,10 +186,10 @@ The check is `tests/reqs.rs`: it reads this table, finds each test and fails whe
 
 | ID | Requirement | State | Progress | Evidence | Test | Limits |
 |---|---|---|---|---|---|---|
-| PPNP-113 | A pad has a shape for the picture of a part. | planned | pending | none | `planned:kicadmod::the_pads_of_a_footprint_are_kept_with_their_shape` | The body of a package is kept; its pads are not. |
+| PPNP-113 | A pad has a shape for the picture of a part. | prototype | partial | host-test | `kicadmod::the_pads_of_a_footprint_are_kept_with_their_shape` | The reader keeps name, shape, place, size and turn of each pad (at most 2000); the picture of a part in the window still draws its body only, and a custom pad is kept as its box. |
 | PPNP-114 | A package is made from its name by the formulas of the standard. | implemented | done | host-test | `pkggen::the_small_outlines_the_soic_and_the_tssop_have_their_bodies` | - |
 | PPNP-115 | A part whose package changes is checked against the table of packages. | prototype | partial | host-test | `gui::a_package_table_that_was_edited_survives_the_loading_of_the_table_of_parts` | Checked when the tables are loaded; not when one is edited. |
-| PPNP-116 | A package can be copied and pasted as text. | planned | pending | none | `planned:gui::a_package_is_copied_as_text` | - |
+| PPNP-116 | A package can be copied and pasted as text. | prototype | partial | host-test | `gui::a_package_is_copied_as_text` | The text of a package is made and read back by `Catalog::copy_package` and `Catalog::paste_packages` (a row that is not valid or a text over 64 KiB changes nothing); the packages panel has no copy and paste buttons yet. |
 
 ## Knowledge of the machine and of the work
 

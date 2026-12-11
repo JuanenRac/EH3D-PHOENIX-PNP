@@ -1913,3 +1913,45 @@ fn a_window_outside_the_screen_is_brought_back() {
     assert!(!off.keep_window_on_screen);
     assert!(off.to_text().contains("keep_window_on_screen = no\n"));
 }
+
+#[test]
+fn a_package_is_copied_as_text() {
+    use eh3d_phoenix_pnp::catalog::MAX_PASTE_BYTES;
+    let mut c = Catalog::new();
+    c.add_packages("package,height_mm,tape_mm\nR0402,0.35,8\nSOIC-8,1.75,12\n")
+        .unwrap();
+    let text = c.copy_package("soic-8").unwrap();
+    assert!(text.starts_with("package,"), "{text}");
+    assert!(text.contains("SOIC-8"), "{text}");
+    assert!(!text.contains("R0402"), "{text}");
+    assert!(c.copy_package("nothing").is_none());
+    // pasted into another catalog it is the same package
+    let mut other = Catalog::new();
+    assert_eq!(
+        other.paste_packages(&text, false).unwrap(),
+        vec!["SOIC-8".to_string()]
+    );
+    assert_eq!(other.package("SOIC-8"), c.package("SOIC-8"));
+    // a package that already has a row keeps it unless the person says to replace it
+    other.set_package(
+        "SOIC-8",
+        PartProps {
+            height_mm: Some(9.0),
+            ..PartProps::default()
+        },
+    );
+    assert!(other.paste_packages(&text, false).unwrap().is_empty());
+    assert_eq!(other.package("SOIC-8").unwrap().height_mm, Some(9.0));
+    assert_eq!(other.paste_packages(&text, true).unwrap().len(), 1);
+    assert_eq!(other.package("SOIC-8").unwrap().height_mm, Some(1.75));
+    // a text that is not a table, a row that is not valid and a text that is too long change nothing
+    let before = other.clone();
+    assert!(other.paste_packages("hello", true).is_err());
+    assert!(other
+        .paste_packages("package,height_mm\nX,not a number\n", true)
+        .is_err());
+    assert!(other
+        .paste_packages(&"a".repeat(MAX_PASTE_BYTES + 1), true)
+        .is_err());
+    assert_eq!(other, before);
+}

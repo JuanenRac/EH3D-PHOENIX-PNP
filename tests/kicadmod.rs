@@ -424,3 +424,36 @@ fn the_command_refuses_a_footprint_saved_in_utf16() {
     );
     let _ = std::fs::remove_dir_all(&dir);
 }
+
+#[test]
+fn the_pads_of_a_footprint_are_kept_with_their_shape() {
+    use eh3d_phoenix_pnp::kicadmod::PadShape;
+    let f = fp(EXAMPLE);
+    assert_eq!(f.pads, 2);
+    assert_eq!(f.pad_list.len(), 2);
+    let (a, b) = (&f.pad_list[0], &f.pad_list[1]);
+    assert_eq!((a.name.as_str(), b.name.as_str()), ("1", "2"));
+    assert_eq!(a.shape, PadShape::RoundRect);
+    assert_eq!(
+        (a.x, a.y, a.width_mm, a.height_mm),
+        (-0.825, 0.0, 0.8, 0.95)
+    );
+    assert_eq!((b.x, b.y, a.rotation_deg), (0.825, 0.0, 0.0));
+    // the turn of a pad, a round pad, a pad with a word that is not known and a pad with no size (only counted)
+    let plain = EXAMPLE.replace("\r\n", "\n");
+    let more = plain.replace(
+        "\t(pad \"2\" smd roundrect\n\t\t(at 0.825 0)",
+        "\t(pad \"3\" thru_hole circle (at 0 1 90) (size 1.2 1.2))\n\t(pad \"4\" smd freeform (at 1 1) (size 0.5 0.4))\n\t(pad \"5\" smd rect (at 2 1))\n\t(pad \"2\" smd roundrect\n\t\t(at 0.825 0)",
+    );
+    assert_ne!(
+        more, plain,
+        "the example has the pad the test puts others before"
+    );
+    let g = fp(&more);
+    assert_eq!(g.pads, 5);
+    assert_eq!(g.pad_list.len(), 4);
+    assert_eq!(g.pad_list[1].shape, PadShape::Circle);
+    assert_eq!(g.pad_list[1].rotation_deg, 90.0);
+    assert_eq!(g.pad_list[2].shape, PadShape::Custom);
+    assert!(g.pad_list.iter().all(|p| p.name != "5"));
+}
