@@ -763,6 +763,7 @@ fn the_settings_are_written_and_read_back() {
         dock: "dock.version = 1\ndock.current = 1\n".to_string(),
         command_timeout_s: 90,
         panel: "attachments.max_mb = 8\n".to_string(),
+        keep_window_on_screen: false,
     };
     assert_eq!(UiSettings::parse(&s.to_text()), s);
 }
@@ -1870,4 +1871,45 @@ fn a_refused_fit_still_says_which_mark_is_off_and_every_mark_has_its_state() {
     assert!(ws.has_fit());
     assert!(!ws.fit_warnings.iter().any(|w| w.contains("over the")));
     let _ = std::fs::remove_dir_all(&dir);
+}
+
+#[test]
+fn a_window_outside_the_screen_is_brought_back() {
+    use eh3d_phoenix_pnp::gui::settings::{bring_inside, is_lost, Place, MIN_WINDOW};
+    let screen = (1920.0, 1080.0);
+    let at = |x: f32, y: f32, w: f32, h: f32| Place { x, y, w, h };
+    // a window on the screen, or on a monitor beside it, is left where it is
+    let here = at(100.0, 80.0, 1280.0, 800.0);
+    assert!(!is_lost(here, screen));
+    assert_eq!(bring_inside(here, screen), here);
+    let beside = at(1920.0, 0.0, 1280.0, 800.0);
+    assert!(!is_lost(beside, screen));
+    assert_eq!(bring_inside(beside, screen), beside);
+    // a window far away (a monitor that is gone) comes to the middle of the screen
+    for lost in [
+        at(9000.0, 100.0, 1280.0, 800.0),
+        at(-9000.0, 100.0, 1280.0, 800.0),
+        at(100.0, 9000.0, 1280.0, 800.0),
+        at(100.0, -9000.0, 1280.0, 800.0),
+        at(f32::NAN, 0.0, 1280.0, 800.0),
+    ] {
+        assert!(is_lost(lost, screen), "{lost:?}");
+        let back = bring_inside(lost, screen);
+        assert!(!is_lost(back, screen), "{back:?}");
+        assert!(back.x >= 0.0 && back.y >= 0.0, "{back:?}");
+        assert!(
+            back.x + back.w <= screen.0 && back.y + back.h <= screen.1,
+            "{back:?}"
+        );
+    }
+    // a window bigger than a small screen is made to fit it, and one that is too small is made to the least size
+    let big = bring_inside(at(9000.0, 0.0, 5000.0, 4000.0), (1366.0, 768.0));
+    assert_eq!((big.w, big.h), (1366.0, 768.0));
+    let tiny = bring_inside(at(9000.0, 0.0, 10.0, 10.0), screen);
+    assert_eq!((tiny.w, tiny.h), MIN_WINDOW);
+    // the setting that turns it off is read and written back, and is on by default
+    assert!(UiSettings::default().keep_window_on_screen);
+    let off = UiSettings::parse("keep_window_on_screen = no\n");
+    assert!(!off.keep_window_on_screen);
+    assert!(off.to_text().contains("keep_window_on_screen = no\n"));
 }

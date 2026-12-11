@@ -2,7 +2,7 @@
 
 This register is the single source of the state of each capability: `STATUS.md`, the README files and the capability matrix of the documentation hub cite it and never state a state that it does not. A state is one of `planned`, `prototype`, `implemented` and `validated`. `validated` means that a person has run the capability on a real machine and the evidence of the manifest says `bench` or `field`; nothing here is validated, because nothing of this program has moved a real machine.
 
-The register has 234 requirements: 169 implemented, 49 prototype, 16 planned and 0 validated. By progress: 169 done, 49 partial, 10 pending and 6 blocked. High coverage is not proof of correctness, so each row says how it is checked: the test that names it, and what it shows.
+The register has 234 requirements: 170 implemented, 49 prototype, 15 planned and 0 validated. By progress: 170 done, 49 partial, 9 pending and 6 blocked. High coverage is not proof of correctness, so each row says how it is checked: the test that names it, and what it shows.
 
 ## How to read the register
 
@@ -123,7 +123,7 @@ The check is `tests/reqs.rs`: it reads this table, finds each test and fails whe
 | PPNP-072 | The log has levels and a diagnostic that can be copied and has no secret in it. | implemented | done | host-test | `gui::the_log_keeps_the_last_lines_and_says_them_as_text` | - |
 | PPNP-073 | The head is jogged with the keys, in steps, and not while a text box has the keyboard. | planned | pending | none | `planned:gui::the_jog_keys_move_the_head_in_steps` | Needs a machine to jog. |
 | PPNP-074 | The colours of the window are a choice between three themes. | implemented | done | host-test | `gui::the_themes_have_keys_and_distinct_colours` | - |
-| PPNP-075 | A window that was left outside the screen is brought back at the start. | planned | pending | none | `planned:gui::a_window_outside_the_screen_is_brought_back` | - |
+| PPNP-075 | A window that was left outside the screen is brought back at the start. | implemented | done | host-test | `gui::a_window_outside_the_screen_is_brought_back` | The rule is tested without a screen; the move of the real window has not been seen by a person. The floating panels of the docking frame are not covered. |
 | PPNP-076 | A guide of five steps takes a person from the files to a simulated job and goes forward only when the step is done. | implemented | done | host-test | `gui::the_guide_goes_forward_only_when_the_step_is_done` | - |
 | PPNP-077 | The state of the machine is sent to the EH3D server through the common client. | implemented | done | simulator | `server::the_address_the_machine_and_the_token_are_checked_before_anything_is_sent` | Tried against a server in memory. |
 | PPNP-078 | Every word of the window exists in the eight languages and is really translated. | implemented | done | host-test | `gui::every_word_has_a_row_and_every_row_has_eight_filled_columns` | - |

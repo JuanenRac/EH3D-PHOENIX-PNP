@@ -1766,7 +1766,10 @@ fn the_feed_word_is_taken_off_only_when_it_is_the_one_the_controller_has() {
         without_repeated_feed("G1 X1.000 F500", &mut last),
         "G1 X1.000 F500"
     );
-    assert_eq!(without_repeated_feed("G1 X2.000 F500", &mut last), "G1 X2.000");
+    assert_eq!(
+        without_repeated_feed("G1 X2.000 F500", &mut last),
+        "G1 X2.000"
+    );
     assert_eq!(
         without_repeated_feed("G1 X3.000 F900", &mut last),
         "G1 X3.000 F900"
