@@ -668,6 +668,7 @@ impl SetupSheet {
             };
             out.push_str(&format!("  {line}\n"));
         }
+        out.push_str(&crate::mechcheck::section(lang));
         out.push_str(&format!(
             "\n{}\n",
             w(

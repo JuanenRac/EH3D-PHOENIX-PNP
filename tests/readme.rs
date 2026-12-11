@@ -159,3 +159,51 @@ fn the_documentation_of_the_library_is_built() {
     let workflow = include_str!("../.github/workflows/rust.yml");
     assert!(workflow.contains("run: cargo doc --no-deps --lib"));
 }
+
+#[test]
+fn the_design_guide_is_linked_from_the_readmes() {
+    let guide = read("docs/DESIGN_GUIDE.md");
+    assert!(guide.lines().count() > 20);
+    assert!(guide.contains("printer") && guide.contains("mill"));
+    for (name, text) in readmes() {
+        assert!(text.contains("docs/DESIGN_GUIDE.md"), "{name}");
+    }
+}
+
+#[test]
+fn the_tutorials_are_listed_in_the_readmes() {
+    let plan = read("docs/TRAINING_PLAN.md");
+    assert!(plan.contains("tutorials/TUTORIAL.md"));
+    assert!(plan.matches("| 1. ").count() == 1 && plan.contains("| 6. "));
+    let pairs = [
+        ("README.md", "TUTORIAL.md"),
+        ("README_spa.md", "TUTORIAL_spa.md"),
+        ("README_deu.md", "TUTORIAL_deu.md"),
+        ("README_fra.md", "TUTORIAL_fra.md"),
+        ("README_ita.md", "TUTORIAL_ita.md"),
+        ("README_jpn.md", "TUTORIAL_jpn.md"),
+        ("README_zho.md", "TUTORIAL_zho.md"),
+        ("README_por.md", "TUTORIAL_por.md"),
+    ];
+    for (readme, tutorial) in pairs {
+        let text = read(readme);
+        assert!(
+            text.contains(&format!("docs/tutorials/{tutorial}")),
+            "{readme}"
+        );
+        assert!(text.contains("docs/TRAINING_PLAN.md"), "{readme}");
+        let body = read(&format!("docs/tutorials/{tutorial}"));
+        assert!(body.lines().count() > 30, "{tutorial}");
+        // every language gives the same commands, which are the ones of the Quick start of the README
+        for command in [
+            "cargo build --release",
+            "cargo run --release -- plan examples/board.pos examples/feeders.csv examples/plan.json --nozzles 2",
+            "--config examples/machine.cfg --state examples/job_state.json --steps 5",
+            "cargo run --release -- loadsheet examples/board.pos examples/slots.csv examples/loadsheet.csv --packages examples/packages.csv",
+            "cargo run --release --features gui",
+        ] {
+            assert!(body.contains(command), "{tutorial}: {command}");
+            assert!(read("README.md").contains(command), "README.md: {command}");
+        }
+    }
+}

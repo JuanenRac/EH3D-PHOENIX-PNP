@@ -76,6 +76,7 @@ pub mod lotage;
 pub mod lottrace;
 pub mod machsheet;
 pub mod marks;
+pub mod mechcheck;
 pub mod model;
 pub mod motion;
 pub mod msg8;

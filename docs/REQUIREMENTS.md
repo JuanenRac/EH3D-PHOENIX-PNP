@@ -2,7 +2,7 @@
 
 This register is the single source of the state of each capability: `STATUS.md`, the README files and the capability matrix of the documentation hub cite it and never state a state that it does not. A state is one of `planned`, `prototype`, `implemented` and `validated`. `validated` means that a person has run the capability on a real machine and the evidence of the manifest says `bench` or `field`; nothing here is validated, because nothing of this program has moved a real machine.
 
-The register has 234 requirements: 170 implemented, 51 prototype, 13 planned and 0 validated. By progress: 170 done, 51 partial, 7 pending and 6 blocked. High coverage is not proof of correctness, so each row says how it is checked: the test that names it, and what it shows.
+The register has 234 requirements: 172 implemented, 52 prototype, 10 planned and 0 validated. By progress: 172 done, 52 partial, 4 pending and 6 blocked. High coverage is not proof of correctness, so each row says how it is checked: the test that names it, and what it shows.
 
 ## How to read the register
 
@@ -195,10 +195,10 @@ The check is `tests/reqs.rs`: it reads this table, finds each test and fails whe
 
 | ID | Requirement | State | Progress | Evidence | Test | Limits |
 |---|---|---|---|---|---|---|
-| PPNP-117 | A guide compares a machine for placing with a printer and a mill, in words of its own. | planned | pending | none | `planned:readme::the_design_guide_is_linked_from_the_readmes` | Belongs to the documentation of the suite. |
-| PPNP-118 | A checklist of the mechanical causes of a bad accuracy is part of the set-up. | planned | pending | none | `planned:gui::the_set_up_lists_the_mechanical_checks` | - |
+| PPNP-117 | A guide compares a machine for placing with a printer and a mill, in words of its own. | implemented | done | host-test | `readme::the_design_guide_is_linked_from_the_readmes` | - |
+| PPNP-118 | A checklist of the mechanical causes of a bad accuracy is part of the set-up. | implemented | done | host-test | `setup::the_set_up_lists_the_mechanical_checks` | A list of ten checks at the end of the setup sheet, in the eight languages; the figures of a machine are not part of it. |
 | PPNP-119 | A diagnostic repeats the checks of a job that goes wrong: the origin, the turn of one part, a feeder. | prototype | partial | host-test | `preflight::a_part_too_tall_or_too_deep_for_the_travel_of_z_is_an_error` | The checks before a job exist; the diagnostic that repeats them step by step does not. |
-| PPNP-120 | A training plan and tutorials in the eight languages. | planned | pending | none | `planned:readme::the_tutorials_are_listed_in_the_readmes` | - |
+| PPNP-120 | A training plan and tutorials in the eight languages. | prototype | partial | host-test | `readme::the_tutorials_are_listed_in_the_readmes` | The training plan has six lessons; only the first has a written tutorial (in the eight languages), and no person has followed it. |
 
 ## Beyond the first list
 

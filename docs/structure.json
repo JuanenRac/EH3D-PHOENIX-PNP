@@ -1471,6 +1471,19 @@
           }
         },
         {
+          "name": "mechcheck.rs",
+          "desc": {
+            "en": "the mechanical checks of the setup sheet, before the software is blamed",
+            "es": "las comprobaciones mecánicas de la hoja de preparación",
+            "de": "die mechanischen Prüfungen des Rüstblatts",
+            "fr": "les contrôles mécaniques de la fiche de préparation",
+            "it": "i controlli meccanici del foglio di preparazione",
+            "ja": "段取りシートの機械的な点検項目",
+            "zh": "准备表中的机械检查项",
+            "pt": "as verificações mecânicas da folha de preparação"
+          }
+        },
+        {
           "name": "model.rs",
           "desc": {
             "en": "the parts of a machine as traits: machine, nozzle, feeder, actuator, camera, driver",
@@ -5054,6 +5067,19 @@
           }
         },
         {
+          "name": "DESIGN_GUIDE.md",
+          "desc": {
+            "en": "what a placing machine asks for",
+            "es": "lo que pide una máquina de colocar",
+            "de": "was ein Bestücker verlangt",
+            "fr": "ce qu'exige une machine de placement",
+            "it": "cosa richiede una macchina di posizionamento",
+            "ja": "実装機に必要なこと",
+            "zh": "贴片机的要求",
+            "pt": "o que exige uma máquina de colocação"
+          }
+        },
+        {
           "name": "NOT_YET.md",
           "desc": {
             "en": "good ideas that are left out of this version, with why and when",
@@ -5103,6 +5129,32 @@
             "ja": "存在するもの、足りないもの、未決のこと",
             "zh": "已有的、缺少的和仍未决定的",
             "pt": "o que existe, o que falta e o que continua em aberto"
+          }
+        },
+        {
+          "name": "TRAINING_PLAN.md",
+          "desc": {
+            "en": "six lessons from the files to a job",
+            "es": "seis lecciones, de los archivos a un trabajo",
+            "de": "sechs Lektionen von den Dateien zum Auftrag",
+            "fr": "six leçons, des fichiers au travail",
+            "it": "sei lezioni, dai file al lavoro",
+            "ja": "ファイルからジョブまでの6レッスン",
+            "zh": "从文件到作业的六节课",
+            "pt": "seis lições, dos ficheiros ao trabalho"
+          }
+        },
+        {
+          "name": "tutorials/",
+          "desc": {
+            "en": "the first tutorial in eight languages",
+            "es": "el primer tutorial en ocho idiomas",
+            "de": "das erste Tutorial in acht Sprachen",
+            "fr": "le premier tutoriel en huit langues",
+            "it": "il primo tutorial in otto lingue",
+            "ja": "最初のチュートリアル（8言語）",
+            "zh": "第一个教程（八种语言）",
+            "pt": "o primeiro tutorial em oito línguas"
           }
         },
         {
