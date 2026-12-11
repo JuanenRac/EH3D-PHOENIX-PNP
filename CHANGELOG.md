@@ -13,6 +13,7 @@ All notable changes to this project are documented here.
 - **More room where it is needed:** the Run arrangement gives the job table most of its column; the panels of the commands, of the slots and of the nodes open beside the view of the board; the file picker opens in the middle of the window; a panel that waits for a file says which one and has a button that opens the picker.
 - **More options of the picture mode:** `--view`, `--tool`, `--show` and the name of any panel in `--window`.
 - **Tests of the ribbon:** that every button has its words in the eight languages and is not cut from 900 pixels wide up, that it is there only when it can be used, that every command and tool can be reached, and the new options of the picture mode.
+- **The pictures of the READMEs show the new window** with the example board, in each language.
 - **Nothing is cut in a narrow panel or broken in two (fix):** a long word with an accent in the ribbon is no longer split as a Japanese text would be, the buttons of a tool take further lines in a narrow column, and the form of the queue puts each name over its field. 3 new tests of the window.
 
 - **The BOM and CRLF copies of a private sample keep its bytes (fix, tests only):** they were made from the sample read as text, which changed a file that is not UTF-8; they are now made byte by byte.
