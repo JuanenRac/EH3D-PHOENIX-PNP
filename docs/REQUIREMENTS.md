@@ -2,7 +2,7 @@
 
 This register is the single source of the state of each capability: `STATUS.md`, the README files and the capability matrix of the documentation hub cite it and never state a state that it does not. A state is one of `planned`, `prototype`, `implemented` and `validated`. `validated` means that a person has run the capability on a real machine and the evidence of the manifest says `bench` or `field`; nothing here is validated, because nothing of this program has moved a real machine.
 
-The register has 234 requirements: 169 implemented, 48 prototype, 17 planned and 0 validated. By progress: 169 done, 48 partial, 11 pending and 6 blocked. High coverage is not proof of correctness, so each row says how it is checked: the test that names it, and what it shows.
+The register has 234 requirements: 169 implemented, 49 prototype, 16 planned and 0 validated. By progress: 169 done, 49 partial, 10 pending and 6 blocked. High coverage is not proof of correctness, so each row says how it is checked: the test that names it, and what it shows.
 
 ## How to read the register
 
@@ -108,7 +108,7 @@ The check is `tests/reqs.rs`: it reads this table, finds each test and fails whe
 | PPNP-062 | The time of a move follows a profile with a speed, an acceleration and a jerk for each axis. | prototype | partial | host-test | `planner::a_longer_move_never_takes_less_time_and_a_jerk_limit_never_makes_it_faster` | A model for the plan; nothing is sent to a motion planner. |
 | PPNP-063 | A safe height is a setting and a part too tall for the travel of the axis is an error. | prototype | partial | host-test | `preflight::a_part_too_tall_or_too_deep_for_the_travel_of_z_is_an_error` | Free zones that save lifting are not modelled. |
 | PPNP-064 | A pause is written as a dwell for the controller and not waited for in the host. | implemented | done | simulator | `driver::a_placement_goes_up_over_the_feeder_down_pump_on_up_over_the_place_down_pump_off_blow_up` | - |
-| PPNP-065 | The feed and the acceleration are sent only when they change. | planned | pending | none | `planned:driver::a_feed_that_did_not_change_is_not_sent_again` | - |
+| PPNP-065 | The feed and the acceleration are sent only when they change. | prototype | partial | simulator | `driver::a_feed_that_did_not_change_is_not_sent_again` | Only the feed word of a move, and only with `feed_only_when_changed = yes` (off by default); the acceleration is not sent by the driver. |
 | PPNP-066 | An axis does not move while a signal (a door, the nozzles lifted, a valve) is not as a rule of the profile requires, and an unknown signal refuses the move. | implemented | done | simulator | `interlock::a_move_in_x_and_y_is_refused_while_the_blow_valve_is_on_and_the_session_stops` | Signals are the actuators and the sensors that a program reports; no sensor of a real machine has been read. |
 | PPNP-067 | A park place, a discard place and the places of a nozzle changer are named in the settings. | prototype | partial | simulator | `driver::the_park_place_is_where_the_head_rests` | The park place is a setting of the driver profile (none by default). There are no discard place and no places of a nozzle changer, because nothing discards a part or changes a tip. |
 | PPNP-068 | A nozzle changer takes tips in and out in an order, with a manual change that stops the job once. | prototype | partial | simulator | `sim::a_pick_and_a_place_take_their_time_and_a_tip_change_takes_its_own` | Tip changes are planned and timed; the sequence of a changer is not. |
