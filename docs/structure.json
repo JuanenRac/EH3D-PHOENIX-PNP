@@ -1328,6 +1328,19 @@
           }
         },
         {
+          "name": "jogkeys.rs",
+          "desc": {
+            "en": "jogging the head with the keys, in steps",
+            "es": "mover el cabezal con las teclas, a pasos",
+            "de": "den Kopf mit den Tasten in Schritten fahren",
+            "fr": "déplacer la tête avec les touches, par pas",
+            "it": "muovere la testa con i tasti, a passi",
+            "ja": "キーでヘッドをステップ移動",
+            "zh": "用按键分步移动机头",
+            "pt": "mover a cabeça com as teclas, por passos"
+          }
+        },
+        {
           "name": "journal.rs",
           "desc": {
             "en": "the journal of a simulated job: a row for every step, with how it ended",
@@ -1832,6 +1845,19 @@
             "ja": "ジョブのレシピ：ファイル、手順、パッケージ・フィーダー・チップ別のパラメーター",
             "zh": "作业配方：其文件、步骤以及按封装、供料器和吸嘴的参数",
             "pt": "a receita de um trabalho: o seu ficheiro, os seus passos e os parâmetros por encapsulamento, alimentador e ponta"
+          }
+        },
+        {
+          "name": "reelcode.rs",
+          "desc": {
+            "en": "the code on a reel label, read into its fields",
+            "es": "el código de la etiqueta de un carrete, leído por campos",
+            "de": "der Code eines Rollenetiketts, in Felder gelesen",
+            "fr": "le code d'une étiquette de bobine, lu par champs",
+            "it": "il codice dell'etichetta di una bobina, letto per campi",
+            "ja": "リールラベルのコードをフィールドに分けて読む",
+            "zh": "把卷盘标签上的代码读成字段",
+            "pt": "o código da etiqueta de uma bobina, lido por campos"
           }
         },
         {

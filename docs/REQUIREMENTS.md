@@ -2,7 +2,7 @@
 
 This register is the single source of the state of each capability: `STATUS.md`, the README files and the capability matrix of the documentation hub cite it and never state a state that it does not. A state is one of `planned`, `prototype`, `implemented` and `validated`. `validated` means that a person has run the capability on a real machine and the evidence of the manifest says `bench` or `field`; nothing here is validated, because nothing of this program has moved a real machine.
 
-The register has 234 requirements: 172 implemented, 52 prototype, 10 planned and 0 validated. By progress: 172 done, 52 partial, 4 pending and 6 blocked. High coverage is not proof of correctness, so each row says how it is checked: the test that names it, and what it shows.
+The register has 234 requirements: 172 implemented, 55 prototype, 7 planned and 0 validated. By progress: 172 done, 55 partial, 1 pending and 6 blocked. High coverage is not proof of correctness, so each row says how it is checked: the test that names it, and what it shows.
 
 ## How to read the register
 
@@ -60,11 +60,11 @@ The check is `tests/reqs.rs`: it reads this table, finds each test and fails whe
 | PPNP-029 | The settings of the look are given for the machine, for a package and for a part, the most specific first. | prototype | partial | host-test | `recipe::the_values_of_the_rules_are_read_exactly` | Recipes give them by package, feeder and tip; there are no named profiles. |
 | PPNP-030 | A placement is taught by placing a part once and measuring where it fell. | implemented | done | simulator | `learn::the_mean_of_the_readings_of_a_package_is_its_offset` | With readings from a file or a simulated camera. |
 | PPNP-031 | The holes of a tape and the empty or full place of a nozzle changer are seen by the camera. | planned | blocked | none | `planned:vision::the_holes_of_a_tape_are_found` | Needs a real camera. |
-| PPNP-032 | The camera waits until the picture has settled and the light stays on during a batch. | planned | pending | none | `planned:camera::the_picture_is_taken_after_the_wait_to_settle` | - |
+| PPNP-032 | The camera waits until the picture has settled and the light stays on during a batch. | prototype | partial | host-test | `camera::the_picture_is_taken_after_the_wait_to_settle` | The times of the light and of the picture of a batch are worked out (`camera::capture_schedule`); the simulated camera and the vision pipeline do not use them yet, and there is no key in the machine file for the waits. |
 | PPNP-033 | The outline of a part is drawn on the map with the mark of its direction. | implemented | done | host-test | `polarity::the_parts_with_a_direction_are_found_by_reference_or_by_package` | Drawn from the body in the table of packages. |
 | PPNP-034 | A simulated camera gives pictures of parts and marks with noise on a fixed seed. | implemented | done | simulator | `camera::without_a_picture_the_camera_reads_the_part_through_its_lens` | - |
 | PPNP-035 | The camera can be a system camera, a stream or a camera of another kind. | planned | blocked | none | `planned:camera::the_camera_is_chosen_by_its_name` | The live camera belongs to another program of the suite. |
-| PPNP-036 | A code on a reel or a mark on a board is read by the camera. | planned | pending | none | `planned:vision::a_code_on_a_reel_is_read` | - |
+| PPNP-036 | A code on a reel or a mark on a board is read by the camera. | prototype | partial | host-test | `vision::a_code_on_a_reel_is_read` | The text a decoder gives is cut into its fields (`reelcode::parse`: maker, customer and seller part, quantity, lot, date code, country); no picture is decoded and no mark of a board is read. |
 
 ## The job, its steps, its errors and its plan
 
@@ -121,7 +121,7 @@ The check is `tests/reqs.rs`: it reads this table, finds each test and fails whe
 | PPNP-070 | The tables share a selection, sort, filter and remember the width of their columns. | implemented | done | host-test | `gui::the_table_of_parts_shows_the_feeder_and_sorts` | - |
 | PPNP-071 | The window is made of panels that dock, float, fold, move and are saved in named arrangements. | implemented | done | host-test | `docking::the_window_has_the_seven_panels_of_the_sector_and_those_that_the_tabs_had` | The drawing has been run only in a context with no window. |
 | PPNP-072 | The log has levels and a diagnostic that can be copied and has no secret in it. | implemented | done | host-test | `gui::the_log_keeps_the_last_lines_and_says_them_as_text` | - |
-| PPNP-073 | The head is jogged with the keys, in steps, and not while a text box has the keyboard. | planned | pending | none | `planned:gui::the_jog_keys_move_the_head_in_steps` | Needs a machine to jog. |
+| PPNP-073 | The head is jogged with the keys, in steps, and not while a text box has the keyboard. | prototype | partial | host-test | `gui::the_jog_keys_move_the_head_in_steps` | The rules of the keys are written (`jogkeys`: steps, not armed by default, nothing while a text box has the keyboard, the driver refuses a place outside its limits); the window does not read the keys yet and no machine has been jogged. |
 | PPNP-074 | The colours of the window are a choice between three themes. | implemented | done | host-test | `gui::the_themes_have_keys_and_distinct_colours` | - |
 | PPNP-075 | A window that was left outside the screen is brought back at the start. | implemented | done | host-test | `gui::a_window_outside_the_screen_is_brought_back` | The rule is tested without a screen; the move of the real window has not been seen by a person. The floating panels of the docking frame are not covered. |
 | PPNP-076 | A guide of five steps takes a person from the files to a simulated job and goes forward only when the step is done. | implemented | done | host-test | `gui::the_guide_goes_forward_only_when_the_step_is_done` | - |
