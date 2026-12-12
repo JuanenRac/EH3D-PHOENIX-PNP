@@ -4,6 +4,8 @@ All notable changes to this project are documented here.
 
 ## [Unreleased]
 
+## [0.2.0] - A ribbon with four views, the general stop that nothing holds back and marks next to a part
+
 - **The window has a ribbon with four views (change of the interface):** under the menus, Prepare, Produce, Machine and Tools each show their own captioned groups of buttons. Every button has a drawing and its words in the eight languages, lights up under the pointer and sinks while it is pressed, and is there only when it does something: Pause only while a job runs, Restart only with a job, Save plan only with a plan, Undo only with an edit to take back. A group goes to a further row as a whole, so no button is cut in a narrow window. Prepare and Produce also take the arrangement of panels of that task. The general stop stays first in every view, drawn above everything, and the Esc key works as before. The new translations have not been reviewed by a native speaker.
 - **The files and the output folder have a window of their own:** the two lines of paths under the tool bar are now in *Files and output folder* (the Paths button and the File menu).
 - **What does not exist yet is listed apart:** the *Not available yet* window (the Tools view and the Tools menu) names it, turned off; nothing of it is in the ribbon.
