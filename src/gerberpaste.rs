@@ -242,9 +242,11 @@ pub fn parse(text: &str, thickness_mm: f64) -> Result<GerberPaste, PnpError> {
         thickness: thickness_mm,
         out: GerberPaste::default(),
     };
+    let clock = crate::parts::ReadClock::start();
     'file: for (n, part) in text.split('%').enumerate() {
         let extended = n % 2 == 1;
         for raw in part.split('*') {
+            clock.check()?;
             let cmd: String = raw.chars().filter(|c| !c.is_whitespace()).collect();
             if cmd.is_empty() {
                 continue;

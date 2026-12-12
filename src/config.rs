@@ -26,7 +26,7 @@ pub const MAX_CONFIG_BYTES: usize = 262_144;
 const MAX_LINE_CHARS: usize = 4096;
 
 /// Every key that the file knows, in the order of the example `examples/machine.cfg`.
-pub const KEYS: [&str; 285] = [
+pub const KEYS: [&str; 286] = [
     "schema_version",
     "language",
     "max_file_bytes",
@@ -151,6 +151,7 @@ pub const KEYS: [&str; 285] = [
     "tip_compat_mode",
     "recipe_max_bytes",
     "recipe_max_rules",
+    "read_max_ms",
     "import_unit",
     "import_bottom_mirror_width_mm",
     "nozzle_runout_mm",
@@ -666,6 +667,8 @@ pub struct MachineConfig {
     pub recipe_max_bytes: u64,
     /// The most rules (of package, feeder and tip) a recipe may have.
     pub recipe_max_rules: usize,
+    /// The longest the reading of one table or one file may take, in milliseconds (100 to 600000): past it the reading stops with `PHOENIX-PNP-073`.
+    pub read_max_ms: u64,
     /// The unit of the numbers of a position file that gives none (the import of a centroid, EAGLE or KiCad file).
     pub import_unit: ImportUnit,
     /// When above 0, the X of the parts of the bottom side of an imported file becomes this width minus X; 0 leaves them as the file has them.
@@ -1075,6 +1078,7 @@ impl Default for MachineConfig {
             tip_choice: TipChoice::FewestChanges,
             recipe_max_bytes: 65_536,
             recipe_max_rules: 64,
+            read_max_ms: crate::parts::READ_MAX_MS_DEFAULT,
             import_unit: ImportUnit::Mm,
             import_bottom_mirror_width_mm: 0.0,
             nozzle_runout_mm: 0.0,
@@ -1434,6 +1438,7 @@ impl MachineConfig {
                 .min(SERVER_RETRIES_MAX);
         }
         cfg.validate()?;
+        crate::parts::set_read_max_ms(cfg.read_max_ms);
         Ok(cfg)
     }
 
@@ -1805,6 +1810,7 @@ impl MachineConfig {
             }
             "recipe_max_bytes" => self.recipe_max_bytes = int(line, key, v, 256, 1_048_576)? as u64,
             "recipe_max_rules" => self.recipe_max_rules = int(line, key, v, 1, 1000)? as usize,
+            "read_max_ms" => self.read_max_ms = int(line, key, v, 100, 600_000)? as u64,
             "import_unit" => {
                 self.import_unit =
                     ImportUnit::parse(v).ok_or_else(|| bad(line, key, v, "mm, mil or inch"))?

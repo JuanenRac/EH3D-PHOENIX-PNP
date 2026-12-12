@@ -3012,6 +3012,19 @@
           }
         },
         {
+          "name": "hostile.rs",
+          "desc": {
+            "en": "tests with hostile files from a fixed seed and the time limit of a reading",
+            "es": "pruebas con ficheros hostiles de semilla fija y el límite de tiempo de una lectura",
+            "de": "Tests mit feindlichen Dateien und das Zeitlimit eines Lesevorgangs",
+            "fr": "tests de fichiers hostiles et limite de temps d une lecture",
+            "it": "test con file ostili e il limite di tempo di una lettura",
+            "ja": "敵対的ファイルのテストと読み取りの時間制限",
+            "zh": "恶意文件测试与读取的时间限制",
+            "pt": "testes com ficheiros hostis e o limite de tempo de uma leitura"
+          }
+        },
+        {
           "name": "hotspots.rs",
           "desc": {
             "en": "tests of the trouble spots of the runs: failed picks, switched off, the order, the command",

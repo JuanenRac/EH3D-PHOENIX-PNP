@@ -53,6 +53,7 @@ struct Reader<'a> {
     bytes: &'a [u8],
     at: usize,
     nodes: usize,
+    clock: crate::parts::ReadClock,
 }
 
 impl Reader<'_> {
@@ -64,6 +65,7 @@ impl Reader<'_> {
 
     fn count(&mut self) -> Result<(), PnpError> {
         self.nodes += 1;
+        self.clock.check()?;
         if self.nodes > MAX_NODES {
             return Err(bad(format!(
                 "the footprint has more than {MAX_NODES} items"
@@ -159,6 +161,7 @@ fn parse_tree(text: &str) -> Result<Vec<Node>, PnpError> {
         bytes,
         at: 0,
         nodes: 0,
+        clock: crate::parts::ReadClock::start(),
     };
     r.blank();
     if r.bytes.get(r.at) != Some(&b'(') {
