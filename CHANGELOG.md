@@ -4,6 +4,8 @@ All notable changes to this project are documented here.
 
 ## [Unreleased]
 
+- **No workflow runs on a timer any more:** the scheduled triggers (and the notice sent to the central dashboard, where there was one) are removed, so GitHub Actions only works on the software of this repository when it changes or when a person starts it.
+
 ## [0.2.0] - A ribbon with four views, the general stop that nothing holds back and marks next to a part
 
 - **The window has a ribbon with four views (change of the interface):** under the menus, Prepare, Produce, Machine and Tools each show their own captioned groups of buttons. Every button has a drawing and its words in the eight languages, lights up under the pointer and sinks while it is pressed, and is there only when it does something: Pause only while a job runs, Restart only with a job, Save plan only with a plan, Undo only with an edit to take back. A group goes to a further row as a whole, so no button is cut in a narrow window. Prepare and Produce also take the arrangement of panels of that task. The general stop stays first in every view, drawn above everything, and the Esc key works as before. The new translations have not been reviewed by a native speaker.
