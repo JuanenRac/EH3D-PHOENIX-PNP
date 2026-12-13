@@ -4263,6 +4263,8 @@ pub struct PnpWindow {
     seen_tab: Tab,
     /// The arrangement of panels at the last frame, so that the ribbon follows one chosen in the menus.
     seen_workspace: String,
+    /// Whether the place of the window was already looked at (once, at the start): a window left outside the screen is brought back.
+    window_checked: bool,
 }
 
 impl PnpWindow {
@@ -4301,6 +4303,41 @@ impl PnpWindow {
             bar: docking::menu_bar(),
             seen_tab,
             seen_workspace,
+            window_checked: false,
+        }
+    }
+
+    /// At the start, a window that was left far outside the screen (a monitor that is gone) is moved back and made to fit; it is looked at once.
+    fn bring_window_back(&mut self, ctx: &egui::Context) {
+        if self.window_checked {
+            return;
+        }
+        let (outer, screen) = ctx.input(|i| (i.viewport().outer_rect, i.viewport().monitor_size));
+        let (Some(outer), Some(screen)) = (outer, screen) else {
+            return;
+        };
+        self.window_checked = true;
+        let wanted = match self.app.try_borrow() {
+            Ok(app) => app.shot.is_none() && app.s.ui.keep_window_on_screen,
+            Err(_) => false,
+        };
+        if !wanted {
+            return;
+        }
+        let place = settings::Place {
+            x: outer.min.x,
+            y: outer.min.y,
+            w: outer.width(),
+            h: outer.height(),
+        };
+        let fixed = settings::bring_inside(place, (screen.x, screen.y));
+        if fixed != place {
+            ctx.send_viewport_cmd(egui::ViewportCommand::OuterPosition(egui::pos2(
+                fixed.x, fixed.y,
+            )));
+            ctx.send_viewport_cmd(egui::ViewportCommand::InnerSize(Vec2::new(
+                fixed.w, fixed.h,
+            )));
         }
     }
 
@@ -4367,6 +4404,7 @@ impl PnpWindow {
 impl eframe::App for PnpWindow {
     fn ui(&mut self, ui: &mut egui::Ui, _frame: &mut eframe::Frame) {
         let ctx = ui.ctx().clone();
+        self.bring_window_back(&ctx);
         {
             let mut app = self.app.borrow_mut();
             // before anything can take the key or block the pointer

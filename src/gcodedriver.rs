@@ -28,7 +28,7 @@ pub const MAX_LINE: usize = 200;
 pub const MAX_PROFILE_BYTES: usize = 65_536;
 
 /// Every key of a profile file, in the order of the examples.
-pub const KEYS: [&str; 67] = [
+pub const KEYS: [&str; 68] = [
     "schema_version",
     "dialect",
     "transport",
@@ -96,6 +96,7 @@ pub const KEYS: [&str; 67] = [
     "refuse_turn_without_axis",
     "park_x_mm",
     "park_y_mm",
+    "feed_only_when_changed",
 ];
 
 /// The keys that may be written more than once.
@@ -438,6 +439,8 @@ pub struct DriverProfile {
     /// Where the head rests after a job, X and Y; both or neither. With none (the default) the head stays where the last placement left it.
     pub park_x: Option<f64>,
     pub park_y: Option<f64>,
+    /// With `yes` a move line carries its feed word only when the feed is not the one the controller already has; with `no` (the default) every move says its feed.
+    pub feed_only_when_changed: bool,
 }
 
 /// Why a step cannot be written by a profile.
@@ -724,7 +727,30 @@ impl Default for DriverProfile {
             refuse_turn_without_axis: true,
             park_x: None,
             park_y: None,
+            feed_only_when_changed: false,
         }
+    }
+}
+
+/// Takes the feed word (`F` and a number) off a move line when it is the feed that the controller was last given; `last` keeps the feed word that the controller has, and a line that says
+/// another feed replaces it. A line with no feed word is left as it is.
+pub fn without_repeated_feed(line: &str, last: &mut Option<String>) -> String {
+    let mut words: Vec<&str> = line.split(' ').collect();
+    let at = words.iter().rposition(|w| {
+        w.starts_with('F')
+            && w.get(1..)
+                .is_some_and(|rest| !rest.is_empty() && rest.parse::<f64>().is_ok())
+    });
+    let Some(at) = at else {
+        return line.to_string();
+    };
+    let word = words[at].to_string();
+    if last.as_deref() == Some(word.as_str()) {
+        words.remove(at);
+        words.join(" ")
+    } else {
+        *last = Some(word);
+        line.to_string()
     }
 }
 
@@ -1100,6 +1126,10 @@ impl DriverProfile {
             }
             "park_x_mm" => self.park_x = Some(number(-5000.0, 5000.0)?),
             "park_y_mm" => self.park_y = Some(number(-5000.0, 5000.0)?),
+            "feed_only_when_changed" => {
+                self.feed_only_when_changed =
+                    yes_no(v).ok_or_else(|| err(Fault::BadValue("yes or no".into())))?
+            }
             _ => return Err(err(Fault::UnknownKey)),
         }
         Ok(())

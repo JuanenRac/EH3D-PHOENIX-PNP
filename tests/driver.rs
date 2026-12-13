@@ -1709,3 +1709,73 @@ fn a_height_of_a_tip_that_cannot_be_driven_is_refused_by_the_profile() {
         .nozzle_z_offsets
         .is_empty());
 }
+
+// ---- the feed is sent only when it changes
+
+fn moves_in_the_log(s: &Session<SimLink>) -> Vec<String> {
+    s.link
+        .sim
+        .log
+        .iter()
+        .filter(|l| l.starts_with("G1 X"))
+        .cloned()
+        .collect()
+}
+
+#[test]
+fn a_feed_that_did_not_change_is_not_sent_again() {
+    let to = |x: f64| Target {
+        x: Some(x),
+        y: Some(20.0),
+        z: None,
+        rot: None,
+    };
+    // off by default: every move says its feed
+    let off = marlin();
+    assert!(!off.feed_only_when_changed);
+    let mut s = ready(&off, Faults::default());
+    s.move_to(&to(10.0), 6000.0).unwrap();
+    s.move_to(&to(30.0), 6000.0).unwrap();
+    assert!(moves_in_the_log(&s).iter().all(|l| l.contains(" F6000")));
+    // on: the second move leaves the feed out, a new feed is said, and a homing makes the session say it again
+    let on = DriverProfile::parse(&MARLIN.replace(
+        "feed_only_when_changed = no",
+        "feed_only_when_changed = yes",
+    ))
+    .unwrap();
+    assert!(on.feed_only_when_changed);
+    let mut s = ready(&on, Faults::default());
+    s.move_to(&to(10.0), 6000.0).unwrap();
+    s.move_to(&to(30.0), 6000.0).unwrap();
+    s.move_to(&to(50.0), 3000.0).unwrap();
+    s.home().unwrap();
+    s.move_to(&to(60.0), 3000.0).unwrap();
+    let moves = moves_in_the_log(&s);
+    assert_eq!(moves.len(), 4, "{moves:?}");
+    assert!(moves[0].ends_with(" F6000"), "{moves:?}");
+    assert!(!moves[1].contains(" F"), "{moves:?}");
+    assert!(moves[2].ends_with(" F3000"), "{moves:?}");
+    assert!(moves[3].ends_with(" F3000"), "{moves:?}");
+}
+
+#[test]
+fn the_feed_word_is_taken_off_only_when_it_is_the_one_the_controller_has() {
+    use eh3d_phoenix_pnp::gcodedriver::without_repeated_feed;
+    let mut last = None;
+    assert_eq!(
+        without_repeated_feed("G1 X1.000 F500", &mut last),
+        "G1 X1.000 F500"
+    );
+    assert_eq!(
+        without_repeated_feed("G1 X2.000 F500", &mut last),
+        "G1 X2.000"
+    );
+    assert_eq!(
+        without_repeated_feed("G1 X3.000 F900", &mut last),
+        "G1 X3.000 F900"
+    );
+    // a line with no feed, or with a word that only looks like one, is left alone
+    assert_eq!(without_repeated_feed("M400", &mut last), "M400");
+    assert_eq!(without_repeated_feed("G1 XF Fx", &mut last), "G1 XF Fx");
+    assert_eq!(last.as_deref(), Some("F900"));
+}

@@ -763,6 +763,7 @@ fn the_settings_are_written_and_read_back() {
         dock: "dock.version = 1\ndock.current = 1\n".to_string(),
         command_timeout_s: 90,
         panel: "attachments.max_mb = 8\n".to_string(),
+        keep_window_on_screen: false,
     };
     assert_eq!(UiSettings::parse(&s.to_text()), s);
 }
@@ -1870,4 +1871,169 @@ fn a_refused_fit_still_says_which_mark_is_off_and_every_mark_has_its_state() {
     assert!(ws.has_fit());
     assert!(!ws.fit_warnings.iter().any(|w| w.contains("over the")));
     let _ = std::fs::remove_dir_all(&dir);
+}
+
+#[test]
+fn a_window_outside_the_screen_is_brought_back() {
+    use eh3d_phoenix_pnp::gui::settings::{bring_inside, is_lost, Place, MIN_WINDOW};
+    let screen = (1920.0, 1080.0);
+    let at = |x: f32, y: f32, w: f32, h: f32| Place { x, y, w, h };
+    // a window on the screen, or on a monitor beside it, is left where it is
+    let here = at(100.0, 80.0, 1280.0, 800.0);
+    assert!(!is_lost(here, screen));
+    assert_eq!(bring_inside(here, screen), here);
+    let beside = at(1920.0, 0.0, 1280.0, 800.0);
+    assert!(!is_lost(beside, screen));
+    assert_eq!(bring_inside(beside, screen), beside);
+    // a window far away (a monitor that is gone) comes to the middle of the screen
+    for lost in [
+        at(9000.0, 100.0, 1280.0, 800.0),
+        at(-9000.0, 100.0, 1280.0, 800.0),
+        at(100.0, 9000.0, 1280.0, 800.0),
+        at(100.0, -9000.0, 1280.0, 800.0),
+        at(f32::NAN, 0.0, 1280.0, 800.0),
+    ] {
+        assert!(is_lost(lost, screen), "{lost:?}");
+        let back = bring_inside(lost, screen);
+        assert!(!is_lost(back, screen), "{back:?}");
+        assert!(back.x >= 0.0 && back.y >= 0.0, "{back:?}");
+        assert!(
+            back.x + back.w <= screen.0 && back.y + back.h <= screen.1,
+            "{back:?}"
+        );
+    }
+    // a window bigger than a small screen is made to fit it, and one that is too small is made to the least size
+    let big = bring_inside(at(9000.0, 0.0, 5000.0, 4000.0), (1366.0, 768.0));
+    assert_eq!((big.w, big.h), (1366.0, 768.0));
+    let tiny = bring_inside(at(9000.0, 0.0, 10.0, 10.0), screen);
+    assert_eq!((tiny.w, tiny.h), MIN_WINDOW);
+    // the setting that turns it off is read and written back, and is on by default
+    assert!(UiSettings::default().keep_window_on_screen);
+    let off = UiSettings::parse("keep_window_on_screen = no\n");
+    assert!(!off.keep_window_on_screen);
+    assert!(off.to_text().contains("keep_window_on_screen = no\n"));
+}
+
+#[test]
+fn a_package_is_copied_as_text() {
+    use eh3d_phoenix_pnp::catalog::MAX_PASTE_BYTES;
+    let mut c = Catalog::new();
+    c.add_packages("package,height_mm,tape_mm\nR0402,0.35,8\nSOIC-8,1.75,12\n")
+        .unwrap();
+    let text = c.copy_package("soic-8").unwrap();
+    assert!(text.starts_with("package,"), "{text}");
+    assert!(text.contains("SOIC-8"), "{text}");
+    assert!(!text.contains("R0402"), "{text}");
+    assert!(c.copy_package("nothing").is_none());
+    // pasted into another catalog it is the same package
+    let mut other = Catalog::new();
+    assert_eq!(
+        other.paste_packages(&text, false).unwrap(),
+        vec!["SOIC-8".to_string()]
+    );
+    assert_eq!(other.package("SOIC-8"), c.package("SOIC-8"));
+    // a package that already has a row keeps it unless the person says to replace it
+    other.set_package(
+        "SOIC-8",
+        PartProps {
+            height_mm: Some(9.0),
+            ..PartProps::default()
+        },
+    );
+    assert!(other.paste_packages(&text, false).unwrap().is_empty());
+    assert_eq!(other.package("SOIC-8").unwrap().height_mm, Some(9.0));
+    assert_eq!(other.paste_packages(&text, true).unwrap().len(), 1);
+    assert_eq!(other.package("SOIC-8").unwrap().height_mm, Some(1.75));
+    // a text that is not a table, a row that is not valid and a text that is too long change nothing
+    let before = other.clone();
+    assert!(other.paste_packages("hello", true).is_err());
+    assert!(other
+        .paste_packages("package,height_mm\nX,not a number\n", true)
+        .is_err());
+    assert!(other
+        .paste_packages(&"a".repeat(MAX_PASTE_BYTES + 1), true)
+        .is_err());
+    assert_eq!(other, before);
+}
+
+#[test]
+fn the_jog_keys_move_the_head_in_steps() {
+    use eh3d_phoenix_pnp::gcodedriver::DriverProfile;
+    use eh3d_phoenix_pnp::jogkeys::{target_after, Jog, JogPad, Key, DEFAULT_STEPS, MAX_STEP_MM};
+    // the keys do nothing until they are armed, and nothing while a text box has the keyboard
+    let mut pad = JogPad::default();
+    assert!(!pad.armed);
+    assert_eq!(pad.press(Key::Left, false), Jog::Nothing);
+    pad.armed = true;
+    assert_eq!(pad.press(Key::Left, true), Jog::Nothing);
+    assert_eq!(pad.step(), DEFAULT_STEPS[1]);
+    // the arrows move X and Y by the step, the page keys move Z
+    assert_eq!(
+        pad.press(Key::Left, false),
+        Jog::Move {
+            dx: -1.0,
+            dy: 0.0,
+            dz: 0.0
+        }
+    );
+    assert_eq!(
+        pad.press(Key::Up, false),
+        Jog::Move {
+            dx: 0.0,
+            dy: 1.0,
+            dz: 0.0
+        }
+    );
+    assert_eq!(
+        pad.press(Key::ZDown, false),
+        Jog::Move {
+            dx: 0.0,
+            dy: 0.0,
+            dz: -1.0
+        }
+    );
+    // the step goes up and down the list and stops at its ends
+    assert_eq!(pad.press(Key::Bigger, false), Jog::Step(10.0));
+    assert_eq!(pad.press(Key::Bigger, false), Jog::Nothing);
+    assert_eq!(pad.press(Key::Smaller, false), Jog::Step(1.0));
+    assert_eq!(pad.press(Key::Smaller, false), Jog::Step(0.1));
+    assert_eq!(pad.press(Key::Smaller, false), Jog::Nothing);
+    // the names of the keys
+    assert_eq!(Key::from_name(" PageUp "), Some(Key::ZUp));
+    assert_eq!(Key::from_name("enter"), None);
+    // the steps come from a setting, in order and within the limits
+    let own = JogPad::from_setting("0.05, 0.5, 5").unwrap();
+    assert_eq!(own.steps(), &[0.05, 0.5, 5.0]);
+    assert!(JogPad::from_setting("1, 0.5").is_err());
+    assert!(JogPad::from_setting("1, 1").is_err());
+    assert!(JogPad::from_setting("0").is_err());
+    assert!(JogPad::from_setting(&format!("{}", MAX_STEP_MM + 1.0)).is_err());
+    assert!(JogPad::from_setting("a").is_err());
+    assert!(JogPad::from_setting("").is_err());
+    assert!(JogPad::new(&[1.0; 0]).is_err());
+    assert!(!JogPad::new(&[2.0]).unwrap().armed);
+    // a jog gives a place with only the axes that move, and the driver refuses one outside its limits instead of cutting it
+    let p = DriverProfile::default();
+    let t = target_after(
+        (10.0, 10.0, 5.0),
+        Jog::Move {
+            dx: 1.0,
+            dy: 0.0,
+            dz: 0.0,
+        },
+    )
+    .unwrap();
+    assert_eq!((t.x, t.y, t.z), (Some(11.0), None, None));
+    assert!(p.move_line(&t, 1000.0).is_ok());
+    let out = target_after(
+        (10.0, 10.0, 5.0),
+        Jog::Move {
+            dx: -20.0,
+            dy: 0.0,
+            dz: 0.0,
+        },
+    )
+    .unwrap();
+    assert!(p.move_line(&out, 1000.0).is_err());
+    assert!(target_after((0.0, 0.0, 0.0), Jog::Step(1.0)).is_none());
 }

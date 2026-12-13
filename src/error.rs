@@ -130,10 +130,11 @@ pub enum Code {
     JobTraceBroken = 70,
     JobNoTables = 71,
     NotUtf8 = 72,
+    TooSlow = 73,
 }
 
 impl Code {
-    pub const ALL: [Code; 72] = [
+    pub const ALL: [Code; 73] = [
         Code::FileTooBig,
         Code::TooManyParts,
         Code::ConfigSyntax,
@@ -206,6 +207,7 @@ impl Code {
         Code::JobTraceBroken,
         Code::JobNoTables,
         Code::NotUtf8,
+        Code::TooSlow,
     ];
 
     pub fn number(self) -> u16 {
@@ -224,7 +226,7 @@ impl Code {
 }
 
 /// One row per code, in the order of `Code::ALL`; one column per language, in the order of `Lang::ALL`.
-static MESSAGES: [[&str; 8]; 72] = [
+static MESSAGES: [[&str; 8]; 73] = [
     [
         "The file is larger than the allowed size",
         "El archivo supera el tamaño permitido",
@@ -944,6 +946,16 @@ static MESSAGES: [[&str; 8]; 72] = [
         "ファイルは UTF-8 のテキストではありません（UTF-16 と Latin-1 は受け付けません）：UTF-8 で保存し直してください",
         "文件不是 UTF-8 文本（拒绝 UTF-16 和 Latin-1）：请重新另存为 UTF-8",
         "O ficheiro não é texto UTF-8 (UTF-16 e Latin-1 são recusados): guarde-o de novo em UTF-8",
+    ],
+    [
+        "Reading the file took longer than the time limit (read_max_ms): it was stopped",
+        "Leer el fichero tardó más que el límite de tiempo (read_max_ms): se detuvo",
+        "Das Lesen der Datei dauerte länger als das Zeitlimit (read_max_ms): es wurde abgebrochen",
+        "La lecture du fichier a dépassé la limite de temps (read_max_ms) : elle a été arrêtée",
+        "La lettura del file ha superato il limite di tempo (read_max_ms): è stata interrotta",
+        "ファイルの読み取りが時間制限（read_max_ms）を超えたため、中止しました",
+        "读取文件超过了时间限制（read_max_ms）：已中止",
+        "A leitura do ficheiro demorou mais do que o limite de tempo (read_max_ms): foi interrompida",
     ],
 ];
 

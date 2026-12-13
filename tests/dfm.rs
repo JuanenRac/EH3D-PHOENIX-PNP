@@ -599,3 +599,57 @@ fn the_settings_of_the_stencil_are_keys_with_the_figures_of_the_guides() {
     assert_eq!(e.code, Code::ConfigOutOfRange);
     assert!(e.to_string().contains("stencil_thickness_mm"));
 }
+
+#[test]
+fn the_apertures_are_read_from_a_gerber_file() {
+    use eh3d_phoenix_pnp::gerberpaste::{parse, MAX_GERBER_BYTES};
+    let layer = "G04 paste layer*\n%FSLAX24Y24*%\n%MOMM*%\n%ADD10C,0.5*%\n%ADD11R,0.6X0.5*%\n%ADD12O,1.2X0.4*%\n%ADD13P,1.0X6*%\nD10*\nX10000Y20000D03*\nD11*\nX15000Y20000D03*\nX20000D03*\nD12*\nX-5000Y-2500D03*\nD13*\nX0Y0D03*\nG01*\nX0Y0D02*\nX50000Y0D01*\nM02*\n";
+    let g = parse(layer, 0.12).unwrap();
+    // a circle, a rectangle twice (the second flash keeps the Y of the first) and an obround; the polygon is counted and left out, and the line is not an opening
+    assert_eq!(g.apertures.len(), 4);
+    assert_eq!(g.skipped, 1);
+    let a = &g.apertures;
+    assert_eq!((a[0].x, a[0].y, a[0].w, a[0].h), (1.0, 2.0, 0.5, 0.5));
+    assert_eq!((a[1].x, a[1].y, a[1].w, a[1].h), (1.5, 2.0, 0.6, 0.5));
+    assert_eq!((a[2].x, a[2].y, a[2].w, a[2].h), (2.0, 2.0, 0.6, 0.5));
+    assert_eq!((a[3].x, a[3].y, a[3].w, a[3].h), (-0.5, -0.25, 1.2, 0.4));
+    assert_eq!(a[0].id, "paste1");
+    assert!(a.iter().all(|p| p.kind == "pad" && p.reduction == 0.0));
+    assert!(a.iter().all(|p| p.area_ratio == area_ratio(p.w, p.h, 0.12)));
+    // inches are turned into millimetres
+    let inch = "%FSLAX24Y24*%\n%MOIN*%\n%ADD10C,0.02*%\nD10*\nX10000Y10000D03*\nM02*\n";
+    let i = parse(inch, 0.12).unwrap();
+    assert_eq!((i.apertures[0].x, i.apertures[0].w), (25.4, 0.508));
+    // what cannot be read is refused with its reason
+    for (what, text) in [
+        ("trailing zeros", "%FSTAX24Y24*%\n%MOMM*%\n"),
+        ("incremental", "%FSLIX24Y24*%\n%MOMM*%\n"),
+        ("a bad unit", "%FSLAX24Y24*%\n%MOFT*%\n"),
+        ("no format", "%MOMM*%\n%ADD10C,0.5*%\nD10*\nX1Y1D03*\n"),
+        ("no aperture", "%FSLAX24Y24*%\n%MOMM*%\nX1Y1D03*\n"),
+        (
+            "an undefined aperture",
+            "%FSLAX24Y24*%\n%MOMM*%\nD42*\nX1Y1D03*\n",
+        ),
+        ("a size of zero", "%FSLAX24Y24*%\n%MOMM*%\n%ADD10C,0*%\n"),
+        (
+            "a rectangle with one size",
+            "%FSLAX24Y24*%\n%MOMM*%\n%ADD10R,1*%\n",
+        ),
+        (
+            "an aperture under 10",
+            "%FSLAX24Y24*%\n%MOMM*%\n%ADD5C,1*%\n",
+        ),
+    ] {
+        assert!(parse(text, 0.12).is_err(), "{what}");
+    }
+    assert!(parse(layer, 0.0).is_err());
+    assert!(parse(layer, f64::NAN).is_err());
+    assert!(parse(&" ".repeat(MAX_GERBER_BYTES + 1), 0.12).is_err());
+    // text that is not a Gerber file gives no openings and never a panic
+    assert!(parse("", 0.12).unwrap().apertures.is_empty());
+    assert!(parse("%%%*\u{1f4a5}*%%\u{e9}G\u{e9}*", 0.12)
+        .unwrap()
+        .apertures
+        .is_empty());
+}

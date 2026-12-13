@@ -18,7 +18,7 @@
 
 ---
 
-**Honesty check - what actually runs today:** a Rust library and a command line program (`phoenix-pnp`) with 2213 tests that run on a computer: reads the position file of a board, gives each part its feeder (with priorities, trays and strips), reads the settings of the machine from a file, plans the order of the placements for a head with up to six nozzles (ranks, nozzle tips, angle limits, time of the moves, panels), writes a load sheet and, on a simulated machine, carries the plan out step by step with injected failures. It also has a window (built with `--features gui`) whose logic is tested without a screen; the drawing itself is not covered by tests, and although the program takes pictures of its own window (`--shot`), no person has reviewed the drawing on a screen. It does not drive any machine: it has not been tried on a machine and it has not been checked against a collection of real files.
+**Honesty check - what actually runs today:** a Rust library and a command line program (`phoenix-pnp`) with 2231 tests that run on a computer: reads the position file of a board, gives each part its feeder (with priorities, trays and strips), reads the settings of the machine from a file, plans the order of the placements for a head with up to six nozzles (ranks, nozzle tips, angle limits, time of the moves, panels), writes a load sheet and, on a simulated machine, carries the plan out step by step with injected failures. It also has a window (built with `--features gui`) whose logic is tested without a screen; the drawing itself is not covered by tests, and although the program takes pictures of its own window (`--shot`), no person has reviewed the drawing on a screen. It does not drive any machine: it has not been tried on a machine and it has not been checked against a collection of real files.
 
 ---
 
@@ -31,7 +31,7 @@
 |---|---|
 | Version | `0.2.0` |
 | Maturity | Scaffolding |
-| Tests | 2213 |
+| Tests | 2231 |
 | Stack | Rust |
 | On real hardware | Not tried: nothing here has run on a machine |
 
@@ -47,7 +47,7 @@ Each line is one part of this repository and the light says how far it is today.
 |---|---|---|
 | Core | 🟡 | reads the position file of a board, gives each part its feeder (priority, tray, strip), plans the order of the placements for a head with up to six nozzles with ranks, nozzle tips, angle limits and the time of the moves, plans panels and writes the load sheet; tested on a computer with normal and damaged input, not with a collection of real files. |
 | Command line | 🟡 | `phoenix-pnp` runs the same functions as the library (`parts`, `check`, `plan`, `schedule`, `preflight`, `simulate`, `loadsheet`, `config-check`, `check-bottom`, `tables-check`, `recipe-check`, `import-centroid`, `vision-test`) and prints the result; every error comes back as a message with its `PHOENIX-PNP-NNN` code and a non-zero exit code. |
-| Tests | 🟡 | 2213 tests pass (`cargo test`), with normal cases, edge cases, damaged input and small generated cases. |
+| Tests | 🟡 | 2231 tests pass (`cargo test`), with normal cases, edge cases, damaged input and small generated cases. |
 | Machine configuration | 🟡 | a `key = value` file with a version, a validator that names the line, and the safety limits (travel of Z, limits of X and Y, retries, nozzle angles); the values have not been compared with a real machine. |
 | Simulator and job | 🟡 | a virtual clock, failures injected by chance (with a seed) or at a chosen place, retries, the policies alert and defer, feeders that switch off after repeated faults, pause, step by step, and a saved state to resume from; it only simulates, nothing has driven a machine. |
 | Security | 🟡 | Plain safe Rust (`forbid(unsafe_code)`): nothing panics on the files it is given and a bad value is an error with its reason; no independent review. |
@@ -101,6 +101,7 @@ Each line is one part of this repository and the light says how far it is today.
 * **Which fiducial is off** (`src/fidcheck.rs`, `src/gui/workspace.rs`, `src/gui/tables.rs`): when the measured marks of a panel are used, the window works out the residual of every mark (also when the fit is refused, so that the person can see why), the only mark that, left out, brings all the others within `fiducial_max_residual_mm`, and the turn, the scales and the shear against their limits. The table of fiducials marks a mark over the limit with `!` and the one that does not agree with `?` and the panel lists the warnings in words (also in the log); `fidcheck::analyze_marks`, `fidcheck::warnings` and `fidcheck::residual_table` give the same to the command `fiducial-check` and to the Fiducial check tool.
 * **Queue of jobs** (`src/queue.rs`, `src/cmd_queue.rs`): several boards or panels one after the other. `phoenix-pnp queue-add QUEUE NAME SOURCE FEEDERS [--panel] [--boards N]` puts a job in a small CSV that survives the program stopping (it is written to a temporary file and moved into place, the file it replaces is kept as `PATH.prev`, and the last line holds a checksum, so a file that was cut or changed by hand is refused); `queue-status [--check]` lists the jobs and what became of each (pending, running, done, failed, skipped) and with `--check` plans the ones still to be made; `queue-edit` skips, resets, revokes the confirmation of or takes out a job; `queue-run` makes the jobs one board at a time on the simulated machine and writes the queue after every board. Nothing runs without a confirmation: with `queue_confirm` on (the default) a job runs only after `queue-confirm` recorded the identity of its plan (the plan and the text of the files it was made from), and a change to a file voids it; `queue_stop_on_failure` (default on) stops the queue at the first job that fails. A second `queue-run` on the same queue is refused while a `.lock` file is there. The Queue tool of the Tools tab does all of this with buttons. New error code `PHOENIX-PNP-060`.
 * **Text in UTF-8 only** (`src/parts.rs`): every table and settings file that the commands and the window read (positions, feeders, packages, BOMs, panels, measured marks) must be UTF-8; the byte order mark of UTF-8 is taken off, and the reports of the commands (the text of `preflight` and of the report of `simulate`, its JSON and CSV, `bom-feeders` and `variant-build`) tell it with the notice `utf8_bom_removed`, once for each file, in the eight languages; the window says nothing. A file saved in UTF-16 or Latin-1 is refused with `PHOENIX-PNP-072` (a CSV saved that way has to be saved again as UTF-8), and a tool of the Tools tab that reads a file refuses what is not UTF-8 text in the same way.
+* **A time limit for every reading** (`src/parts.rs`, `read_max_ms` of the configuration): the reading of a table of positions, feeders or a BOM, of a footprint of KiCad or of a Gerber paste layer that takes longer than `read_max_ms` (10000 ms by default, from 100 to 600000) stops with `PHOENIX-PNP-073` instead of holding the program; with the size of the file and `max_parts` it bounds the time and the memory of one reading. Tests with damaged files and huge numbers from a fixed seed (`tests/hostile.rs`) run on the readers, also with the overflow checks of the release profile (`cargo test --profile release-checked --test hostile`).
 * **Correcting the lens** (`src/camera.rs`, `src/sim.rs`): with `camera_correct_lens = on` the camera takes the bending of the lens (`camera_lens_k1`, as `camera-pattern` finds it) out of what it sees, so the readings of the align step are those of a lens that bends nothing; `CameraModel::to_machine_corrected` and `read_corrected` do it by inverting `d * (1 + k1 * d * d)`. Off (the default) leaves the bending in the readings. `camera_units_per_px` should then be the true size of a pixel, as `camera-pattern` gives it.
 * **Queue paths from the queue's folder** (`src/queue.rs`, `src/cmd_queue.rs`): with `queue_relative_paths = on` (or `queue-add --relative`) the files of a job that are in the folder of the queue file, or below it, are kept as paths from that folder, so the folder can be moved or shared; `queue-status`, `queue-confirm` and `queue-run` take them back from the folder of the queue, whatever folder they run from. Off (the default) keeps absolute paths; both run the same and give the same plan identity.
 * **The queue with buttons** (`src/gui/queuetab.rs`, `src/gui/window.rs`): the Queue tool of the Tools tab reads a queue file as a list of jobs and has buttons to add a job (a form checked in the language of the window), check the plans, confirm the plan of the selected job, revoke the confirmation, skip, reset, take out and run. Each button runs the command of the same name as the program beside the window, so the window and the command line plan, confirm and run in one way (same plan identity, same lock). The first press of Run only asks (`queue_gui_ask_run`, default on); the second starts the run on the simulated machine, in the background, with a Stop button.
@@ -442,6 +443,7 @@ The tables of packages and parts (`--packages`, `--catalog`) are CSV files in wh
 | `PHOENIX-PNP-070` | The trace of the job is not complete: a feeder that gives parts has no lot in the table of lots: the job is not started |
 | `PHOENIX-PNP-071` | The job was given no table of packages or of parts (--packages or --catalog), so the height and the footprint of its parts are not known: the job is not started |
 | `PHOENIX-PNP-072` | The file is not UTF-8 text (UTF-16 and Latin-1 are refused): save it again as UTF-8 |
+| `PHOENIX-PNP-073` | Reading the file took longer than the time limit (`read_max_ms`): it was stopped |
 
 ## 🚀 Quick start
 
@@ -482,7 +484,7 @@ The last line opens the window; so does `phoenix-pnp` with no command when it wa
 
 ## 🧪 Testing
 
-The suite has 2213 tests (`cargo test`, run on Windows and Linux in the CI). They check the normal cases, the edge cases and damaged input: empty files, garbage and cut files never panic. Small generated cases (from a fixed seed, so they give the same numbers on every run) check that the plan does not depend on the order of the files, that a walk is never made longer, that a job saved and resumed anywhere ends as the one that never stopped, and that lengths and angles convert back and forth. The CI also runs `cargo fmt --check`, `cargo clippy` with warnings as errors and `python -I tools/ci_validate.py`.
+The suite has 2231 tests (`cargo test`, run on Windows and Linux in the CI). They check the normal cases, the edge cases and damaged input: empty files, garbage and cut files never panic. Small generated cases (from a fixed seed, so they give the same numbers on every run) check that the plan does not depend on the order of the files, that a walk is never made longer, that a job saved and resumed anywhere ends as the one that never stopped, and that lengths and angles convert back and forth. The CI also runs `cargo fmt --check`, `cargo clippy` with warnings as errors and `python -I tools/ci_validate.py`.
 
 ## 🏗️ Build & Release
 
@@ -588,6 +590,7 @@ EH3D-PHOENIX-PNP/
 │   ├── gui/wizard.rs                            the guide of five steps from nothing to a simulated job
 │   ├── gui/workspace.rs                         the files that were loaded, the plan and the edits, without a window
 │   ├── gui_main.rs                              the window as a program of its own, without a console on Windows
+│   ├── gerberpaste.rs                           the openings of the paste layer of a Gerber file
 │   ├── heads.rs                                 several heads: reach, sharing out the parts, waits for a feeder
 │   ├── headsplit.rs                             several heads on one board and one row of feeders: bands against whole feeders, waits
 │   ├── heightmap.rs                             the height of a bent board from a grid of measured points
@@ -600,6 +603,7 @@ EH3D-PHOENIX-PNP/
 │   ├── jlcpcb.rs                                the placement list and the bill of materials in the shape that assembly houses ask for
 │   ├── job.rs                                   the job: steps, pause, retries, policies, statistics and saved state
 │   ├── jobdiff.rs                               what differs between two jobs in files, part by part and in the plan as a whole
+│   ├── jogkeys.rs                               jogging the head with the keys, in steps
 │   ├── journal.rs                               the journal of a simulated job: a row for every step, with how it ended
 │   ├── kicadmod.rs                              the size of the body of a package, read from a footprint file of KiCad
 │   ├── learn.rs                                 the offset of the placement of each package, learned from readings
@@ -611,6 +615,7 @@ EH3D-PHOENIX-PNP/
 │   ├── machsheet.rs                             the specification sheet of the machine; what is not measured says so
 │   ├── main.rs                                  the command line, and the entry of the window when it runs with no command
 │   ├── marks.rs                                 marks of two levels: the parts that are marks, the fit of a panel and of each board
+│   ├── mechcheck.rs                             the mechanical checks of the setup sheet, before the software is blamed
 │   ├── model.rs                                 the parts of a machine as traits: machine, nozzle, feeder, actuator, camera, driver
 │   ├── motion.rs                                the time a move takes, with acceleration and jerk
 │   ├── msg8.rs                                  texts in the eight languages: a row of eight strings with places to fill in
@@ -638,6 +643,7 @@ EH3D-PHOENIX-PNP/
 │   ├── queue.rs                                 the queue of jobs: the file with its checksum, states, the gate of the confirmation
 │   ├── queuestock.rs                            whether the feeders last for the jobs of a queue, and where a reel runs out
 │   ├── recipe.rs                                the recipe of a job: its file, its steps and the parameters by package, feeder and tip
+│   ├── reelcode.rs                              the code on a reel label, read into its fields
 │   ├── refill.rs                                the table of feeders after reels are changed: the new count and the first place of a strip
 │   ├── rejects.rs                               the rejected parts of a run by reason, package, feeder and reference, in Pareto order
 │   ├── reorient.rs                              a table of parts turned, flipped or moved as a whole, keeping the distances
@@ -726,6 +732,7 @@ EH3D-PHOENIX-PNP/
 │   ├── helpdemo.rs                              tests that run every example of the help and check the exit codes it promises
 │   ├── homingmode.rs                            tests of homing without end switches: the mode, the sensitivities, the order
 │   ├── hooks.rs                                 tests of the hooks: off by default, the rules, the events, the calls, running, simulate --hooks
+│   ├── hostile.rs                               tests with hostile files from a fixed seed and the time limit of a reading
 │   ├── hotspots.rs                              tests of the trouble spots of the runs: failed picks, switched off, the order, the command
 │   ├── import.rs                                tests of the import: formats, units, bottom side, DNP, ranges, errors with their line
 │   ├── importcli.rs                             tests of import-openpnp, assist, align-iterate, vacuum-calibrate and test-board-gen
@@ -888,10 +895,13 @@ EH3D-PHOENIX-PNP/
 ├── docs/
 │   ├── architecture.json                        data of the Architecture picture
 │   ├── COMMON_REQUESTS.md                       what this program asked of the common client and where it stands now
+│   ├── DESIGN_GUIDE.md                          what a placing machine asks for
 │   ├── NOT_YET.md                               good ideas that are left out of this version, with why and when
 │   ├── REQUIREMENTS.md                          the register of requirements: state, evidence and the test of each
 │   ├── SCOPE.md                                 what the program is for, what it will not do and what it never decides
 │   ├── STATUS.md                                what exists, what is missing and what is still open
+│   ├── TRAINING_PLAN.md                         six lessons from the files to a job
+│   ├── tutorials/                               the first tutorial in eight languages
 │   ├── structure.json                           data of the Repository Structure picture
 │   ├── eh3d-project.md                          the .eh3d project and the branch pnp
 │   └── windows-console.md                       why the window is a program of its own on Windows
@@ -944,6 +954,8 @@ README and texts exist in English, Spanish, French, Italian, German, Chinese, Ja
 * [Requirements](docs/REQUIREMENTS.md): the register of capabilities, the state of each and the test that shows it.
 * [Status](docs/STATUS.md): what exists, what is missing and what is still open.
 * [Not yet](docs/NOT_YET.md): good ideas that are left out of this version.
+* [Design guide](docs/DESIGN_GUIDE.md): what a machine for placing parts asks for that a printer and a mill do not.
+* [Training plan](docs/TRAINING_PLAN.md) and [first tutorial](docs/tutorials/TUTORIAL.md): six lessons; the first is written out in the eight languages.
 * [Rules for changing the repository](AGENTS.md): the rules for anyone who changes the repository.
 * [Architecture and structure data](docs/architecture.json): the data the two pictures are drawn from.
 * [Why the window is a program of its own on Windows](docs/windows-console.md)
