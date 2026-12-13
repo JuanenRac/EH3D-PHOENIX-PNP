@@ -53,6 +53,7 @@ struct Reader<'a> {
     bytes: &'a [u8],
     at: usize,
     nodes: usize,
+    clock: crate::parts::ReadClock,
 }
 
 impl Reader<'_> {
@@ -64,6 +65,7 @@ impl Reader<'_> {
 
     fn count(&mut self) -> Result<(), PnpError> {
         self.nodes += 1;
+        self.clock.check()?;
         if self.nodes > MAX_NODES {
             return Err(bad(format!(
                 "the footprint has more than {MAX_NODES} items"
@@ -159,6 +161,7 @@ fn parse_tree(text: &str) -> Result<Vec<Node>, PnpError> {
         bytes,
         at: 0,
         nodes: 0,
+        clock: crate::parts::ReadClock::start(),
     };
     r.blank();
     if r.bytes.get(r.at) != Some(&b'(') {
@@ -235,6 +238,81 @@ pub enum BodySource {
     Courtyard,
 }
 
+/// The shape of a pad, as KiCad names it.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum PadShape {
+    Circle,
+    Rect,
+    Oval,
+    RoundRect,
+    Trapezoid,
+    /// A pad drawn as a polygon, or a shape this reader does not know: it is drawn as its box.
+    Custom,
+}
+
+impl PadShape {
+    fn from_word(word: &str) -> PadShape {
+        match word {
+            "circle" => PadShape::Circle,
+            "rect" => PadShape::Rect,
+            "oval" => PadShape::Oval,
+            "roundrect" => PadShape::RoundRect,
+            "trapezoid" => PadShape::Trapezoid,
+            _ => PadShape::Custom,
+        }
+    }
+}
+
+/// A pad of a footprint, for the picture of a part: its name, shape, centre, size and the turn of the pad, in millimetres and degrees.
+#[derive(Debug, Clone, PartialEq)]
+pub struct Pad {
+    pub name: String,
+    pub shape: PadShape,
+    pub x: f64,
+    pub y: f64,
+    pub width_mm: f64,
+    pub height_mm: f64,
+    pub rotation_deg: f64,
+}
+
+/// The most pads whose shape is kept (every pad is counted in `Footprint::pads`).
+pub const MAX_PAD_SHAPES: usize = 2000;
+
+/// The shape of a pad from the items of its `(pad ...)`; none when it has no place or no usable size (the pad is then only counted).
+fn pad_of(items: &[Node]) -> Option<Pad> {
+    let name = items.first().and_then(Node::text)?.to_string();
+    let shape = items
+        .iter()
+        .skip(2)
+        .find_map(|n| match n {
+            Node::Word(w) => Some(PadShape::from_word(w)),
+            _ => None,
+        })
+        .unwrap_or(PadShape::Custom);
+    let at = child(items, "at")?;
+    let size = child(items, "size")?;
+    let x = number(at.first(), "at").ok()?;
+    let y = number(at.get(1), "at").ok()?;
+    let rotation_deg = match at.get(2) {
+        Some(n) => number(Some(n), "at").ok()?,
+        None => 0.0,
+    };
+    let width_mm = number(size.first(), "size").ok()?;
+    let height_mm = number(size.get(1), "size").ok().unwrap_or(width_mm);
+    if width_mm <= 0.0 || height_mm <= 0.0 {
+        return None;
+    }
+    Some(Pad {
+        name,
+        shape,
+        x,
+        y,
+        width_mm,
+        height_mm,
+        rotation_deg,
+    })
+}
+
 /// What was read from a footprint.
 #[derive(Debug, Clone, PartialEq)]
 pub struct Footprint {
@@ -245,6 +323,8 @@ pub struct Footprint {
     pub source: BodySource,
     /// How many pads it has.
     pub pads: usize,
+    /// The pads that have a place and a size, with their shape, for the picture of a part; at most `MAX_PAD_SHAPES`. The footprint does not say which pad is pin 1 of a part.
+    pub pad_list: Vec<Pad>,
 }
 
 fn layer_of(items: &[Node]) -> Option<&str> {
@@ -338,6 +418,7 @@ pub fn parse_footprint(text: &str) -> Result<Footprint, PnpError> {
     }
     let (mut fab, mut yard) = (Bounds::default(), Bounds::default());
     let mut pads = 0usize;
+    let mut pad_list: Vec<Pad> = Vec::new();
     for n in &root[2..] {
         let Node::List(l) = n else { continue };
         let Some(kind) = l.first().and_then(Node::text) else {
@@ -345,6 +426,11 @@ pub fn parse_footprint(text: &str) -> Result<Footprint, PnpError> {
         };
         if kind == "pad" {
             pads += 1;
+            if pad_list.len() < MAX_PAD_SHAPES {
+                if let Some(p) = pad_of(&l[1..]) {
+                    pad_list.push(p);
+                }
+            }
             continue;
         }
         if !kind.starts_with("fp_") {
@@ -378,6 +464,7 @@ pub fn parse_footprint(text: &str) -> Result<Footprint, PnpError> {
         body_short_mm: round3(short),
         source,
         pads,
+        pad_list,
     })
 }
 

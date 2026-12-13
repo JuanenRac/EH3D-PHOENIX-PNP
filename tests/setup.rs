@@ -552,3 +552,34 @@ fn the_tool_of_the_tools_tab_gives_the_summary_and_writes_the_sheet() {
     assert!(Tool::Setup.reads_text());
     let _ = std::fs::remove_dir_all(&dir);
 }
+
+#[test]
+fn the_set_up_lists_the_mechanical_checks() {
+    use eh3d_phoenix_pnp::mechcheck::{lines, CHECKS, TITLE};
+    let s = sheet_of(FEEDERS, "", Some(Side::Top), 1, None, None);
+    assert_eq!(CHECKS.len(), 10);
+    for lang in Lang::ALL {
+        let t = s.text(lang);
+        let heading = TITLE[Lang::ALL.iter().position(|l| *l == lang).unwrap()];
+        assert!(t.contains(heading), "{lang:?}: {t}");
+        let listed = lines(lang);
+        assert_eq!(listed.len(), 10);
+        for line in &listed {
+            assert!(t.contains(line.as_str()), "{lang:?}: {line}");
+        }
+        // the checks come before the last line that says whether the sheet is ready
+        assert!(t.find(heading).unwrap() < t.rfind('\n').unwrap());
+    }
+    // every check is said in every language, and not with the words of the English one
+    for (i, row) in CHECKS.iter().enumerate() {
+        assert!(row.iter().all(|c| c.chars().count() > 10), "check {i}");
+        for other in &row[1..] {
+            assert_ne!(*other, row[0], "check {i}");
+        }
+    }
+    assert!(TITLE.iter().all(|t| !t.is_empty()));
+    // the English sheet names the first and the last of the checks
+    let en = s.text(Lang::En);
+    assert!(en.contains("1. The belts are tight"));
+    assert!(en.contains("10. The feeders are seated"));
+}

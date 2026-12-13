@@ -814,3 +814,38 @@ fn the_command_of_the_shots_says_where_each_picture_is_and_ends_with_2_over_the_
     assert_eq!(run(&["0", "1"]).0, 1);
     assert_eq!(run(&["1", "x"]).0, 1);
 }
+
+#[test]
+fn a_code_on_a_reel_is_read() {
+    use eh3d_phoenix_pnp::reelcode::{parse, MAX_CODE_BYTES, MAX_QUANTITY};
+    let text = "[)>\u{1e}06\u{1d}Pcustomer-7\u{1d}1PRC0603FR-0710KL\u{1d}30P311-10.0KHRCT-ND\u{1d}Q4000\u{1d}1T1234567\u{1d}10D2412\u{1d}4LCN\u{1e}\u{4}";
+    let c = parse(text).unwrap();
+    assert!(c.structured);
+    assert_eq!(c.maker_part.as_deref(), Some("RC0603FR-0710KL"));
+    assert_eq!(c.customer_part.as_deref(), Some("customer-7"));
+    assert_eq!(c.seller_part.as_deref(), Some("311-10.0KHRCT-ND"));
+    assert_eq!(c.quantity, Some(4000));
+    assert_eq!(c.lot.as_deref(), Some("1234567"));
+    assert_eq!(c.date_code.as_deref(), Some("2412"));
+    assert_eq!(c.country.as_deref(), Some("CN"));
+    // the part is found by any of its numbers, with no regard to case
+    assert!(c.is_part("rc0603fr-0710kl"));
+    assert!(c.is_part("CUSTOMER-7"));
+    assert!(!c.is_part("RC0603FR-0710KX"));
+    assert!(!c.is_part(" "));
+    // a text that is only a part number is the part of the maker
+    let plain = parse("  C25804\n").unwrap();
+    assert!(!plain.structured);
+    assert_eq!(plain.maker_part.as_deref(), Some("C25804"));
+    assert_eq!(plain.quantity, None);
+    // what is not a code is refused with its reason, and nothing is taken from it
+    assert!(parse("").is_err());
+    assert!(parse("two words").is_err());
+    assert!(parse("[)>\u{1e}06\u{1d}Q10").is_err());
+    assert!(parse("[)>\u{1e}06\u{1d}1PX\u{1d}Qmany").is_err());
+    assert!(parse("[)>\u{1e}06\u{1d}1PX\u{1d}Q0").is_err());
+    assert!(parse(&format!("[)>\u{1e}06\u{1d}1PX\u{1d}Q{}", MAX_QUANTITY + 1)).is_err());
+    assert!(parse(&format!("P{}", "a".repeat(MAX_CODE_BYTES))).is_err());
+    let many = (0..41).map(|i| format!("\u{1d}Z{i}")).collect::<String>();
+    assert!(parse(&format!("[)>\u{1e}06\u{1d}1PX{many}")).is_err());
+}

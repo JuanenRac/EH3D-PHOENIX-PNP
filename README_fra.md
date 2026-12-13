@@ -18,7 +18,7 @@
 
 ---
 
-**Vérification d'honnêteté - ce qui fonctionne aujourd'hui :** une bibliothèque Rust et un programme en ligne de commande (`phoenix-pnp`) avec 2213 tests qui s'exécutent sur un ordinateur : lit le fichier de positions d'une carte, donne à chaque composant son alimentateur (avec des priorités, des plateaux et des bandes), lit les réglages de la machine dans un fichier, planifie l'ordre de pose pour une tête de jusqu'à six buses (rangs, pointes de buse, limites d'angle, temps des déplacements, panneaux), écrit une feuille de chargement et, sur une machine simulée, exécute le plan pas à pas avec des pannes injectées. Il a aussi une fenêtre (construite avec `--features gui`) dont la logique est testée sans écran ; le dessin lui-même n'est pas couvert par des tests et, bien que le programme prenne des captures de sa propre fenêtre (`--shot`), aucune personne n'a vérifié le dessin sur un écran. Il ne pilote aucune machine : il n'a pas été essayé sur une machine et il n'a pas été vérifié avec une collection de fichiers réels.
+**Vérification d'honnêteté - ce qui fonctionne aujourd'hui :** une bibliothèque Rust et un programme en ligne de commande (`phoenix-pnp`) avec 2231 tests qui s'exécutent sur un ordinateur : lit le fichier de positions d'une carte, donne à chaque composant son alimentateur (avec des priorités, des plateaux et des bandes), lit les réglages de la machine dans un fichier, planifie l'ordre de pose pour une tête de jusqu'à six buses (rangs, pointes de buse, limites d'angle, temps des déplacements, panneaux), écrit une feuille de chargement et, sur une machine simulée, exécute le plan pas à pas avec des pannes injectées. Il a aussi une fenêtre (construite avec `--features gui`) dont la logique est testée sans écran ; le dessin lui-même n'est pas couvert par des tests et, bien que le programme prenne des captures de sa propre fenêtre (`--shot`), aucune personne n'a vérifié le dessin sur un écran. Il ne pilote aucune machine : il n'a pas été essayé sur une machine et il n'a pas été vérifié avec une collection de fichiers réels.
 
 ---
 
@@ -31,7 +31,7 @@
 |---|---|
 | Version | `0.2.0` |
 | Maturité | Échafaudage |
-| Tests | 2213 |
+| Tests | 2231 |
 | Pile technique | Rust |
 | Sur du matériel réel | Non essayé : rien ici n'a fonctionné sur une machine |
 
@@ -47,7 +47,7 @@ Chaque ligne est une partie de ce dépôt et le feu dit où elle en est aujourd'
 |---|---|---|
 | Cœur | 🟡 | lit le fichier de positions d'une carte, donne à chaque composant son alimentateur (priorité, plateau, bande), planifie l'ordre de pose pour une tête de jusqu'à six buses avec des rangs, des pointes de buse, des limites d'angle et le temps des déplacements, planifie des panneaux et écrit la feuille de chargement ; testé sur un ordinateur avec des entrées normales et abîmées, pas avec une collection de fichiers réels. |
 | Ligne de commande | 🟡 | `phoenix-pnp` exécute les mêmes fonctions que la bibliothèque (`parts`, `check`, `plan`, `schedule`, `preflight`, `simulate`, `loadsheet`, `config-check`, `check-bottom`, `tables-check`, `recipe-check`, `import-centroid`, `vision-test`) et affiche le résultat ; chaque erreur revient comme un message avec son code `PHOENIX-PNP-NNN` et un code de sortie non nul. |
-| Tests | 🟡 | 2213 tests passent (`cargo test`), avec des cas normaux, des cas limites, des entrées abîmées et de petits cas générés. |
+| Tests | 🟡 | 2231 tests passent (`cargo test`), avec des cas normaux, des cas limites, des entrées abîmées et de petits cas générés. |
 | Configuration de la machine | 🟡 | un fichier `clé = valeur` avec une version, un validateur qui nomme la ligne et les limites de sécurité (course de Z, limites de X et Y, nouvelles tentatives, angles de buse) ; les valeurs n'ont pas été comparées à une machine réelle. |
 | Simulateur et travail | 🟡 | une horloge virtuelle, des pannes injectées au hasard (avec une graine) ou à un endroit choisi, des nouvelles tentatives, les politiques alerte et report, des alimentateurs qui s'éteignent après des pannes répétées, pause, pas à pas et un état enregistré pour reprendre ; il ne fait que simuler, rien n'a piloté une machine. |
 | Sécurité | 🟡 | Rust sûr et simple (`forbid(unsafe_code)`) : rien ne panique sur les fichiers reçus et une mauvaise valeur est une erreur avec sa raison ; pas de revue indépendante. |
@@ -101,6 +101,7 @@ Chaque ligne est une partie de ce dépôt et le feu dit où elle en est aujourd'
 * **Quel repère est en défaut** (`src/fidcheck.rs`, `src/gui/workspace.rs`, `src/gui/tables.rs`) : quand les repères mesurés d'un panneau sont utilisés, la fenêtre calcule le résidu de chaque repère (même quand l'ajustement est refusé, pour qu'on voie pourquoi), le seul repère qui, écarté, ramène tous les autres sous `fiducial_max_residual_mm`, et la rotation, les échelles et le cisaillement face à leurs limites. Le tableau des repères marque d'un `!` un repère au-delà de la limite et d'un `?` celui qui ne concorde pas, et le panneau liste les avertissements en toutes lettres (aussi dans le journal) ; `fidcheck::analyze_marks`, `fidcheck::warnings` et `fidcheck::residual_table` donnent la même chose à la commande `fiducial-check` et à l'outil de contrôle des repères.
 * **File de travaux** (`src/queue.rs`, `src/cmd_queue.rs`) : plusieurs cartes ou panneaux l'un après l'autre. `phoenix-pnp queue-add FILE NOM SOURCE ALIMENTATEURS [--panel] [--boards N]` met un travail dans un petit CSV qui survit à l'arrêt du programme (il est écrit dans un fichier temporaire puis déplacé à sa place, le fichier remplacé est gardé en `CHEMIN.prev`, et la dernière ligne porte une somme de contrôle, de sorte qu'un fichier coupé ou modifié à la main est refusé) ; `queue-status [--check]` liste les travaux et ce qu'est devenu chacun (pending, running, done, failed, skipped) et, avec `--check`, planifie ceux qui restent à faire ; `queue-edit` saute, remet à zéro, retire la confirmation d'un travail ou l'enlève ; `queue-run` fait les travaux carte par carte sur la machine simulée et écrit la file après chaque carte. Rien ne s'exécute sans confirmation : avec `queue_confirm` activé (par défaut) un travail ne s'exécute qu'après que `queue-confirm` a enregistré l'identité de son plan (le plan et le texte des fichiers dont il est fait), et un changement dans un fichier l'annule ; `queue_stop_on_failure` (activé par défaut) arrête la file au premier travail qui échoue. Un second `queue-run` sur la même file est refusé tant qu'un fichier `.lock` existe. L'outil File de l'onglet Outils fait tout cela avec des boutons. Nouveau code d'erreur `PHOENIX-PNP-060`.
 * **Texte UTF-8 uniquement** (`src/parts.rs`) : chaque table et fichier de réglages que lisent les commandes et la fenêtre (positions, alimentateurs, boîtiers, nomenclatures, panneaux, repères mesurés) doit être en UTF-8 ; la marque d'ordre des octets de l'UTF-8 est retirée, et les rapports des commandes (le texte de `preflight` et du rapport de `simulate`, son JSON et son CSV, `bom-feeders` et `variant-build`) l'indiquent avec l'avis `utf8_bom_removed`, une fois par fichier, dans les huit langues ; la fenêtre ne dit rien. Un fichier enregistré en UTF-16 ou en Latin-1 est refusé avec `PHOENIX-PNP-072` (un CSV enregistré ainsi doit être enregistré de nouveau en UTF-8), et un outil de l'onglet Outils qui lit un fichier refuse de la même façon ce qui n'est pas du texte UTF-8.
+* **Une limite de temps pour chaque lecture** (`src/parts.rs`, `read_max_ms` de la configuration) : la lecture d'une table de positions, d'alimentateurs ou d'une nomenclature, d'une empreinte KiCad ou d'une couche de pâte Gerber qui dépasse `read_max_ms` (10000 ms par défaut, de 100 à 600000) s'arrête avec `PHOENIX-PNP-073` au lieu de bloquer le programme ; avec la taille du fichier et `max_parts`, elle borne le temps et la mémoire d'une lecture. Des tests avec des fichiers abîmés et des nombres énormes à graine fixe (`tests/hostile.rs`) parcourent les lecteurs, aussi avec les contrôles de dépassement du profil release (`cargo test --profile release-checked --test hostile`).
 * **Corriger l'objectif** (`src/camera.rs`, `src/sim.rs`) : avec `camera_correct_lens = on` la caméra retire de ce qu'elle voit la distorsion de l'objectif (`camera_lens_k1`, telle que `camera-pattern` la trouve), de sorte que les mesures de l'étape d'alignement sont celles d'un objectif qui ne déforme rien ; `CameraModel::to_machine_corrected` et `read_corrected` le font en inversant `d * (1 + k1 * d * d)`. Désactivé (par défaut), la distorsion reste dans les mesures. `camera_units_per_px` doit alors être la vraie taille d'un pixel, comme la donne `camera-pattern`.
 * **Chemins de la file depuis son dossier** (`src/queue.rs`, `src/cmd_queue.rs`) : avec `queue_relative_paths = on` (ou `queue-add --relative`) les fichiers d'un travail qui sont dans le dossier du fichier de la file, ou en dessous, sont gardés comme chemins depuis ce dossier, de sorte que le dossier peut être déplacé ou partagé ; `queue-status`, `queue-confirm` et `queue-run` les reprennent depuis le dossier de la file, quel que soit le dossier d'où ils s'exécutent. Désactivé (par défaut) garde des chemins absolus ; les deux fonctionnent pareil et donnent la même identité du plan.
 * **La file avec des boutons** (`src/gui/queuetab.rs`, `src/gui/window.rs`) : l'outil File de l'onglet Outils lit un fichier de file comme une liste de travaux et a des boutons pour ajouter un travail (un formulaire vérifié dans la langue de la fenêtre), vérifier les plans, confirmer le plan du travail choisi, retirer la confirmation, ignorer, réinitialiser, retirer et exécuter. Chaque bouton lance la commande du même nom comme le programme à côté de la fenêtre, de sorte que la fenêtre et la ligne de commande planifient, confirment et exécutent d'une seule façon (même identité du plan, même verrou). Le premier appui sur Exécuter ne fait que demander (`queue_gui_ask_run`, activé par défaut) ; le second lance l'exécution sur la machine simulée, en arrière-plan, avec un bouton Arrêter.
@@ -442,6 +443,7 @@ Les tables de boîtiers et de pièces (`--packages`, `--catalog`) sont des fichi
 | `PHOENIX-PNP-070` | La traçabilité du travail est incomplète : un chargeur qui fournit des pièces n'a pas de lot dans la table des lots : le travail ne démarre pas |
 | `PHOENIX-PNP-071` | Aucune table de boîtiers ou de pièces (--packages ou --catalog) n'a été donnée au travail, la hauteur et l'empreinte de ses pièces sont donc inconnues : le travail ne démarre pas |
 | `PHOENIX-PNP-072` | Le fichier n'est pas du texte UTF-8 (UTF-16 et Latin-1 sont refusés) : enregistrez-le de nouveau en UTF-8 |
+| `PHOENIX-PNP-073` | La lecture du fichier a dépassé la limite de temps (`read_max_ms`) : elle a été arrêtée |
 
 ## 🚀 Démarrage rapide
 
@@ -482,7 +484,7 @@ La dernière ligne ouvre la fenêtre ; `phoenix-pnp` sans commande le fait aussi
 
 ## 🧪 Tests
 
-La suite compte 2213 tests (`cargo test`, exécutés sous Windows et Linux dans la CI). Ils vérifient les cas normaux, les cas limites et les entrées abîmées : les fichiers vides, le bruit et les fichiers coupés ne provoquent jamais de panique. De petits cas générés (à partir d'une graine fixe, donc avec les mêmes nombres à chaque exécution) vérifient que le plan ne dépend pas de l'ordre des fichiers, qu'un parcours n'est jamais allongé, qu'un travail enregistré puis repris n'importe où se termine comme celui qui ne s'est jamais arrêté, et que les longueurs et les angles se convertissent dans les deux sens. La CI exécute aussi `cargo fmt --check`, `cargo clippy` avec les avertissements en erreurs et `python -I tools/ci_validate.py`.
+La suite compte 2231 tests (`cargo test`, exécutés sous Windows et Linux dans la CI). Ils vérifient les cas normaux, les cas limites et les entrées abîmées : les fichiers vides, le bruit et les fichiers coupés ne provoquent jamais de panique. De petits cas générés (à partir d'une graine fixe, donc avec les mêmes nombres à chaque exécution) vérifient que le plan ne dépend pas de l'ordre des fichiers, qu'un parcours n'est jamais allongé, qu'un travail enregistré puis repris n'importe où se termine comme celui qui ne s'est jamais arrêté, et que les longueurs et les angles se convertissent dans les deux sens. La CI exécute aussi `cargo fmt --check`, `cargo clippy` avec les avertissements en erreurs et `python -I tools/ci_validate.py`.
 
 ## 🏗️ Compilation et publication
 
@@ -588,6 +590,7 @@ EH3D-PHOENIX-PNP/
 │   ├── gui/wizard.rs                            l'assistant en cinq étapes, de rien à un travail simulé
 │   ├── gui/workspace.rs                         les fichiers chargés, le plan et les modifications, sans fenêtre
 │   ├── gui_main.rs                              la fenêtre comme programme à part, sans console sous Windows
+│   ├── gerberpaste.rs                           les ouvertures de la couche de pâte d'un fichier Gerber
 │   ├── heads.rs                                 plusieurs têtes : portée, répartition des pièces, attentes d'un alimentateur
 │   ├── headsplit.rs                             plusieurs têtes sur une carte et une rangée de chargeurs : bandes ou chargeurs entiers, attentes
 │   ├── heightmap.rs                             la hauteur d'une carte déformée à partir d'une grille de points mesurés, et le changement de hauteur de chaque placement
@@ -600,6 +603,7 @@ EH3D-PHOENIX-PNP/
 │   ├── jlcpcb.rs                                la liste de placement et la nomenclature sous la forme demandée par les assembleurs
 │   ├── job.rs                                   le travail : étapes, pause, nouvelles tentatives, politiques, statistiques et état enregistré
 │   ├── jobdiff.rs                               ce qui diffère entre deux travaux en fichiers, pièce par pièce et dans le plan dans son ensemble
+│   ├── jogkeys.rs                               déplacer la tête avec les touches, par pas
 │   ├── journal.rs                               le journal d'un travail simulé : une ligne par étape, avec sa fin
 │   ├── kicadmod.rs                              la taille du corps d'un boîtier, lue dans un fichier d'empreinte de KiCad
 │   ├── learn.rs                                 le décalage de placement de chaque boîtier, appris à partir de mesures
@@ -611,6 +615,7 @@ EH3D-PHOENIX-PNP/
 │   ├── machsheet.rs                             la fiche de la machine ; ce qui n'est pas mesuré le dit
 │   ├── main.rs                                  la ligne de commande et l'entrée de la fenêtre quand il s'exécute sans commande
 │   ├── marks.rs                                 repères à deux niveaux : les pièces qui sont des repères, l'ajustement du panneau et de chaque carte
+│   ├── mechcheck.rs                             les contrôles mécaniques de la fiche de préparation
 │   ├── model.rs                                 les parties d'une machine en traits : machine, buse, alimentateur, actionneur, caméra, pilote
 │   ├── motion.rs                                le temps d'un déplacement, avec accélération et à-coup
 │   ├── msg8.rs                                  textes dans les huit langues : une ligne de huit chaînes avec des places à remplir
@@ -638,6 +643,7 @@ EH3D-PHOENIX-PNP/
 │   ├── queue.rs                                 la file de travaux : le fichier avec sa somme de contrôle, états, la barrière de confirmation
 │   ├── queuestock.rs                            si les alimentateurs suffisent pour les travaux d'une file, et où une bobine s'épuise
 │   ├── recipe.rs                                la recette d'un travail : son fichier, ses étapes et les paramètres par boîtier, alimentateur et embout
+│   ├── reelcode.rs                              le code d'une étiquette de bobine, lu par champs
 │   ├── refill.rs                                la table des alimentateurs après un changement de bobines : le nouveau compte et la première place d'une bande
 │   ├── rejects.rs                               les pièces rejetées d'une série par motif, boîtier, chargeur et référence, en ordre de Pareto
 │   ├── reorient.rs                              une table de pièces tournée, retournée ou déplacée d'un bloc, distances conservées
@@ -726,6 +732,7 @@ EH3D-PHOENIX-PNP/
 │   ├── helpdemo.rs                              tests qui exécutent chaque exemple de l'aide et vérifient les codes de sortie
 │   ├── homingmode.rs                            tests de la prise d'origine sans fins de course : mode, sensibilités, ordre
 │   ├── hooks.rs                                 tests des hooks : désactivés par défaut, règles, événements, appels, exécution, simulate --hooks
+│   ├── hostile.rs                               tests de fichiers hostiles et limite de temps d une lecture
 │   ├── hotspots.rs                              tests des points sensibles des exécutions : prises, échecs, désactivés, mises de côté, ordre, commande
 │   ├── import.rs                                tests de l'import : formats, unités, face inférieure, DNP, plages, erreurs avec leur ligne
 │   ├── importcli.rs                             tests de import-openpnp, assist, align-iterate, vacuum-calibrate et test-board-gen
@@ -888,10 +895,13 @@ EH3D-PHOENIX-PNP/
 ├── docs/
 │   ├── architecture.json                        données de l'image d'Architecture
 │   ├── COMMON_REQUESTS.md                       ce que ce programme a demandé au client commun et où cela en est
+│   ├── DESIGN_GUIDE.md                          ce qu'exige une machine de placement
 │   ├── NOT_YET.md                               de bonnes idées hors de cette version, avec pourquoi et quand
 │   ├── REQUIREMENTS.md                          le registre des exigences : état, preuve et test de chacune
 │   ├── SCOPE.md                                 à quoi il sert, ce qu'il ne fera pas et ce qu'il ne décide jamais
 │   ├── STATUS.md                                ce qui existe, ce qui manque et ce qui reste ouvert
+│   ├── TRAINING_PLAN.md                         six leçons, des fichiers au travail
+│   ├── tutorials/                               le premier tutoriel en huit langues
 │   ├── structure.json                           données de l'image de Structure
 │   ├── eh3d-project.md                          le projet .eh3d et la branche pnp
 │   └── windows-console.md                       pourquoi la fenêtre est un programme à part sous Windows
@@ -944,6 +954,8 @@ Le README et les textes existent en anglais, espagnol, français, italien, allem
 * [Exigences](docs/REQUIREMENTS.md): le registre des capacités, l'état de chacune et le test qui la montre.
 * [État](docs/STATUS.md): ce qui existe, ce qui manque et ce qui reste ouvert.
 * [Pas encore](docs/NOT_YET.md): de bonnes idées laissées de côté dans cette version.
+* [Guide de conception](docs/DESIGN_GUIDE.md) : ce qu'une machine à placer des pièces demande et qu'une imprimante ou une fraiseuse ne demandent pas.
+* [Plan de formation](docs/TRAINING_PLAN.md) et [premier tutoriel](docs/tutorials/TUTORIAL_fra.md) : six leçons ; la première est écrite dans les huit langues.
 * [Règles pour modifier le dépôt](AGENTS.md): les règles pour qui modifie le dépôt.
 * [Données d'architecture et de structure](docs/architecture.json) : les données qui servent à dessiner les deux images.
 * [Pourquoi la fenêtre est un programme à part sous Windows](docs/windows-console.md)

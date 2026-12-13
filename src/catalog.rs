@@ -27,6 +27,9 @@ const PROP_COLUMNS: [&str; 9] = [
 /// The columns of the size of the body, which a table may have besides the others.
 const BODY_COLUMNS: [&str; 2] = ["body_long_mm", "body_short_mm"];
 
+/// The most bytes of a text that is pasted as packages.
+pub const MAX_PASTE_BYTES: usize = 65_536;
+
 /// What a part or a package says about itself; an empty cell says nothing and the value is inherited.
 #[derive(Debug, Clone, PartialEq, Default)]
 pub struct PartProps {
@@ -326,6 +329,42 @@ impl Catalog {
             }
         }
         out
+    }
+
+    /// A package as text to copy: the table of packages with the row of `name` only, so that `paste_packages` (here or in another project) reads it back. None when it has no row.
+    pub fn copy_package(&self, name: &str) -> Option<String> {
+        let props = self.package(name)?.clone();
+        let shown = self
+            .package_names
+            .get(&name.trim().to_ascii_lowercase())?
+            .clone();
+        let mut one = Catalog::new();
+        one.set_package(&shown, props);
+        Some(one.packages_csv())
+    }
+
+    /// Pastes the packages of a text (what `copy_package` gave, or any table of packages) and tells the names it took. A package that already has a row keeps it unless `replace` is true;
+    /// a text of more than `MAX_PASTE_BYTES` bytes or with a row that is not valid changes nothing.
+    pub fn paste_packages(&mut self, text: &str, replace: bool) -> Result<Vec<String>, PnpError> {
+        if text.len() > MAX_PASTE_BYTES {
+            return Err(err(format!(
+                "the pasted text has {} bytes, more than the {MAX_PASTE_BYTES} allowed",
+                text.len()
+            )));
+        }
+        let mut read = Catalog::new();
+        read.add_packages(text)?;
+        let mut taken = Vec::new();
+        for name in read.package_names() {
+            if self.package(&name).is_some() && !replace {
+                continue;
+            }
+            if let Some(props) = read.package(&name) {
+                self.set_package(&name, props.clone());
+                taken.push(name);
+            }
+        }
+        Ok(taken)
     }
 
     /// The two sides of the body of a package that has them, the long one first, as the table of packages gives them.

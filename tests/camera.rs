@@ -493,3 +493,40 @@ fn the_setting_that_corrects_the_lens_is_off_by_default_and_in_the_example() {
         Code::ConfigBadValue
     );
 }
+
+#[test]
+fn the_picture_is_taken_after_the_wait_to_settle() {
+    use eh3d_phoenix_pnp::camera::{capture_schedule, CaptureEvent, CaptureTiming};
+    fn near(a: f64, b: f64) -> bool {
+        (a - b).abs() < 1e-9
+    }
+    let t = CaptureTiming::default();
+    // the light stays on for the batch: on at the first stop, a picture after the settle wait, off after the last picture
+    let ev = capture_schedule(&[1.0, 2.0], &t).unwrap();
+    assert_eq!(ev.len(), 4);
+    assert!(matches!(ev[0], CaptureEvent::LightOn(a) if near(a, 1.0)));
+    assert!(matches!(ev[1], CaptureEvent::Picture(a) if near(a, 1.15)));
+    assert!(matches!(ev[2], CaptureEvent::Picture(a) if near(a, 2.15)));
+    assert!(matches!(ev[3], CaptureEvent::LightOff(a) if near(a, 2.15)));
+    // the first picture waits for the light when that takes longer than the settle wait
+    let slow = CaptureTiming::new(0.1, 0.5, true).unwrap();
+    let ev = capture_schedule(&[0.0, 0.2], &slow).unwrap();
+    assert!(matches!(ev[1], CaptureEvent::Picture(a) if near(a, 0.5)));
+    // a stop soon after the first one cannot have its picture before the one before it
+    assert!(matches!(ev[2], CaptureEvent::Picture(a) if near(a, 0.5)));
+    // with the light not kept on, every picture has its own light
+    let each = CaptureTiming::new(0.15, 0.05, false).unwrap();
+    let ev = capture_schedule(&[1.0, 2.0], &each).unwrap();
+    assert_eq!(ev.len(), 6);
+    assert!(matches!(ev[0], CaptureEvent::LightOn(_)));
+    assert!(matches!(ev[2], CaptureEvent::LightOff(_)));
+    assert!(matches!(ev[3], CaptureEvent::LightOn(_)));
+    // no stops, no events; stops out of order, not a number or negative are refused; the waits have limits
+    assert!(capture_schedule(&[], &t).unwrap().is_empty());
+    assert!(capture_schedule(&[2.0, 1.0], &t).is_err());
+    assert!(capture_schedule(&[f64::NAN], &t).is_err());
+    assert!(capture_schedule(&[-1.0], &t).is_err());
+    assert!(CaptureTiming::new(-0.1, 0.0, true).is_err());
+    assert!(CaptureTiming::new(0.0, 11.0, true).is_err());
+    assert!(CaptureTiming::new(f64::INFINITY, 0.0, true).is_err());
+}

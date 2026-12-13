@@ -167,3 +167,86 @@ impl CameraModel {
         a + self.rotation_deg
     }
 }
+
+/// The most seconds of a wait that the timing of a picture accepts.
+pub const MAX_CAPTURE_WAIT_S: f64 = 10.0;
+
+/// When the camera takes a picture: how long after the head stopped (so that the picture has settled) and what the light does. `light_stays_on` keeps the light on for a whole batch of pictures
+/// instead of switching it on and off for each one.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct CaptureTiming {
+    pub settle_s: f64,
+    pub light_warmup_s: f64,
+    pub light_stays_on: bool,
+}
+
+impl Default for CaptureTiming {
+    fn default() -> Self {
+        CaptureTiming {
+            settle_s: 0.15,
+            light_warmup_s: 0.05,
+            light_stays_on: true,
+        }
+    }
+}
+
+impl CaptureTiming {
+    /// A timing whose waits are from 0 to `MAX_CAPTURE_WAIT_S` seconds.
+    pub fn new(settle_s: f64, light_warmup_s: f64, light_stays_on: bool) -> Result<Self, String> {
+        for (name, v) in [("settle", settle_s), ("light warm-up", light_warmup_s)] {
+            if !v.is_finite() || !(0.0..=MAX_CAPTURE_WAIT_S).contains(&v) {
+                return Err(format!(
+                    "the {name} wait {v} is not from 0 to {MAX_CAPTURE_WAIT_S} seconds"
+                ));
+            }
+        }
+        Ok(CaptureTiming {
+            settle_s,
+            light_warmup_s,
+            light_stays_on,
+        })
+    }
+}
+
+/// What happens at a time (seconds) when pictures are taken.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub enum CaptureEvent {
+    LightOn(f64),
+    Picture(f64),
+    LightOff(f64),
+}
+
+/// The events for a batch of pictures, one for each time the head stopped (in seconds, none before the one before it). The picture is taken `settle_s` after the head stopped, and
+/// not before the light has warmed up when it was just switched on; with `light_stays_on` the light goes on once, at the first stop, and off after the last picture. The times of the
+/// pictures never go back.
+pub fn capture_schedule(stops: &[f64], t: &CaptureTiming) -> Result<Vec<CaptureEvent>, String> {
+    if stops.iter().any(|s| !s.is_finite() || *s < 0.0) {
+        return Err("a stop of the head has a time that is not a number of seconds".into());
+    }
+    if stops.windows(2).any(|w| w[1] < w[0]) {
+        return Err("the stops of the head are not in order of time".into());
+    }
+    let mut out = Vec::new();
+    let mut last_picture = 0.0f64;
+    for (i, &stop) in stops.iter().enumerate() {
+        let switches = !t.light_stays_on || i == 0;
+        if switches {
+            out.push(CaptureEvent::LightOn(stop));
+        }
+        let wait = if switches {
+            t.settle_s.max(t.light_warmup_s)
+        } else {
+            t.settle_s
+        };
+        let at = (stop + wait).max(last_picture);
+        out.push(CaptureEvent::Picture(at));
+        last_picture = at;
+        if !t.light_stays_on {
+            out.push(CaptureEvent::LightOff(at));
+        }
+    }
+    if t.light_stays_on && !stops.is_empty() {
+        out.push(CaptureEvent::LightOff(last_picture));
+    }
+    Ok(out)
+}

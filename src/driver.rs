@@ -11,7 +11,7 @@
 //! rules of `safety` slow the moves down after each trouble and never speed them up again. The only link there is today is a simulated one: this is evidence of a simulator.
 
 use crate::error::Lang;
-use crate::gcodedriver::{Dialect, DriverProfile, LineFault, Op, Pos, Reply, Target};
+use crate::gcodedriver::{self, Dialect, DriverProfile, LineFault, Op, Pos, Reply, Target};
 use crate::gcodesim::{Link, LinkError};
 use crate::interlock::{self, Signals, Violation, MAX_SIGNAL};
 use crate::msg8::{num, say};
@@ -423,6 +423,8 @@ pub struct Session<L: Link> {
     /// The lines of `safe_stop` that the controller did not confirm with `ok` when the session was stopped: a person has to look at what they switch off.
     pub unconfirmed: Vec<String>,
     state: State,
+    /// The feed word the controller was last given by a move (`feed_only_when_changed`); forgotten when the session connects and when the machine is homed.
+    last_feed: Option<String>,
 }
 
 /// The most signals a session keeps.
@@ -447,6 +449,7 @@ impl<L: Link> Session<L> {
                 .collect(),
             unconfirmed: Vec::new(),
             state: State::New,
+            last_feed: None,
         }
     }
 
@@ -643,6 +646,7 @@ impl<L: Link> Session<L> {
         if self.state == State::Halted {
             return Err(Failure::new(Kind::Halted, Why::Stopped));
         }
+        self.last_feed = None;
         let t = self.profile.connect_timeout_s;
         for l in self.profile.connect.clone() {
             self.send(&l, t, true)?;
@@ -680,6 +684,7 @@ impl<L: Link> Session<L> {
         if !self.governor.limits().moves {
             return Err(Failure::new(Kind::Held, Why::Held(self.governor.level())));
         }
+        self.last_feed = None;
         let t = self.profile.move_timeout_s;
         for l in self.profile.home_lines() {
             self.send(&l, t, false)?;
@@ -740,6 +745,11 @@ impl<L: Link> Session<L> {
             Err(e) => {
                 return Err(self.fail(Kind::Refused, Why::Profile(e), Event::LimitRefused));
             }
+        };
+        let line = if self.profile.feed_only_when_changed {
+            gcodedriver::without_repeated_feed(&line, &mut self.last_feed)
+        } else {
+            line
         };
         let tc = self.profile.command_timeout_s;
         self.send(&line, tc, false)?;

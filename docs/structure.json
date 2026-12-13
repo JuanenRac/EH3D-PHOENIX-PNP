@@ -1172,6 +1172,19 @@
           }
         },
         {
+          "name": "gerberpaste.rs",
+          "desc": {
+            "en": "the openings of the paste layer of a Gerber file",
+            "es": "las aberturas de la capa de pasta de un archivo Gerber",
+            "de": "die Öffnungen der Pastenlage einer Gerber-Datei",
+            "fr": "les ouvertures de la couche de pâte d'un fichier Gerber",
+            "it": "le aperture del livello della pasta di un file Gerber",
+            "ja": "Gerber ファイルのペースト層の開口",
+            "zh": "Gerber 文件锡膏层的开孔",
+            "pt": "as aberturas da camada de pasta de um ficheiro Gerber"
+          }
+        },
+        {
           "name": "heads.rs",
           "desc": {
             "en": "several heads: reach, sharing out the parts, waits for a feeder",
@@ -1328,6 +1341,19 @@
           }
         },
         {
+          "name": "jogkeys.rs",
+          "desc": {
+            "en": "jogging the head with the keys, in steps",
+            "es": "mover el cabezal con las teclas, a pasos",
+            "de": "den Kopf mit den Tasten in Schritten fahren",
+            "fr": "déplacer la tête avec les touches, par pas",
+            "it": "muovere la testa con i tasti, a passi",
+            "ja": "キーでヘッドをステップ移動",
+            "zh": "用按键分步移动机头",
+            "pt": "mover a cabeça com as teclas, por passos"
+          }
+        },
+        {
           "name": "journal.rs",
           "desc": {
             "en": "the journal of a simulated job: a row for every step, with how it ended",
@@ -1468,6 +1494,19 @@
             "ja": "2階層のマーク：マークである部品と、パネルと各基板のフィット",
             "zh": "两级标记：作为标记的零件，以及拼板和每块电路板的拟合",
             "pt": "marcas de dois níveis: as peças que são marcas e o ajuste do painel e de cada placa"
+          }
+        },
+        {
+          "name": "mechcheck.rs",
+          "desc": {
+            "en": "the mechanical checks of the setup sheet, before the software is blamed",
+            "es": "las comprobaciones mecánicas de la hoja de preparación",
+            "de": "die mechanischen Prüfungen des Rüstblatts",
+            "fr": "les contrôles mécaniques de la fiche de préparation",
+            "it": "i controlli meccanici del foglio di preparazione",
+            "ja": "段取りシートの機械的な点検項目",
+            "zh": "准备表中的机械检查项",
+            "pt": "as verificações mecânicas da folha de preparação"
           }
         },
         {
@@ -1819,6 +1858,19 @@
             "ja": "ジョブのレシピ：ファイル、手順、パッケージ・フィーダー・チップ別のパラメーター",
             "zh": "作业配方：其文件、步骤以及按封装、供料器和吸嘴的参数",
             "pt": "a receita de um trabalho: o seu ficheiro, os seus passos e os parâmetros por encapsulamento, alimentador e ponta"
+          }
+        },
+        {
+          "name": "reelcode.rs",
+          "desc": {
+            "en": "the code on a reel label, read into its fields",
+            "es": "el código de la etiqueta de un carrete, leído por campos",
+            "de": "der Code eines Rollenetiketts, in Felder gelesen",
+            "fr": "le code d'une étiquette de bobine, lu par champs",
+            "it": "il codice dell'etichetta di una bobina, letto per campi",
+            "ja": "リールラベルのコードをフィールドに分けて読む",
+            "zh": "把卷盘标签上的代码读成字段",
+            "pt": "o código da etiqueta de uma bobina, lido por campos"
           }
         },
         {
@@ -2957,6 +3009,19 @@
             "ja": "フックのテスト：既定オフ、規則、出来事、呼び出し、実行、simulate --hooks",
             "zh": "钩子测试：默认关闭、规则、事件、调用、运行、simulate --hooks",
             "pt": "testes dos ganchos: desligados por omissão, regras, eventos, chamadas, execução, simulate --hooks"
+          }
+        },
+        {
+          "name": "hostile.rs",
+          "desc": {
+            "en": "tests with hostile files from a fixed seed and the time limit of a reading",
+            "es": "pruebas con ficheros hostiles de semilla fija y el límite de tiempo de una lectura",
+            "de": "Tests mit feindlichen Dateien und das Zeitlimit eines Lesevorgangs",
+            "fr": "tests de fichiers hostiles et limite de temps d une lecture",
+            "it": "test con file ostili e il limite di tempo di una lettura",
+            "ja": "敵対的ファイルのテストと読み取りの時間制限",
+            "zh": "恶意文件测试与读取的时间限制",
+            "pt": "testes com ficheiros hostis e o limite de tempo de uma leitura"
           }
         },
         {
@@ -5054,6 +5119,19 @@
           }
         },
         {
+          "name": "DESIGN_GUIDE.md",
+          "desc": {
+            "en": "what a placing machine asks for",
+            "es": "lo que pide una máquina de colocar",
+            "de": "was ein Bestücker verlangt",
+            "fr": "ce qu'exige une machine de placement",
+            "it": "cosa richiede una macchina di posizionamento",
+            "ja": "実装機に必要なこと",
+            "zh": "贴片机的要求",
+            "pt": "o que exige uma máquina de colocação"
+          }
+        },
+        {
           "name": "NOT_YET.md",
           "desc": {
             "en": "good ideas that are left out of this version, with why and when",
@@ -5103,6 +5181,32 @@
             "ja": "存在するもの、足りないもの、未決のこと",
             "zh": "已有的、缺少的和仍未决定的",
             "pt": "o que existe, o que falta e o que continua em aberto"
+          }
+        },
+        {
+          "name": "TRAINING_PLAN.md",
+          "desc": {
+            "en": "six lessons from the files to a job",
+            "es": "seis lecciones, de los archivos a un trabajo",
+            "de": "sechs Lektionen von den Dateien zum Auftrag",
+            "fr": "six leçons, des fichiers au travail",
+            "it": "sei lezioni, dai file al lavoro",
+            "ja": "ファイルからジョブまでの6レッスン",
+            "zh": "从文件到作业的六节课",
+            "pt": "seis lições, dos ficheiros ao trabalho"
+          }
+        },
+        {
+          "name": "tutorials/",
+          "desc": {
+            "en": "the first tutorial in eight languages",
+            "es": "el primer tutorial en ocho idiomas",
+            "de": "das erste Tutorial in acht Sprachen",
+            "fr": "le premier tutoriel en huit langues",
+            "it": "il primo tutorial in otto lingue",
+            "ja": "最初のチュートリアル（8言語）",
+            "zh": "第一个教程（八种语言）",
+            "pt": "o primeiro tutorial em oito línguas"
           }
         },
         {

@@ -52,6 +52,56 @@ pub struct UiSettings {
     pub panel: String,
     /// The seconds a command of the panels of the driver and the assistants may run before it is stopped.
     pub command_timeout_s: u16,
+    /// Whether a window that was left far outside the screen is brought back when the program starts (`keep_window_on_screen`, on by default).
+    pub keep_window_on_screen: bool,
+}
+
+/// Where a window is on the screen, in pixels: the left and the top corner, the width and the height.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct Place {
+    pub x: f32,
+    pub y: f32,
+    pub w: f32,
+    pub h: f32,
+}
+
+/// The size under which the window is not made smaller when it is brought back.
+pub const MIN_WINDOW: (f32, f32) = (900.0, 560.0);
+
+/// Whether `place` is far from the screen: it touches nothing of the area that is one screen wide and one screen high around the screen (so a window on a monitor beside this one is not
+/// taken for a lost one), or its numbers are not numbers.
+pub fn is_lost(place: Place, screen: (f32, f32)) -> bool {
+    let (sw, sh) = screen;
+    if ![place.x, place.y, place.w, place.h, sw, sh]
+        .iter()
+        .all(|v| v.is_finite())
+        || sw < 1.0
+        || sh < 1.0
+        || place.w < 1.0
+        || place.h < 1.0
+    {
+        return true;
+    }
+    let (left, top, right, bottom) = (-sw, -sh, 2.0 * sw, 2.0 * sh);
+    place.x + place.w <= left || place.y + place.h <= top || place.x >= right || place.y >= bottom
+}
+
+/// The place a window that is lost is brought to: no bigger than the screen and not smaller than `MIN_WINDOW` (where the screen allows), with its left and top corner on the screen. A
+/// window that is not lost is given back as it is.
+pub fn bring_inside(place: Place, screen: (f32, f32)) -> Place {
+    if !is_lost(place, screen) {
+        return place;
+    }
+    let (sw, sh) = (screen.0.max(1.0), screen.1.max(1.0));
+    let ok = |v: f32, fallback: f32| if v.is_finite() { v } else { fallback };
+    let w = ok(place.w, MIN_WINDOW.0).clamp(MIN_WINDOW.0.min(sw), sw);
+    let h = ok(place.h, MIN_WINDOW.1).clamp(MIN_WINDOW.1.min(sh), sh);
+    Place {
+        x: ((sw - w) / 2.0).max(0.0),
+        y: ((sh - h) / 2.0).max(0.0),
+        w,
+        h,
+    }
 }
 
 /// The most lines of the settings file that are read.
@@ -84,6 +134,7 @@ impl Default for UiSettings {
             dock: String::new(),
             panel: String::new(),
             command_timeout_s: DEFAULT_COMMAND_SECONDS,
+            keep_window_on_screen: true,
         }
     }
 }
@@ -167,6 +218,9 @@ impl UiSettings {
                     }
                 }
                 "guide_seen" => s.guide_seen = flag(v).unwrap_or(s.guide_seen),
+                "keep_window_on_screen" => {
+                    s.keep_window_on_screen = flag(v).unwrap_or(s.keep_window_on_screen)
+                }
                 "command_timeout_s" => {
                     if let Ok(n) = v.parse::<u64>() {
                         s.command_timeout_s = n.clamp(
@@ -238,7 +292,7 @@ impl UiSettings {
             widths.push_str(&format!("col_{k} = {w}\n"));
         }
         format!(
-            "# EH3D-PHOENIX-PNP window settings\nlanguage = {}\ntheme = {}\nlayer_parts = {}\nlayer_feeders = {}\nlayer_path = {}\nlayer_polarity = {}\nout_dir = {}\nguide_seen = {}\nbrowse_dir = {}\ncommand_timeout_s = {}\n{widths}{}{}",
+            "# EH3D-PHOENIX-PNP window settings\nlanguage = {}\ntheme = {}\nlayer_parts = {}\nlayer_feeders = {}\nlayer_path = {}\nlayer_polarity = {}\nout_dir = {}\nguide_seen = {}\nbrowse_dir = {}\ncommand_timeout_s = {}\nkeep_window_on_screen = {}\n{widths}{}{}",
             self.lang.code(),
             self.theme.key(),
             word(self.layers.parts),
@@ -249,6 +303,7 @@ impl UiSettings {
             word(self.guide_seen),
             self.browse_dir,
             self.command_timeout_s,
+            word(self.keep_window_on_screen),
             self.dock,
             self.panel,
         )

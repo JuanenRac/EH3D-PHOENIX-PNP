@@ -86,6 +86,57 @@ pub(crate) fn is_mounted(
 }
 
 pub const MAX_PARTS: usize = 50_000;
+
+/// The longest the reading of one table or one file may take, in milliseconds, until the configuration says another (`read_max_ms`).
+pub const READ_MAX_MS_DEFAULT: u64 = 10_000;
+
+thread_local! {
+    /// The time limit of a reading that the last configuration read on this thread gave (`read_max_ms`).
+    static READ_MAX_MS: std::cell::Cell<u64> = const { std::cell::Cell::new(READ_MAX_MS_DEFAULT) };
+}
+
+/// Sets the time limit of the readings of this thread; the configuration calls it when it is read.
+pub fn set_read_max_ms(ms: u64) {
+    READ_MAX_MS.with(|m| m.set(ms));
+}
+
+/// The time one reading has spent: it begins when the reader begins and is asked at every row, so that a table that takes longer than `read_max_ms` stops with `PHOENIX-PNP-073`
+/// (`Code::TooSlow`) instead of holding the program.
+#[derive(Debug, Clone, Copy)]
+pub struct ReadClock {
+    started: std::time::Instant,
+    max_ms: u64,
+}
+
+impl ReadClock {
+    /// A clock that begins now, with the limit of this thread.
+    pub fn start() -> ReadClock {
+        ReadClock::with_limit(READ_MAX_MS.with(std::cell::Cell::get))
+    }
+
+    /// A clock that begins now with a limit of its own.
+    pub fn with_limit(max_ms: u64) -> ReadClock {
+        ReadClock {
+            started: std::time::Instant::now(),
+            max_ms,
+        }
+    }
+
+    /// The error once the time is up.
+    pub fn check(&self) -> Result<(), PnpError> {
+        if self.started.elapsed().as_millis() > u128::from(self.max_ms) {
+            Err(PnpError::new(
+                Code::TooSlow,
+                format!(
+                    "the reading took more than {} ms (read_max_ms)",
+                    self.max_ms
+                ),
+            ))
+        } else {
+            Ok(())
+        }
+    }
+}
 const MAX_COORDINATE: f64 = 10_000.0;
 
 /// A number with an optional unit (`12.5`, `12.5mm`, `492mil`, `0.5in`), in millimetres; a bare number is taken as `bare` millimetres per unit (the unit the column header names).
@@ -300,9 +351,11 @@ pub fn read_records_numbered(text: &str, delim: char) -> Result<NumberedRecords,
     let (mut field, mut quoted) = (String::new(), false);
     let (mut line, mut start) = (1usize, 1usize);
     let mut chars = text.chars().peekable();
+    let clock = ReadClock::start();
     while let Some(c) = chars.next() {
         if c == '\n' {
             line += 1;
+            clock.check().map_err(|e| (line, e.to_string()))?;
         }
         if quoted {
             if c == '"' && chars.peek() == Some(&'"') {
@@ -589,10 +642,12 @@ fn csv_rows(text: &str, profile: &Profile) -> Result<Parsed, String> {
             });
     let mut parts = Vec::new();
     let mut mounted: Vec<bool> = Vec::new();
+    let clock = ReadClock::start();
     for (i, f) in records.enumerate() {
         if parts.len() >= MAX_PARTS {
             return Err(format!("more than {MAX_PARTS} parts"));
         }
+        clock.check().map_err(|e| e.to_string())?;
         let at = |c: usize| {
             f.get(c)
                 .map(String::as_str)
@@ -643,6 +698,7 @@ fn split_mounted(parts: Vec<Part>, mounted: &[bool]) -> Parsed {
 pub fn from_kicad_pos(text: &str) -> Result<Vec<Part>, String> {
     let mut inches = false;
     let mut parts = Vec::new();
+    let clock = ReadClock::start();
     for (i, line) in text.trim_start_matches('\u{feff}').lines().enumerate() {
         let t = line.trim();
         if t.is_empty() {
@@ -658,6 +714,7 @@ pub fn from_kicad_pos(text: &str) -> Result<Vec<Part>, String> {
         if parts.len() >= MAX_PARTS {
             return Err(format!("more than {MAX_PARTS} parts"));
         }
+        clock.check().map_err(|e| e.to_string())?;
         let f: Vec<&str> = t.split_whitespace().collect();
         let row = |e: String| format!("line {}: {e}", i + 1);
         if f.len() != 7 {
