@@ -4,6 +4,8 @@ All notable changes to this project are documented here.
 
 ## [Unreleased]
 
+## [0.2.1] - A time limit for reading files, mechanical checks, a design guide and tutorial and the pads of KiCad footprints
+
 - **No workflow runs on a timer any more:** the scheduled triggers (and the notice sent to the central dashboard, where there was one) are removed, so GitHub Actions only works on the software of this repository when it changes or when a person starts it.
 - **A time limit for every reading (`read_max_ms`, `PHOENIX-PNP-073`), and tests with hostile files from a fixed seed:** the configuration has a new key `read_max_ms` (10000 by default, from 100 to 600000 milliseconds, in `examples/machine.cfg`): the reading of a table of positions, feeders, packages, parts or a BOM, of a KiCad position file, of a footprint of KiCad or of a Gerber paste layer that takes longer than that stops with the new error `PHOENIX-PNP-073` (`Code::TooSlow`, in the eight languages and in the table of errors of the eight READMEs) instead of holding the program; with the size of the file and `max_parts` it bounds the time and the memory of one reading. A new test file `tests/hostile.rs` damages the examples of the readers from a fixed seed with flipped bits, cuts, repeated pieces, NUL bytes and numbers of a thousand digits or past an integer, and asks for no panic and no loop; others read a table at the limit of parts inside the time limit, check that a time that is spent stops the reading with the code and that the key has its range. A profile `release-checked` (release with the overflow checks on) runs the same tests: `cargo test --profile release-checked --test hostile`. The count of the errors in two tests is 73 and the count of the tests in the READMEs is the real one.
 
