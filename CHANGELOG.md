@@ -4,6 +4,8 @@ All notable changes to this project are documented here.
 
 ## [Unreleased]
 
+## [0.2.2] - Paste from Gerber, jog keys, pads, copy and paste of packages and authorising a job from the window
+
 - **Paste from a Gerber file, with a simulated dispenser (`gerber-paste`):** the command and its panel in the window list the openings of a paste layer; with `paste_dispenser = yes` (off by default) they also give the pulse of a generic dispenser for each opening, from `paste_dispenser_pressure_kpa`, `paste_dispenser_time_ms` and `paste_dispenser_ms_per_mm2`. The figures are placeholders that nobody measured; nothing is sent to a machine (evidence = simulator).
 - **The code of a reel (`reel-code`):** the command and its panel read the text a decoder gave, saved in a file, and with `--expect PART` end with 2 when the code does not name the part.
 - **The times of the pictures:** `camera-shots` also lists when the light goes on and off and when each picture is taken, with the new keys `camera_settle_ms`, `camera_light_warmup_ms` and `camera_light_stays_on`. The time of the moves is not counted.
