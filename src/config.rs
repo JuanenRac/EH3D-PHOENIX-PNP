@@ -26,7 +26,7 @@ pub const MAX_CONFIG_BYTES: usize = 262_144;
 const MAX_LINE_CHARS: usize = 4096;
 
 /// Every key that the file knows, in the order of the example `examples/machine.cfg`.
-pub const KEYS: [&str; 286] = [
+pub const KEYS: [&str; 295] = [
     "schema_version",
     "language",
     "max_file_bytes",
@@ -152,6 +152,15 @@ pub const KEYS: [&str; 286] = [
     "recipe_max_bytes",
     "recipe_max_rules",
     "read_max_ms",
+    "paste_dispenser",
+    "paste_dispenser_pressure_kpa",
+    "paste_dispenser_time_ms",
+    "paste_dispenser_ms_per_mm2",
+    "camera_settle_ms",
+    "camera_light_warmup_ms",
+    "camera_light_stays_on",
+    "jog_steps_mm",
+    "server_window_authorize",
     "import_unit",
     "import_bottom_mirror_width_mm",
     "nozzle_runout_mm",
@@ -669,6 +678,24 @@ pub struct MachineConfig {
     pub recipe_max_rules: usize,
     /// The longest the reading of one table or one file may take, in milliseconds (100 to 600000): past it the reading stops with `PHOENIX-PNP-073`.
     pub read_max_ms: u64,
+    /// gerber-paste: work out the pulses of the generic paste dispenser (simulated; off by default).
+    pub paste_dispenser: bool,
+    /// gerber-paste: the pressure of the dispenser (kPa); a placeholder nobody measured.
+    pub paste_dispenser_pressure_kpa: f64,
+    /// gerber-paste: the fixed time of a pulse (ms); a placeholder nobody measured.
+    pub paste_dispenser_time_ms: f64,
+    /// gerber-paste: the time added to a pulse for each mm2 of the opening (ms); a placeholder nobody measured.
+    pub paste_dispenser_ms_per_mm2: f64,
+    /// camera-shots: the wait after the head stopped before a picture (ms).
+    pub camera_settle_ms: u64,
+    /// camera-shots: the time the light needs after it is switched on (ms).
+    pub camera_light_warmup_ms: u64,
+    /// camera-shots: keep the light on for a whole batch of pictures.
+    pub camera_light_stays_on: bool,
+    /// The steps of the jog keys of the window (mm), from the shortest to the longest.
+    pub jog_steps_mm: String,
+    /// The window may authorise a job of the server after the person confirms it (off by default).
+    pub server_window_authorize: bool,
     /// The unit of the numbers of a position file that gives none (the import of a centroid, EAGLE or KiCad file).
     pub import_unit: ImportUnit,
     /// When above 0, the X of the parts of the bottom side of an imported file becomes this width minus X; 0 leaves them as the file has them.
@@ -1079,6 +1106,15 @@ impl Default for MachineConfig {
             recipe_max_bytes: 65_536,
             recipe_max_rules: 64,
             read_max_ms: crate::parts::READ_MAX_MS_DEFAULT,
+            paste_dispenser: false,
+            paste_dispenser_pressure_kpa: 100.0,
+            paste_dispenser_time_ms: 100.0,
+            paste_dispenser_ms_per_mm2: 0.0,
+            camera_settle_ms: 150,
+            camera_light_warmup_ms: 50,
+            camera_light_stays_on: true,
+            jog_steps_mm: "0.1,1,10".to_string(),
+            server_window_authorize: false,
             import_unit: ImportUnit::Mm,
             import_bottom_mirror_width_mm: 0.0,
             nozzle_runout_mm: 0.0,
@@ -1811,6 +1847,27 @@ impl MachineConfig {
             "recipe_max_bytes" => self.recipe_max_bytes = int(line, key, v, 256, 1_048_576)? as u64,
             "recipe_max_rules" => self.recipe_max_rules = int(line, key, v, 1, 1000)? as usize,
             "read_max_ms" => self.read_max_ms = int(line, key, v, 100, 600_000)? as u64,
+            "paste_dispenser" => self.paste_dispenser = flag(line, key, v)?,
+            "paste_dispenser_pressure_kpa" => self.paste_dispenser_pressure_kpa = n(1.0, 1000.0)?,
+            "paste_dispenser_time_ms" => self.paste_dispenser_time_ms = n(1.0, 60_000.0)?,
+            "paste_dispenser_ms_per_mm2" => self.paste_dispenser_ms_per_mm2 = n(0.0, 10_000.0)?,
+            "camera_settle_ms" => self.camera_settle_ms = int(line, key, v, 0, 10_000)? as u64,
+            "camera_light_warmup_ms" => {
+                self.camera_light_warmup_ms = int(line, key, v, 0, 10_000)? as u64
+            }
+            "camera_light_stays_on" => self.camera_light_stays_on = flag(line, key, v)?,
+            "jog_steps_mm" => {
+                if crate::jogkeys::JogPad::from_setting(v).is_err() {
+                    return Err(bad(
+                        line,
+                        key,
+                        v,
+                        "steps in mm from the shortest to the longest",
+                    ));
+                }
+                self.jog_steps_mm = v.to_string();
+            }
+            "server_window_authorize" => self.server_window_authorize = flag(line, key, v)?,
             "import_unit" => {
                 self.import_unit =
                     ImportUnit::parse(v).ok_or_else(|| bad(line, key, v, "mm, mil or inch"))?

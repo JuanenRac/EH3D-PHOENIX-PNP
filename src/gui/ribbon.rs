@@ -305,12 +305,14 @@ pub const TOOL_FAMILIES: [(&Word, Glyph, &[Tool]); 4] = [
 ];
 
 /// The commands that help to prepare a job: they are in the view of the tools.
-pub const ASSISTANTS: [Command; 5] = [
+pub const ASSISTANTS: [Command; 7] = [
     Command::ImportOpenpnp,
     Command::Assist,
     Command::TestBoardGen,
     Command::ToolpathHash,
     Command::Equivalents,
+    Command::GerberPaste,
+    Command::ReelCode,
 ];
 
 /// The commands that calibrate: they are in the view of the machine.

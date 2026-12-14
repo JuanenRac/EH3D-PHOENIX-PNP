@@ -33,6 +33,7 @@ pub mod cplconv;
 pub mod deplete;
 pub mod designators;
 pub mod dfm;
+pub mod dispenser;
 pub mod drag;
 pub mod driver;
 pub mod drivertest;

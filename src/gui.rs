@@ -11,11 +11,13 @@
 //! the `gui` feature) draws, and it holds no logic of its own.
 
 pub mod app;
+pub mod authorize;
 pub mod browse;
 pub mod cmdpanel;
 pub mod docking;
 pub mod glyphs;
 pub mod jobtab;
+pub mod jog;
 pub mod log;
 pub mod nodeview;
 pub mod problems;
@@ -23,6 +25,8 @@ pub mod queuetab;
 pub mod ribbon;
 #[cfg(feature = "gui")]
 pub mod ribbonui;
+#[cfg(feature = "gui")]
+pub mod rowsui;
 pub mod samples;
 pub mod serverui;
 pub mod session;

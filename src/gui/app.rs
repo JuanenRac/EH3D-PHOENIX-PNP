@@ -8,9 +8,11 @@
 //! Everything the window does that is not drawing: load files, make the plan, find the problems, start, pause, resume and step the simulated job, put a problem right, write the
 //! outputs. The window calls these and shows the result, so all of it can be tested without a screen.
 
+use super::authorize::AuthPanel;
 use super::browse::{self, Browser, Purpose};
 use super::cmdpanel::CommandBox;
 use super::jobtab::JobFilter;
+use super::jog::JogPanel;
 use super::log::{Level, Log};
 use super::nodeview::Bench;
 use super::problems::{self, Fix, Problem};
@@ -215,6 +217,17 @@ pub struct AppState {
     pub commands: CommandBox,
     /// The panels of the slots and of the nodes: the banks of feeders, a head node and a feeder node that are made up, and the holds on them.
     pub bench: Bench,
+    /// The jog keys of the Machine panel, on a simulated machine.
+    pub jog: JogPanel,
+    /// The panel that authorises a job of the server.
+    pub auth: AuthPanel,
+    /// The package whose row is copied as text, the text to paste and whether it replaces rows.
+    pub copy_name: String,
+    pub paste_text: String,
+    pub paste_replace: bool,
+    /// The KiCad footprint typed and read, for the picture of its pads.
+    pub footprint_path: String,
+    pub footprint: Option<crate::kicadmod::Footprint>,
     /// The files loaded since the window last took them, for the list of recent files of the File menu.
     pub recent_opened: Vec<PathBuf>,
     /// The paths of the files that were loaded, to keep an output from landing on an input.
@@ -258,6 +271,13 @@ impl AppState {
             fid_edit: Vec::new(),
             browser: None,
             new_package: String::new(),
+            jog: JogPanel::default(),
+            auth: AuthPanel::default(),
+            copy_name: String::new(),
+            paste_text: String::new(),
+            paste_replace: false,
+            footprint_path: String::new(),
+            footprint: None,
             tools: Toolbox::new(&crate::config::MachineConfig::default()),
             server: ServerUi::new(&crate::config::MachineConfig::default()),
             commands: CommandBox::default(),
@@ -528,6 +548,7 @@ impl AppState {
     /// the panels are stopped. Nothing here waits for a node. What the nodes answer goes to the log (`poll_stop`); a node is never said to be stopped before it has answered.
     pub fn stop_nodes(&mut self) {
         self.bench.stop();
+        self.jog.disarm();
         self.stop_told = None;
         self.pause();
         self.tools.queue.cancel_run();
@@ -812,6 +833,81 @@ impl AppState {
             return false;
         }
         self.edit_package(name, PartProps::default())
+    }
+
+    /// Arms or disarms the jog keys (simulated machine). Refused while the nodes are stopped or held.
+    pub fn arm_jog(&mut self, on: bool) {
+        if !on {
+            self.jog.disarm();
+        } else if !self.refused_halted() {
+            let steps = self.ws.cfg.jog_steps_mm.clone();
+            self.jog.arm(&steps, false);
+        }
+    }
+
+    /// A jog key; `typing` says that a text box has the keyboard. Gives whether the simulated head moved.
+    pub fn jog_key(&mut self, key: crate::jogkeys::Key, typing: bool) -> bool {
+        let halted = self.bench.halted();
+        self.jog.press(key, typing, halted)
+    }
+
+    /// The row of the package typed, as text to copy.
+    pub fn copy_package_text(&mut self) -> Option<String> {
+        let text = self.ws.catalog.copy_package(self.copy_name.trim());
+        if text.is_none() {
+            self.log.warn(tr(Text::PkgNoRow, self.ui.lang).to_string());
+        }
+        text
+    }
+
+    /// Pastes the packages of the text box. A wrong text changes nothing and is told in the log. Gives whether it was taken.
+    pub fn paste_packages(&mut self) -> bool {
+        match self.ws.paste_packages(&self.paste_text, self.paste_replace) {
+            Ok(names) => {
+                self.log.info(format!(
+                    "{} {}",
+                    tr(Text::PkgPasted, self.ui.lang),
+                    names.join(", ")
+                ));
+                self.paste_text.clear();
+                self.replan_quiet();
+                true
+            }
+            Err(e) => {
+                self.log.error(e.localized(self.ui.lang));
+                false
+            }
+        }
+    }
+
+    /// Reads the KiCad footprint typed, for the picture of its pads.
+    pub fn load_footprint(&mut self) -> bool {
+        let max = self.ws.cfg.max_file_bytes;
+        let path = Path::new(self.footprint_path.trim());
+        let read = std::fs::metadata(path)
+            .map_err(|e| e.to_string())
+            .and_then(|m| {
+                if m.len() > max {
+                    Err(format!("{} bytes, more than {max}", m.len()))
+                } else {
+                    std::fs::read(path).map_err(|e| e.to_string())
+                }
+            })
+            .and_then(|bytes| {
+                crate::kicadmod::parse_footprint_bytes(bytes)
+                    .map_err(|e| e.localized(self.ui.lang).to_string())
+            });
+        match read {
+            Ok(f) => {
+                self.footprint = Some(f);
+                true
+            }
+            Err(e) => {
+                self.footprint = None;
+                self.log.error(e);
+                false
+            }
+        }
     }
 
     /// Takes the row of a package away.

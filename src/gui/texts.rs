@@ -470,11 +470,33 @@ pub enum Text {
     NodeStopHelp,
     JobHeld,
     StatusSimulator,
+    CmdTitleGerberPaste,
+    CmdTitleReelCode,
+    CmdHintGerberPaste,
+    CmdHintReelCode,
+    PkgToolsHeading,
+    PkgCopy,
+    PkgPaste,
+    PkgPasteHint,
+    PkgReplace,
+    PkgPasted,
+    PkgNoRow,
+    FootPath,
+    JogHeading,
+    JogHint,
+    JogArm,
+    JogStepWord,
+    AuthHeading,
+    AuthOff,
+    AuthJobId,
+    AuthShow,
+    AuthConfirm,
+    AuthButton,
 }
 
 impl Text {
     /// How many words there are (the last variant, plus one).
-    pub const COUNT: usize = Text::StatusSimulator as usize + 1;
+    pub const COUNT: usize = Text::AuthButton as usize + 1;
 }
 
 /// The name of a language in that language.
@@ -1042,4 +1064,26 @@ static TABLE: &[[&str; 8]] = &[
     ["The stop button and the Esc key ask every node to stop, pause the simulated job, end a run of the queue and stop the commands started from the panels. They are software: they do NOT replace a physical emergency stop that cuts the power.", "El botón de paro y la tecla Esc piden parar a todos los nodos pausan el trabajo simulado, terminan la tanda de la cola y detienen las órdenes lanzadas desde los paneles. Son software: NO sustituyen a un paro de emergencia físico que corte la alimentación.", "Die Stopptaste und die Taste Esc fordern alle Knoten zum Anhalten auf pausieren den simulierten Auftrag, beenden einen Lauf der Warteschlange und stoppen die aus den Bereichen gestarteten Befehle. Sie sind Software: Sie ersetzen KEINEN physischen Not-Halt, der den Strom abschaltet.", "Le bouton d'arrêt et la touche Esc demandent à tous les nœuds de s'arrêter mettent le travail simulé en pause, terminent l'exécution de la file et arrêtent les commandes lancées depuis les panneaux. Ce sont des logiciels : ils NE remplacent PAS un arrêt d'urgence physique qui coupe l'alimentation.", "Il pulsante di arresto e il tasto Esc chiedono a tutti i nodi di fermarsi mettono in pausa il lavoro simulato, terminano l'esecuzione della coda e fermano i comandi avviati dai pannelli. Sono software: NON sostituiscono un arresto di emergenza fisico che toglie l'alimentazione.", "停止ボタンと Esc キーは全ノードに停止を要求し、模擬ジョブを一時停止し、キューの実行を終了し、パネルから開始したコマンドを停止します。これはソフトウェアであり、電源を遮断する物理的な非常停止の代わりにはなりません。", "停止按钮和 Esc 键会要求所有节点停止，暂停模拟作业、结束队列的运行并停止从面板启动的命令。它们只是软件：不能代替切断电源的实体急停装置。", "O botão de paragem e a tecla Esc pedem a todos os nós que parem colocam o trabalho simulado em pausa, terminam a execução da fila e param os comandos lançados a partir dos painéis. São software: NÃO substituem uma paragem de emergência física que corte a alimentação."],
     ["Not started: the nodes are stopped or held. Confirm it in the Nodes panel first.", "No se inicia: los nodos están parados o retenidos. Confírmelo antes en el panel Nodos.", "Nicht gestartet: Die Knoten sind angehalten oder gesperrt. Zuerst im Bereich Knoten quittieren.", "Non démarré : les nœuds sont arrêtés ou retenus. Acquittez d'abord dans le panneau Nœuds.", "Non avviato: i nodi sono fermi o bloccati. Confermare prima nel pannello Nodi.", "開始しません。ノードは停止または保留されています。先にノードパネルで確認してください。", "未启动：节点已停止或被锁定。请先在节点面板中确认。", "Não iniciado: os nós estão parados ou retidos. Confirme primeiro no painel Nós."],
     ["Simulator only: nothing here has run on a real machine", "Solo simulador: nada de esto se ha ejecutado en una máquina real", "Nur Simulator: Nichts davon lief auf einer echten Maschine", "Simulateur seulement : rien n'a tourné sur une vraie machine", "Solo simulatore: nulla è stato eseguito su una macchina reale", "シミュレーターのみ：実機では動かしていません", "仅模拟器：尚未在真实机器上运行", "Apenas simulador: nada disto correu numa máquina real"],
+    ["Paste from Gerber", "Pasta desde Gerber", "Paste aus Gerber", "Pâte depuis Gerber", "Pasta da Gerber", "Gerber からのペースト", "从 Gerber 取锡膏", "Pasta a partir de Gerber"],
+    ["Reel code", "Código de bobina", "Rollencode", "Code de bobine", "Codice bobina", "リールのコード", "料盘代码", "Código de bobina"],
+    ["Give the paste layer of a Gerber file. It lists the openings and, with paste_dispenser on, the pulses of the simulated dispenser. Nothing is sent to a machine.", "Indique la capa de pasta de un fichero Gerber. Lista las aperturas y, con paste_dispenser activado, los pulsos del dosificador simulado. No se envía nada a ninguna máquina.", "Geben Sie die Pastenlage einer Gerber-Datei an. Sie listet die Öffnungen und, mit paste_dispenser, die Impulse des simulierten Dosierers. Nichts wird an eine Maschine gesendet.", "Indiquez la couche de pâte d'un fichier Gerber. Elle liste les ouvertures et, avec paste_dispenser, les impulsions du doseur simulé. Rien n'est envoyé à une machine.", "Indica lo strato di pasta di un file Gerber. Elenca le aperture e, con paste_dispenser attivo, gli impulsi del dosatore simulato. Nulla è inviato a una macchina.", "Gerber ファイルのペースト層を指定します。開口部を一覧表示し、paste_dispenser が有効なら模擬ディスペンサーのパルスも示します。機械には何も送りません。", "请给出 Gerber 文件的锡膏层。列出开口；启用 paste_dispenser 时还列出模拟点胶机的脉冲。不会向任何机器发送内容。", "Indique a camada de pasta de um ficheiro Gerber. Lista as aberturas e, com paste_dispenser ativo, os impulsos do doseador simulado. Nada é enviado a uma máquina."],
+    ["Give a file with the text a decoder read from the code of a reel. It shows the part, the quantity, the lot and the date code.", "Indique un fichero con el texto que un lector sacó del código de una bobina. Muestra la pieza, la cantidad, el lote y el código de fecha.", "Geben Sie eine Datei mit dem Text an, den ein Leser aus dem Rollencode gewann. Sie zeigt Bauteil, Menge, Los und Datumscode.", "Indiquez un fichier avec le texte qu'un lecteur a tiré du code d'une bobine. Il montre le composant, la quantité, le lot et le code de date.", "Indica un file con il testo che un lettore ha ricavato dal codice di una bobina. Mostra il componente, la quantità, il lotto e il codice data.", "リールのコードからデコーダーが読み取った文字列のファイルを指定します。部品、数量、ロット、日付コードを表示します。", "请给出一个文件，内容为解码器从料盘代码读出的文本。将显示元件、数量、批号和日期代码。", "Indique um ficheiro com o texto que um leitor obteve do código de uma bobina. Mostra a peça, a quantidade, o lote e o código de data."],
+    ["Copy, paste and footprint", "Copiar, pegar y huella", "Kopieren, Einfügen und Footprint", "Copier, coller et empreinte", "Copia, incolla e impronta", "コピー・貼り付けとフットプリント", "复制、粘贴与封装图形", "Copiar, colar e pegada"],
+    ["Copy as text", "Copiar como texto", "Als Text kopieren", "Copier en texte", "Copia come testo", "テキストとしてコピー", "复制为文本", "Copiar como texto"],
+    ["Paste packages", "Pegar encapsulados", "Gehäuse einfügen", "Coller les boîtiers", "Incolla package", "パッケージを貼り付け", "粘贴封装", "Colar encapsulamentos"],
+    ["Paste the text of a table of packages here", "Pegue aquí el texto de una tabla de encapsulados", "Hier den Text einer Gehäusetabelle einfügen", "Collez ici le texte d'un tableau de boîtiers", "Incolla qui il testo di una tabella di package", "パッケージ表のテキストをここに貼り付けます", "在此粘贴封装表的文本", "Cole aqui o texto de uma tabela de encapsulamentos"],
+    ["Replace rows that exist", "Sustituir filas que ya existen", "Vorhandene Zeilen ersetzen", "Remplacer les lignes existantes", "Sostituisci le righe esistenti", "既存の行を置き換える", "替换已有的行", "Substituir linhas existentes"],
+    ["Packages pasted:", "Encapsulados pegados:", "Eingefügte Gehäuse:", "Boîtiers collés :", "Package incollati:", "貼り付けたパッケージ:", "已粘贴的封装：", "Encapsulamentos colados:"],
+    ["That package has no row to copy", "Ese encapsulado no tiene fila que copiar", "Dieses Gehäuse hat keine Zeile zum Kopieren", "Ce boîtier n'a pas de ligne à copier", "Quel package non ha una riga da copiare", "そのパッケージにはコピーする行がありません", "该封装没有可复制的行", "Esse encapsulamento não tem linha para copiar"],
+    ["KiCad footprint file", "Fichero de huella KiCad", "KiCad-Footprint-Datei", "Fichier d'empreinte KiCad", "File di impronta KiCad", "KiCad フットプリントファイル", "KiCad 封装文件", "Ficheiro de pegada KiCad"],
+    ["Jog keys (simulated machine)", "Teclas de jog (máquina simulada)", "Jog-Tasten (simulierte Maschine)", "Touches de jog (machine simulée)", "Tasti di jog (macchina simulata)", "ジョグキー（模擬機械）", "点动键（模拟机器）", "Teclas de jog (máquina simulada)"],
+    ["Arrows move X and Y, Page Up and Page Down move Z, plus and minus change the step. No key acts while a text box is in use, and the general stop disarms them.", "Las flechas mueven X e Y, Re Pág y Av Pág mueven Z, más y menos cambian el paso. Ninguna tecla actúa mientras se usa una caja de texto, y la parada general las desarma.", "Pfeile bewegen X und Y, Bild auf und Bild ab bewegen Z, Plus und Minus ändern den Schritt. Keine Taste wirkt, während ein Textfeld benutzt wird, und der allgemeine Stopp entschärft sie.", "Les flèches déplacent X et Y, Page préc. et Page suiv. déplacent Z, plus et moins changent le pas. Aucune touche n'agit pendant la saisie de texte, et l'arrêt général les désarme.", "Le frecce muovono X e Y, Pag su e Pag giù muovono Z, più e meno cambiano il passo. Nessun tasto agisce mentre si usa una casella di testo, e l'arresto generale li disarma.", "矢印キーで X と Y、Page Up と Page Down で Z を動かし、プラスとマイナスで刻みを変えます。テキスト入力中はどのキーも働かず、全停止で解除されます。", "方向键移动 X 和 Y，Page Up 和 Page Down 移动 Z，加号和减号改变步长。使用文本框时任何键都不起作用，全局停止会解除点动。", "As setas movem X e Y, Page Up e Page Down movem Z, mais e menos mudam o passo. Nenhuma tecla atua enquanto se usa uma caixa de texto, e a paragem geral desarma-as."],
+    ["Arm the jog keys", "Armar las teclas de jog", "Jog-Tasten scharfschalten", "Armer les touches de jog", "Arma i tasti di jog", "ジョグキーを有効にする", "启用点动键", "Armar as teclas de jog"],
+    ["step", "paso", "Schritt", "pas", "passo", "刻み", "步长", "passo"],
+    ["Authorise a job of the server", "Autorizar un trabajo del servidor", "Auftrag des Servers genehmigen", "Autoriser un travail du serveur", "Autorizza un lavoro del server", "サーバーのジョブを承認", "授权服务器上的作业", "Autorizar um trabalho do servidor"],
+    ["Off: set server_window_authorize = yes in the settings to use it.", "Apagado: ponga server_window_authorize = yes en los ajustes para usarlo.", "Aus: setzen Sie server_window_authorize = yes in den Einstellungen.", "Désactivé : mettez server_window_authorize = yes dans les réglages.", "Disattivato: imposta server_window_authorize = yes nelle impostazioni.", "無効です。使うには設定で server_window_authorize = yes にします。", "已关闭：在设置中设 server_window_authorize = yes 后方可使用。", "Desligado: defina server_window_authorize = yes nas definições para o usar."],
+    ["Job", "Trabajo", "Auftrag", "Travail", "Lavoro", "ジョブ", "作业", "Trabalho"],
+    ["Show the job", "Mostrar el trabajo", "Auftrag anzeigen", "Afficher le travail", "Mostra il lavoro", "ジョブを表示", "显示作业", "Mostrar o trabalho"],
+    ["I have read this job and its hash", "He leído este trabajo y su huella", "Ich habe diesen Auftrag und seinen Hash gelesen", "J'ai lu ce travail et son empreinte", "Ho letto questo lavoro e la sua impronta", "このジョブとハッシュを確認しました", "我已阅读此作业及其哈希", "Li este trabalho e a sua impressão"],
+    ["Authorise (does not start it)", "Autorizar (no lo inicia)", "Genehmigen (startet nicht)", "Autoriser (ne le démarre pas)", "Autorizza (non lo avvia)", "承認（開始はしません）", "授权（不会启动）", "Autorizar (não o inicia)"],
 ];

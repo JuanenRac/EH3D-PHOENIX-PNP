@@ -49,3 +49,59 @@ Use o botão **Examples** para carregar a placa de exemplo, a vista **Produce** 
 * Um trabalho parado continua onde parou.
 
 Seguinte: a lição 2 do plano de formação, o ficheiro da máquina.
+
+## Lição 2. O ficheiro da máquina
+
+A máquina é um ficheiro de definições. Copie-o, abra a cópia, mude `read_max_ms` para `5` e execute:
+
+```bash
+cp examples/machine.cfg examples/my_machine.cfg
+cargo run --release -- simulate examples/board.pos examples/feeders.csv --config examples/my_machine.cfg --steps 1
+```
+
+O programa recusa o valor e indica a linha e o intervalo: um valor errado nunca é cortado para caber. Reponha o valor e volte a executar. Apague a cópia no fim.
+
+## Lição 3. Encapsulamentos e peças
+
+Abra `examples/packages.csv` e `examples/catalog.csv`: alturas, bicos e o tamanho de um corpo. Uma peça herda do seu encapsulamento o que não indica.
+
+```bash
+cargo run --release -- check examples/board.pos examples/feeders.csv
+cargo run --release -- loadsheet examples/board.pos examples/slots.csv examples/loadsheet3.csv --packages examples/packages.csv
+```
+
+Uma peça alta obriga a cabeça a deslocar-se mais acima, por isso uma altura errada é um choque numa máquina real. O `check` indica as peças sem alimentador e os alimentadores que se esgotam.
+
+## Lição 4. A folha de preparação
+
+Crie a folha de preparação da placa de exemplo para dez placas e leia-a de cima a baixo:
+
+```bash
+cargo run --release -- setup-sheet examples/board.pos examples/feeders.csv --packages examples/packages.csv --config examples/machine.cfg --boards 10
+```
+
+Diz que alimentador vai em que posição, o que falta, que bicos são precisos, que calibrações estão definidas e termina com as verificações mecânicas a fazer antes de culpar uma calibração. O comando termina com 2 quando faltam peças ou definições.
+
+## Lição 5. Parar
+
+Execute três passos, guarde o estado e abra a janela:
+
+```bash
+cargo run --release -- simulate examples/board.pos examples/feeders.csv --config examples/machine.cfg --state examples/job_state5.json --steps 3
+cargo run --release --features gui
+```
+
+Repita o primeiro comando com um `--steps` maior: o trabalho continua e termina como um que nunca parou. Na janela carregue o exemplo, faça pausa, avance passo a passo e prima a paragem geral (o botão no início da barra de ferramentas, ou Esc). Confirme-a antes de algo voltar a mover-se.
+
+## Lição 6. O controlador
+
+O controlador de movimento escreve as linhas que a placa receberia; aqui a placa é simulada:
+
+```bash
+cargo run --release -- driver-check examples/driver_marlin.cfg
+cargo run --release -- driver-run examples/board.pos examples/feeders.csv examples/driver_marlin.cfg --packages examples/packages.csv
+cargo run --release -- driver-run examples/board.pos examples/feeders.csv examples/driver_marlin.cfg --packages examples/packages.csv --fault halt@5
+cargo run --release -- driver-run examples/board.pos examples/feeders.csv examples/driver_klipper.cfg --packages examples/packages.csv
+```
+
+O `driver-check` diz o que um perfil contém. No terceiro comando a placa entra em paragem na quinta linha: o programa não adivinha, para, informa e o comando termina com 2. Nada disto chega a uma máquina real.

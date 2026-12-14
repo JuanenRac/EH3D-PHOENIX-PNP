@@ -17,6 +17,7 @@ mod cmd_more;
 mod cmd_nodes;
 mod cmd_project;
 mod cmd_queue;
+mod cmd_rows;
 mod cmd_server;
 mod cmd_shop;
 mod cmd_tools;
@@ -110,6 +111,8 @@ const HELP: &str = "phoenix-pnp: pick and place assembly
   phoenix-pnp test-board-gen grid|mixed|dense PARTS_OUT FEEDERS_OUT [--seed S] [--count N] [--pitch MM] [--print] [--config F] [--lang CODE]   a board made up from a seed (the same seed gives the same bytes) with its feeders, to compare machines and settings
   phoenix-pnp dfm-check PARTS FEATURES [--packages F] [--catalog F] [--out F] [--config F] [--lang CODE]   the checks of the board for assembly (pads, spaces, holes in pads, tracks in the middle of a pad, fiducials, tooling holes, tabs) against the settings dfm_*, in the eight languages; exits with 2 on a warning or an error
   phoenix-pnp stencil-apertures FEATURES [--out F] [--config F] [--lang CODE]   the openings of the paste stencil for the pads of a table of features (reduced, the thermal pads split into windows) and the warnings (thickness, reduction, cover, web, area ratio) against the settings stencil_*; exits with 2 on a warning
+  phoenix-pnp gerber-paste LAYER [--out F] [--config F] [--lang CODE]   the openings of the paste layer of a Gerber file and, with paste_dispenser = yes, the pulses of the generic dispenser for them (simulated, nothing is sent to a machine)
+  phoenix-pnp reel-code FILE [--expect PART] [--config F] [--lang CODE]   the fields of the code of a reel, from the text a decoder gave; exits with 2 when the code does not name the expected part
   phoenix-pnp sim-busy JOURNAL [--out F] [--config F] [--lang CODE]   how busy each nozzle and feeder was in a simulated job and where the machine waited, from the journal of simulate --journal; exits with 2 when a step did not end well
   phoenix-pnp sim-tower JOURNAL [--out F] [--config F] [--lang CODE]   the light a signal tower would show at each second of a simulated job (red on a failure, yellow on a slow step or a wait, green otherwise); exits with 2 when the tower was red
   phoenix-pnp server-discover [--sim] [--config F] [--lang CODE]   looks for servers on the local network (needs server_mdns = on and a build with --features mdns)
@@ -399,6 +402,8 @@ fn run(mut args: Vec<String>) -> Result<(), String> {
         "footprint-find" => cmd_fab::footprint_find(args),
         "dfm-check" => cmd_fab::dfm_check(args),
         "stencil-apertures" => cmd_fab::stencil_apertures(args),
+        "gerber-paste" => cmd_rows::gerber_paste(args),
+        "reel-code" => cmd_rows::reel_code(args),
         "sim-busy" => cmd_fab::sim_busy(args),
         "sim-tower" => cmd_fab::sim_tower(args),
         "driver-check" => cmd_drive::driver_check(args),

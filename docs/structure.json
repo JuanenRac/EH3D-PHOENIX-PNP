@@ -366,6 +366,19 @@
           }
         },
         {
+          "name": "cmd_rows.rs",
+          "desc": {
+            "en": "the commands gerber-paste and reel-code",
+            "es": "los comandos gerber-paste y reel-code",
+            "de": "die Befehle gerber-paste und reel-code",
+            "fr": "les commandes gerber-paste et reel-code",
+            "it": "i comandi gerber-paste e reel-code",
+            "ja": "コマンド gerber-paste と reel-code",
+            "zh": "命令 gerber-paste 和 reel-code",
+            "pt": "os comandos gerber-paste e reel-code"
+          }
+        },
+        {
           "name": "cmd_server.rs",
           "desc": {
             "en": "the commands that talk to the EH3D server: send, request, status, job, feeders, calibrate",
@@ -532,6 +545,19 @@
             "ja": "基板の組立チェック（上限は設定）、8言語で報告",
             "zh": "电路板装配检查（限值在设置中），八种语言",
             "pt": "as verificações de uma placa para montagem, com os limites nas definições, em oito idiomas"
+          }
+        },
+        {
+          "name": "dispenser.rs",
+          "desc": {
+            "en": "a generic paste dispenser, simulated",
+            "es": "un dosificador de pasta genérico, simulado",
+            "de": "ein allgemeiner Pastendosierer, simuliert",
+            "fr": "un doseur de pâte générique, simulé",
+            "it": "un dosatore di pasta generico, simulato",
+            "ja": "汎用ペーストディスペンサー（模擬）",
+            "zh": "通用锡膏点胶机（模拟）",
+            "pt": "um doseador de pasta genérico, simulado"
           }
         },
         {
@@ -834,6 +860,19 @@
           }
         },
         {
+          "name": "gui/authorize.rs",
+          "desc": {
+            "en": "authorising a job of the server from the window",
+            "es": "autorizar un trabajo del servidor desde la ventana",
+            "de": "einen Auftrag des Servers im Fenster genehmigen",
+            "fr": "autoriser un travail du serveur depuis la fenêtre",
+            "it": "autorizzare un lavoro del server dalla finestra",
+            "ja": "ウィンドウからサーバーのジョブを承認",
+            "zh": "在窗口中授权服务器作业",
+            "pt": "autorizar um trabalho do servidor na janela"
+          }
+        },
+        {
           "name": "gui/browse.rs",
           "desc": {
             "en": "the file picker: folders and files, up, typed paths",
@@ -896,6 +935,19 @@
             "ja": "ウィンドウなしのジョブタブ：状態、フィルター、進捗、エラーダイアログ",
             "zh": "不依赖窗口的作业标签页：状态、筛选、进度、错误对话框",
             "pt": "o separador Trabalho sem janela: estados, filtros, progresso, diálogo de erro"
+          }
+        },
+        {
+          "name": "gui/jog.rs",
+          "desc": {
+            "en": "jogging the simulated machine from the window",
+            "es": "jog de la máquina simulada desde la ventana",
+            "de": "Jog der simulierten Maschine im Fenster",
+            "fr": "jog de la machine simulée depuis la fenêtre",
+            "it": "jog della macchina simulata dalla finestra",
+            "ja": "ウィンドウから模擬機械をジョグ",
+            "zh": "在窗口中点动模拟机器",
+            "pt": "jog da máquina simulada na janela"
           }
         },
         {
@@ -974,6 +1026,19 @@
             "ja": "リボンの描画：ポインターに反応するボタン",
             "zh": "功能区的绘制：响应指针的按钮",
             "pt": "o desenho do friso: botões que respondem ao ponteiro"
+          }
+        },
+        {
+          "name": "gui/rowsui.rs",
+          "desc": {
+            "en": "the drawing of the jog keys, the authorisation and the pads",
+            "es": "el dibujo de las teclas de jog, la autorización y los pads",
+            "de": "das Zeichnen der Jog-Tasten, der Genehmigung und der Pads",
+            "fr": "le dessin des touches de jog, de l'autorisation et des pastilles",
+            "it": "il disegno dei tasti di jog, dell'autorizzazione e delle piazzole",
+            "ja": "ジョグキー、承認、パッドの描画",
+            "zh": "点动键、授权与焊盘的绘制",
+            "pt": "o desenho das teclas de jog, da autorização e das ilhas"
           }
         },
         {
@@ -3685,6 +3750,19 @@
             "ja": "リール交換後のフィーダー表のテスト：個数、ストリップ、トレイ、各拒否、コマンド",
             "zh": "更换料盘后供料器表的测试：数量、料带、托盘、各类拒绝、命令",
             "pt": "testes da tabela de alimentadores depois de trocar bobinas: as contagens, a tira, o tabuleiro, cada recusa, o comando"
+          }
+        },
+        {
+          "name": "rows.rs",
+          "desc": {
+            "en": "tests of the paste, the reel code, the jog keys, the pasting and the authorisation",
+            "es": "pruebas de la pasta, el código de bobina, el jog, el pegado y la autorización",
+            "de": "Tests für Paste, Rollencode, Jog, Einfügen und Genehmigung",
+            "fr": "tests de la pâte, du code de bobine, du jog, du collage et de l'autorisation",
+            "it": "test della pasta, del codice bobina, del jog, dell'incolla e dell'autorizzazione",
+            "ja": "ペースト、リールのコード、ジョグ、貼り付け、承認のテスト",
+            "zh": "锡膏、料盘代码、点动、粘贴与授权的测试",
+            "pt": "testes da pasta, do código de bobina, do jog, da colagem e da autorização"
           }
         },
         {
