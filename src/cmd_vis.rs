@@ -9,6 +9,7 @@
 use crate::cli_args::{finish, flag, num};
 use crate::cmd_nodes::{fail, not_passed};
 use crate::commands::{read_text, refuse_same_file};
+use eh3d_phoenix_pnp::camera::{capture_schedule, CaptureEvent, CaptureTiming};
 use eh3d_phoenix_pnp::catalog::Catalog;
 use eh3d_phoenix_pnp::config::{MachineConfig, MAX_CONFIG_BYTES};
 use eh3d_phoenix_pnp::error::Lang;
@@ -417,6 +418,30 @@ pub fn camera_shots(mut args: Vec<String>) -> Result<(), String> {
     );
     for (i, (x, y)) in plan.shots.iter().enumerate() {
         println!("{},{x:.3},{y:.3}", i + 1);
+    }
+    // when each picture is taken, the head counted as stopped again as soon as the last one was taken (the time of the moves is not counted)
+    let timing = CaptureTiming::new(
+        cfg.camera_settle_ms as f64 / 1000.0,
+        cfg.camera_light_warmup_ms as f64 / 1000.0,
+        cfg.camera_light_stays_on,
+    )?;
+    let mut stops = Vec::new();
+    let mut now = 0.0;
+    for i in 0..plan.shots.len() {
+        stops.push(now);
+        let switches = !timing.light_stays_on || i == 0;
+        now += if switches {
+            timing.settle_s.max(timing.light_warmup_s)
+        } else {
+            timing.settle_s
+        };
+    }
+    for event in capture_schedule(&stops, &timing)? {
+        match event {
+            CaptureEvent::LightOn(t) => println!("light_on,{t:.3}"),
+            CaptureEvent::Picture(t) => println!("picture,{t:.3}"),
+            CaptureEvent::LightOff(t) => println!("light_off,{t:.3}"),
+        }
     }
     if plan.shots.len() > cfg.shot_max as usize {
         return Err(not_passed(format!(

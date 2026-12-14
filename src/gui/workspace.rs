@@ -790,6 +790,19 @@ impl Workspace {
         true
     }
 
+    /// Pastes the packages of a text into the table (`Catalog::paste_packages`), as one edit that can be taken back; a wrong text changes nothing. Gives the names taken.
+    pub fn paste_packages(&mut self, text: &str, replace: bool) -> Result<Vec<String>, PnpError> {
+        let mut catalog = self.catalog.clone();
+        let taken = catalog.paste_packages(text, replace)?;
+        if catalog.packages_csv() != self.catalog.packages_csv() {
+            self.begin_edit();
+            self.catalog = catalog;
+            self.packages_text = Some(self.catalog.packages_csv());
+            self.edited = true;
+        }
+        Ok(taken)
+    }
+
     /// Takes the row of a package away. Gives whether it had one.
     pub fn remove_package_row(&mut self, package: &str) -> bool {
         if self.catalog.package(package).is_none() {

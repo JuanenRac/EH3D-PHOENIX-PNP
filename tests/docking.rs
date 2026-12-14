@@ -252,7 +252,7 @@ fn the_view_menu_lists_every_panel_and_the_tools_menu_opens_the_fifteen_commands
             _ => None,
         })
         .expect("a submenu of commands");
-    assert_eq!(commands.len(), 15);
+    assert_eq!(commands.len(), 17);
     for (entry, cmd) in commands.iter().zip(Command::ALL) {
         assert_eq!(
             entry.activate(),

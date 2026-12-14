@@ -5,12 +5,12 @@
 // =============================================================================
 // EH3D-PHOENIX-PNP - the panels of the driver and the assistants, without the window.
 // Copyright (C) 2026 JuanenRac (Electro Hobby 3D). GPL-3.0-or-later.
-//! Fifteen commands of the program (`driver-check`, `driver-test`, `driver-run`, `safety-replay`, `homing-repeat`, `bringup`, `import-openpnp`, `assist`, `align-iterate`,
-//! `vacuum-calibrate`, `test-board-gen`, `toolpath-hash`, `height-map`, `equivalents` and `drag-plan`) have a panel each in the window. A panel does not repeat what its command does: it runs the command-line program that sits beside the window,
+//! Seventeen commands of the program (`driver-check`, `driver-test`, `driver-run`, `safety-replay`, `homing-repeat`, `bringup`, `import-openpnp`, `assist`, `align-iterate`,
+//! `vacuum-calibrate`, `test-board-gen`, `toolpath-hash`, `height-map`, `equivalents`, `drag-plan`, `gerber-paste` and `reel-code`) have a panel each in the window. A panel does not repeat what its command does: it runs the command-line program that sits beside the window,
 //! with the arguments typed in the panel, and shows what the program printed. So the panel and the command cannot disagree, and everything the command refuses (a file that exists is
 //! never written over, a file that is read is never written to, the only controller is a simulated one) is refused here too.
 //!
-//! What makes it safe: the command is one of the fifteen (never a word the person typed), the arguments go to the program one by one (no shell reads them), a quote groups words and
+//! What makes it safe: the command is one of the seventeen (never a word the person typed), the arguments go to the program one by one (no shell reads them), a quote groups words and
 //! nothing else is special, the number and the length of the arguments are bounded, the program runs without a console window and without anything to read from the keyboard, it is
 //! stopped when it takes longer than the time in the settings, and what it prints is cut at a limit.
 
@@ -51,10 +51,12 @@ pub enum Command {
     HeightMap,
     Equivalents,
     DragPlan,
+    GerberPaste,
+    ReelCode,
 }
 
 impl Command {
-    pub const ALL: [Command; 15] = [
+    pub const ALL: [Command; 17] = [
         Command::DriverCheck,
         Command::DriverTest,
         Command::DriverRun,
@@ -70,6 +72,8 @@ impl Command {
         Command::HeightMap,
         Command::Equivalents,
         Command::DragPlan,
+        Command::GerberPaste,
+        Command::ReelCode,
     ];
 
     /// The word of the command on the command line.
@@ -90,6 +94,8 @@ impl Command {
             Command::HeightMap => "height-map",
             Command::Equivalents => "equivalents",
             Command::DragPlan => "drag-plan",
+            Command::GerberPaste => "gerber-paste",
+            Command::ReelCode => "reel-code",
         }
     }
 
@@ -119,6 +125,8 @@ impl Command {
             Command::HeightMap => "cmd_height_map",
             Command::Equivalents => "cmd_equivalents",
             Command::DragPlan => "cmd_drag_plan",
+            Command::GerberPaste => "cmd_gerber_paste",
+            Command::ReelCode => "cmd_reel_code",
         }
     }
 
@@ -145,6 +153,8 @@ impl Command {
             Command::HeightMap => Text::CmdTitleHeightMap,
             Command::Equivalents => Text::CmdTitleEquivalents,
             Command::DragPlan => Text::CmdTitleDragPlan,
+            Command::GerberPaste => Text::CmdTitleGerberPaste,
+            Command::ReelCode => Text::CmdTitleReelCode,
         }
     }
 
@@ -166,6 +176,8 @@ impl Command {
             Command::HeightMap => Text::CmdHintHeightMap,
             Command::Equivalents => Text::CmdHintEquivalents,
             Command::DragPlan => Text::CmdHintDragPlan,
+            Command::GerberPaste => Text::CmdHintGerberPaste,
+            Command::ReelCode => Text::CmdHintReelCode,
         }
     }
 
@@ -199,6 +211,8 @@ impl Command {
             Command::HeightMap => "GRID [--parts FILE] [--zero 0,0] [--out FILE]",
             Command::Equivalents => "PARTS FEEDERS GROUPS [--out FILE]",
             Command::DragPlan => "FEEDERS [--out FILE]",
+            Command::GerberPaste => "LAYER [--out FILE] [--config FILE]",
+            Command::ReelCode => "FILE [--expect PART]",
         }
     }
 }

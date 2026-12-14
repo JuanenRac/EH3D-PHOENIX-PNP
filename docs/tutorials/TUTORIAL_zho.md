@@ -49,3 +49,59 @@ cargo run --release --features gui
 * 被停止的作业会从停止的地方继续。
 
 下一步：培训计划的第 2 课，机器文件。
+
+## 第 2 课：机器文件
+
+机器就是一个设置文件。复制一份，打开副本，把 `read_max_ms` 改为 `5`，然后运行：
+
+```bash
+cp examples/machine.cfg examples/my_machine.cfg
+cargo run --release -- simulate examples/board.pos examples/feeders.csv --config examples/my_machine.cfg --steps 1
+```
+
+程序拒绝该值并指出行号和范围：错误的值绝不会被截成合法值。改回原值后再运行一次，结束后删除副本。
+
+## 第 3 课：封装与元件
+
+打开 `examples/packages.csv` 和 `examples/catalog.csv`：高度、吸嘴和本体尺寸。元件未写明的内容从其封装继承。
+
+```bash
+cargo run --release -- check examples/board.pos examples/feeders.csv
+cargo run --release -- loadsheet examples/board.pos examples/slots.csv examples/loadsheet3.csv --packages examples/packages.csv
+```
+
+较高的元件要求贴装头在更高处移动，因此高度写错在真实机器上就是碰撞。`check` 会列出没有供料器的元件和即将用尽的供料器。
+
+## 第 4 课：备料单
+
+为示例电路板生成十块板的备料单，并从头到尾阅读：
+
+```bash
+cargo run --release -- setup-sheet examples/board.pos examples/feeders.csv --packages examples/packages.csv --config examples/machine.cfg --boards 10
+```
+
+它说明哪个供料器放在哪个槽位、缺什么、需要哪些吸嘴、哪些校准已设置，最后列出在怀疑校准之前应做的机械检查。缺少元件或设置时命令以 2 结束。
+
+## 第 5 课：停止
+
+运行三步并保存状态，然后打开窗口：
+
+```bash
+cargo run --release -- simulate examples/board.pos examples/feeders.csv --config examples/machine.cfg --state examples/job_state5.json --steps 3
+cargo run --release --features gui
+```
+
+用更大的 `--steps` 再运行第一条命令：作业继续，结果与从未停止时相同。在窗口中载入示例，暂停并单步执行作业，再按全局停止（工具栏开头的按钮或 Esc）。确认之后任何部件才能再次移动。
+
+## 第 6 课：驱动
+
+驱动写出控制器将收到的指令行；这里的控制器是模拟的：
+
+```bash
+cargo run --release -- driver-check examples/driver_marlin.cfg
+cargo run --release -- driver-run examples/board.pos examples/feeders.csv examples/driver_marlin.cfg --packages examples/packages.csv
+cargo run --release -- driver-run examples/board.pos examples/feeders.csv examples/driver_marlin.cfg --packages examples/packages.csv --fault halt@5
+cargo run --release -- driver-run examples/board.pos examples/feeders.csv examples/driver_klipper.cfg --packages examples/packages.csv
+```
+
+`driver-check` 说明配置文件的内容。第三条命令中控制器在第五行故障停机：驱动不做猜测，停下并如实报告，命令以 2 结束。这些内容不会到达任何真实机器。

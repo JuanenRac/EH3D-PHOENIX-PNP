@@ -956,7 +956,10 @@ impl PnpApp {
                 egui::ScrollArea::vertical()
                     .id_salt("machine_scroll")
                     .auto_shrink([false, false])
-                    .show(ui, |ui| self.machine_tab(ui));
+                    .show(ui, |ui| {
+                        self.machine_tab(ui);
+                        super::rowsui::jog_section(ui, &mut self.s);
+                    });
             }
             other => {
                 if let Some(command) = Command::from_panel(other) {
@@ -2113,6 +2116,7 @@ impl PnpApp {
             }
         }
         ui.label(RichText::new(tr(Text::EditedNote, lang)).color(col(pal.dim)));
+        super::rowsui::package_tools(ui, &mut self.s);
         let titles = [
             tr(Text::ColPackage, lang),
             tr(Text::ColKinds, lang),
@@ -3217,6 +3221,7 @@ impl PnpApp {
         if let Some(action) = action {
             self.s.server_action(action);
         }
+        super::rowsui::authorize_section(ui, &mut self.s);
     }
 
     fn tools_tab(&mut self, ui: &mut egui::Ui) {
@@ -4153,6 +4158,9 @@ impl PnpApp {
             self.s.tick(dt);
             ctx.request_repaint();
         }
+        if self.s.auth.poll() {
+            ctx.request_repaint_after(std::time::Duration::from_millis(100));
+        }
         if self.s.poll_background() {
             ctx.request_repaint_after(std::time::Duration::from_millis(100));
         }
@@ -4409,6 +4417,7 @@ impl eframe::App for PnpWindow {
             let mut app = self.app.borrow_mut();
             // before anything can take the key or block the pointer
             app.stop_key(&ctx);
+            super::rowsui::jog_keys(&ctx, &mut app.s);
             app.begin_frame(&ctx);
             self.dock.set_language(view_lang(app.s.lang()));
             // the guide moves to the panel of a step, and a tab named on the command line comes forward

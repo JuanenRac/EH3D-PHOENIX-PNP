@@ -4,6 +4,14 @@ All notable changes to this project are documented here.
 
 ## [Unreleased]
 
+- **Paste from a Gerber file, with a simulated dispenser (`gerber-paste`):** the command and its panel in the window list the openings of a paste layer; with `paste_dispenser = yes` (off by default) they also give the pulse of a generic dispenser for each opening, from `paste_dispenser_pressure_kpa`, `paste_dispenser_time_ms` and `paste_dispenser_ms_per_mm2`. The figures are placeholders that nobody measured; nothing is sent to a machine (evidence = simulator).
+- **The code of a reel (`reel-code`):** the command and its panel read the text a decoder gave, saved in a file, and with `--expect PART` end with 2 when the code does not name the part.
+- **The times of the pictures:** `camera-shots` also lists when the light goes on and off and when each picture is taken, with the new keys `camera_settle_ms`, `camera_light_warmup_ms` and `camera_light_stays_on`. The time of the moves is not counted.
+- **Jog keys in the window, on a simulated machine:** the Machine panel has a box that arms them (not armed by default); arrows, Page Up, Page Down, plus and minus move the simulated head in the steps of `jog_steps_mm`. The general stop disarms them, no key acts while a text box is in use and a move outside the limits is refused.
+- **Copy and paste of packages and the pads of a footprint in the window:** the Packages panel copies the row of a package as text, pastes a table of packages (one edit that can be taken back) and draws the pads of a KiCad footprint file with their shapes.
+- **A job of the server can be authorised from the window (off by default, `server_window_authorize`):** the panel shows the job and the hash of the server, the person ticks that they were read and only then is it authorised. It never starts the job. Tried against the server in memory only.
+- **Lessons 2 to 6 of the training plan** are written in the eight languages.
+
 ## [0.2.1] - A time limit for reading files, mechanical checks, a design guide and tutorial and the pads of KiCad footprints
 
 - **No workflow runs on a timer any more:** the scheduled triggers (and the notice sent to the central dashboard, where there was one) are removed, so GitHub Actions only works on the software of this repository when it changes or when a person starts it.
