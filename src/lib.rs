@@ -56,6 +56,7 @@ pub mod fwdiff;
 pub mod gcodedriver;
 pub mod gcodesim;
 pub mod gerberpaste;
+pub mod globalstop;
 pub mod gui;
 pub mod heads;
 pub mod headsplit;

@@ -54,6 +54,8 @@ pub struct UiSettings {
     pub command_timeout_s: u16,
     /// Whether a window that was left far outside the screen is brought back when the program starts (`keep_window_on_screen`, on by default).
     pub keep_window_on_screen: bool,
+    /// Whether Esc is also read while the window is in the background (`global_stop_key`, OFF by default: it uses the keyboard hook of the system, which sees every key of every program).
+    pub global_stop_key: bool,
 }
 
 /// Where a window is on the screen, in pixels: the left and the top corner, the width and the height.
@@ -135,6 +137,7 @@ impl Default for UiSettings {
             panel: String::new(),
             command_timeout_s: DEFAULT_COMMAND_SECONDS,
             keep_window_on_screen: true,
+            global_stop_key: false,
         }
     }
 }
@@ -221,6 +224,7 @@ impl UiSettings {
                 "keep_window_on_screen" => {
                     s.keep_window_on_screen = flag(v).unwrap_or(s.keep_window_on_screen)
                 }
+                "global_stop_key" => s.global_stop_key = flag(v).unwrap_or(s.global_stop_key),
                 "command_timeout_s" => {
                     if let Ok(n) = v.parse::<u64>() {
                         s.command_timeout_s = n.clamp(
@@ -292,7 +296,7 @@ impl UiSettings {
             widths.push_str(&format!("col_{k} = {w}\n"));
         }
         format!(
-            "# EH3D-PHOENIX-PNP window settings\nlanguage = {}\ntheme = {}\nlayer_parts = {}\nlayer_feeders = {}\nlayer_path = {}\nlayer_polarity = {}\nout_dir = {}\nguide_seen = {}\nbrowse_dir = {}\ncommand_timeout_s = {}\nkeep_window_on_screen = {}\n{widths}{}{}",
+            "# EH3D-PHOENIX-PNP window settings\nlanguage = {}\ntheme = {}\nlayer_parts = {}\nlayer_feeders = {}\nlayer_path = {}\nlayer_polarity = {}\nout_dir = {}\nguide_seen = {}\nbrowse_dir = {}\ncommand_timeout_s = {}\nkeep_window_on_screen = {}\nglobal_stop_key = {}\n{widths}{}{}",
             self.lang.code(),
             self.theme.key(),
             word(self.layers.parts),
@@ -304,6 +308,7 @@ impl UiSettings {
             self.browse_dir,
             self.command_timeout_s,
             word(self.keep_window_on_screen),
+            word(self.global_stop_key),
             self.dock,
             self.panel,
         )

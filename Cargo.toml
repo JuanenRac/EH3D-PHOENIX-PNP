@@ -44,6 +44,10 @@ eframe = { version = "0.37.0", default-features = false, features = ["glow", "de
 # only to read the icon of the window
 png = { version = "0.17", optional = true }
 
+# the general stop read from Esc while the window is in the background: the keyboard hook of Windows through a safe crate (MIT; the one crate added for it, see docs/THIRD_PARTY_NOTICES)
+[target.'cfg(windows)'.dependencies]
+willhook = "=0.6.3"
+
 # the window of Linux needs a windowing system chosen at build time (X11 and Wayland); Windows and macOS have their own
 [target.'cfg(target_os = "linux")'.dependencies]
 eframe = { version = "0.37.0", default-features = false, features = ["glow", "default_fonts", "clipboard", "x11", "wayland"], optional = true }
