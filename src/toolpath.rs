@@ -17,6 +17,7 @@ use crate::feeders::{assign_side, Assigned, Feeder};
 use crate::feeding::{self, FeederKind, FeederSpec};
 use crate::fidcheck::{self, LocalInput, Refined};
 use crate::gcodedriver::DriverProfile;
+use crate::heightmap;
 use crate::lottrace::Lot;
 use crate::marks;
 use crate::msg8::{num, say};
@@ -321,6 +322,31 @@ pub fn assign_place_heights(
         placement.z_place = Some(z);
     }
     Ok(())
+}
+
+/// How much higher the bent board is at each placement of a job than at the zero of the heights, in the order of the placements, from the table `plan_height_map` of the configuration; empty
+/// when the configuration gives no table. The job puts each part down at its own height only (`z_place_per_part = yes`): with one height for all of them a table would change nothing, so a
+/// table without it is refused, as is a board that bends more than `heightmap_max_warp_mm` and a place outside the measured area (`PHOENIX-PNP-064`).
+pub fn job_height_offsets(
+    placements: &[Placement],
+    cfg: &MachineConfig,
+) -> Result<Vec<f64>, PnpError> {
+    let refuse = |m: String| PnpError::new(Code::ZPlaceOffContact, m);
+    if cfg.plan_height_map.trim().is_empty() {
+        return Ok(Vec::new());
+    }
+    if !cfg.z_place_per_part {
+        return Err(refuse(
+            "plan_height_map needs z_place_per_part = yes: with one height for every part a table of heights would change nothing".to_string(),
+        ));
+    }
+    let grid = heightmap::load(cfg.plan_height_map.trim()).map_err(refuse)?;
+    let zero = heightmap::parse_zero(&cfg.plan_height_zero).map_err(refuse)?;
+    let places: Vec<(&str, f64, f64)> = placements
+        .iter()
+        .map(|p| (p.reference.as_str(), p.x, p.y))
+        .collect();
+    heightmap::offsets(&grid, zero, cfg.heightmap_max_warp_mm, &places).map_err(refuse)
 }
 
 /// `plan_job`, with the tables of packages and of parts that give the height of each part. Before the plan is given, the heights of the parts are checked against `z_travel_mm` of the
@@ -685,9 +711,12 @@ pub fn plan_job_local(
     })
     .map_err(|e| e.localized(lang))?;
     let placed = placed_parts(&planned.placements, &board, catalog, cfg, profile);
+    // a bent board: how much higher it is at each place (empty without a table of heights)
+    let dz = job_height_offsets(&planned.placements, cfg).map_err(|e| e.localized(lang))?;
+    let raise = dz.iter().copied().fold(0.0_f64, f64::max);
     check_heights_at(
         profile.z_travel,
-        cfg.board_thickness_mm,
+        cfg.board_thickness_mm + raise,
         cfg.z_clearance_mm,
         &placed,
         cfg.z_check_uses_positions && profile.nozzles == 1,
@@ -697,10 +726,16 @@ pub fn plan_job_local(
         // each part is put down where it is touched: the pick is judged as always, and the place of each part is its own, so only a height that is not a number can fail it
         assign_place_heights(&mut planned.placements, &placed, cfg.board_thickness_mm)
             .map_err(|e| e.localized(lang))?;
-        for part in &placed {
+        if !dz.is_empty() {
+            for (placement, d) in planned.placements.iter_mut().zip(&dz) {
+                placement.z_place = placement.z_place.map(|z| z + d);
+            }
+        }
+        for (index, part) in placed.iter().enumerate() {
+            let follow = dz.get(index).copied().unwrap_or(0.0);
             check_contact_heights(
                 profile.z_pick,
-                cfg.board_thickness_mm + part.height_mm,
+                cfg.board_thickness_mm + part.height_mm + follow,
                 cfg.feeder_top_z_mm,
                 cfg.board_thickness_mm,
                 cfg.z_contact_tolerance_mm,

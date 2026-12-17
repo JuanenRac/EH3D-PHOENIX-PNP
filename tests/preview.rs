@@ -46,6 +46,7 @@ fn plan_of(placements: Vec<Placement>) -> AdvancedPlan {
             tip: String::new(),
             bin: 0,
             height_mm: 1.0,
+            dz_mm: None,
             pick_retries: 2,
         })
         .collect();

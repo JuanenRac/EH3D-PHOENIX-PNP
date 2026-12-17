@@ -13,7 +13,7 @@ use std::collections::BTreeMap;
 const EXAMPLE: &str = include_str!("../examples/machine.cfg");
 
 /// The keys that take a name, a list of words or an address, and so take any text without a control character. Every other key takes a number, a word of a short list or a yes or a no.
-const TEXT_KEYS: [&str; 24] = [
+const TEXT_KEYS: [&str; 26] = [
     "default_tip",
     "header_reference",
     "header_value",
@@ -38,6 +38,8 @@ const TEXT_KEYS: [&str; 24] = [
     "spec_machine",
     "spec_work_area",
     "spec_smallest_part",
+    "plan_height_map",
+    "plan_height_zero",
 ];
 
 /// The keys that may be written more than once, one line for each rule.
