@@ -250,3 +250,93 @@ pub fn capture_schedule(stops: &[f64], t: &CaptureTiming) -> Result<Vec<CaptureE
     }
     Ok(out)
 }
+
+/// Where the pictures of a camera come from, as a person names it in a setting: the simulator (pictures made in memory), a camera of the system by its number or a stream by its address.
+/// Only the simulator opens: the live camera belongs to the camera backends that are not written here (evidence = simulator).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum CameraSource {
+    Simulator,
+    System(u8),
+    Stream(String),
+}
+
+/// The most cameras of the system that a name can ask for.
+pub const MAX_SYSTEM_CAMERA: u8 = 63;
+/// The longest address of a stream.
+pub const MAX_STREAM_ADDRESS: usize = 256;
+
+impl CameraSource {
+    /// Reads a name: `simulator` (or `sim`), `system:N` with N from 0 to 63, or `stream:ADDRESS` with an http, https, rtsp or rtsps address that has no user and no password in it (a
+    /// secret does not belong in a setting or in a log) and is at most 256 characters of printable text without spaces.
+    pub fn parse(name: &str) -> Result<CameraSource, String> {
+        let text = name.trim();
+        let lower = text.to_ascii_lowercase();
+        if lower == "simulator" || lower == "sim" {
+            return Ok(CameraSource::Simulator);
+        }
+        if let Some(n) = lower.strip_prefix("system:") {
+            return match n.parse::<u8>() {
+                Ok(i) if i <= MAX_SYSTEM_CAMERA => Ok(CameraSource::System(i)),
+                _ => Err(format!(
+                    "the camera of the system is a number from 0 to {MAX_SYSTEM_CAMERA}"
+                )),
+            };
+        }
+        if lower.starts_with("stream:") {
+            let address = &text["stream:".len()..];
+            let low = address.to_ascii_lowercase();
+            let rest = ["https://", "http://", "rtsps://", "rtsp://"]
+                .iter()
+                .find_map(|p| low.strip_prefix(p));
+            let Some(rest) = rest else {
+                return Err(
+                    "the address of a stream starts with http://, https://, rtsp:// or rtsps://"
+                        .to_string(),
+                );
+            };
+            if address.len() > MAX_STREAM_ADDRESS
+                || rest.is_empty()
+                || address
+                    .chars()
+                    .any(|ch| ch.is_whitespace() || ch.is_control())
+            {
+                return Err(format!(
+                    "the address of a stream is printable text without spaces, up to {MAX_STREAM_ADDRESS} characters"
+                ));
+            }
+            let host = rest.split(['/', '?', '#']).next().unwrap_or("");
+            if host.is_empty() || host.contains('@') {
+                return Err(
+                    "the address of a stream has a host and no user or password in it".to_string(),
+                );
+            }
+            return Ok(CameraSource::Stream(address.to_string()));
+        }
+        Err("a camera is named simulator, system:N or stream:ADDRESS".to_string())
+    }
+
+    /// The name that `parse` reads back as the same source.
+    pub fn name(&self) -> String {
+        match self {
+            CameraSource::Simulator => "simulator".to_string(),
+            CameraSource::System(i) => format!("system:{i}"),
+            CameraSource::Stream(a) => format!("stream:{a}"),
+        }
+    }
+
+    /// The camera is a real one (not the simulator).
+    pub fn is_live(&self) -> bool {
+        !matches!(self, CameraSource::Simulator)
+    }
+
+    /// Opens the camera. Only the simulator opens; a live camera says why not, and nothing is opened or connected.
+    pub fn open(&self) -> Result<(), String> {
+        if self.is_live() {
+            return Err(format!(
+                "the camera {} cannot be opened: the live camera is not written here, only the simulator opens",
+                self.name()
+            ));
+        }
+        Ok(())
+    }
+}

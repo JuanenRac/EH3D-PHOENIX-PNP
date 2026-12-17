@@ -934,3 +934,27 @@ fn the_settings_of_the_local_marks_are_in_the_example_with_the_defaults() {
         (d.local_fid_max_shift_mm, d.local_fid_max_turn_deg)
     );
 }
+
+#[test]
+fn the_height_of_a_mark_changes_where_it_is_seen() {
+    use eh3d_phoenix_pnp::fidcheck::height_corrected;
+    // a mark at the height of the bed is where it is seen
+    let on_bed = height_corrected((20.0, -10.0), (0.0, 0.0), 100.0, 0.0).unwrap();
+    assert!(near(on_bed.0, 20.0, 1e-12) && near(on_bed.1, -10.0, 1e-12));
+    // a mark 5 mm above the bed, seen by a camera 100 mm above it, looks 5 % too far from the axis
+    let high = height_corrected((20.0, -10.0), (0.0, 0.0), 100.0, 5.0).unwrap();
+    assert!(near(high.0, 19.0, 1e-12) && near(high.1, -9.5, 1e-12));
+    // the axis of the camera is not at the origin
+    let moved = height_corrected((120.0, 60.0), (100.0, 50.0), 100.0, 50.0).unwrap();
+    assert!(near(moved.0, 110.0, 1e-12) && near(moved.1, 55.0, 1e-12));
+    // a mark under the axis does not move whatever its height
+    let centre = height_corrected((100.0, 50.0), (100.0, 50.0), 80.0, 30.0).unwrap();
+    assert!(near(centre.0, 100.0, 1e-12) && near(centre.1, 50.0, 1e-12));
+    // heights that cannot be: the mark at or above the camera, under the bed, a camera at the bed, and what is not a number
+    assert!(height_corrected((1.0, 1.0), (0.0, 0.0), 100.0, 100.0).is_err());
+    assert!(height_corrected((1.0, 1.0), (0.0, 0.0), 100.0, 150.0).is_err());
+    assert!(height_corrected((1.0, 1.0), (0.0, 0.0), 100.0, -1.0).is_err());
+    assert!(height_corrected((1.0, 1.0), (0.0, 0.0), 0.0, 0.0).is_err());
+    assert!(height_corrected((f64::NAN, 1.0), (0.0, 0.0), 100.0, 5.0).is_err());
+    assert!(height_corrected((1.0, 1.0), (0.0, 0.0), f64::INFINITY, 5.0).is_err());
+}
