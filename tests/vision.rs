@@ -849,3 +849,99 @@ fn a_code_on_a_reel_is_read() {
     let many = (0..41).map(|i| format!("\u{1d}Z{i}")).collect::<String>();
     assert!(parse(&format!("[)>\u{1e}06\u{1d}1PX{many}")).is_err());
 }
+
+use eh3d_phoenix_pnp::vision::{find_loose_parts, find_spots, find_tape_holes, slot_occupied};
+
+/// Settings for the pictures of loose parts: parts between 5 and 60 pixels.
+fn loose() -> VisionConfig {
+    VisionConfig {
+        max_area_px: 60,
+        ..small()
+    }
+}
+
+#[test]
+fn a_loose_part_is_found_among_others() {
+    let mut img = Image::new(40, 30, 20);
+    img.fill_rect(5, 5, 10, 9, 200); // a part of 20 pixels, far from the middle
+    img.fill_rect(20, 10, 26, 14, 200); // a part of 24 pixels, near the middle
+    img.fill_rect(12, 20, 24, 28, 200); // two parts that touch: 96 pixels
+    img.fill_rect(0, 0, 4, 4, 200); // a part cut by the edge of the picture
+    img.fill_rect(33, 3, 35, 5, 200); // a speck of 4 pixels: not a part
+    let found = find_loose_parts(&loose(), &img).unwrap();
+    assert_eq!(found.pickable.len(), 2);
+    assert_eq!(
+        (found.touching, found.cut_by_edge, found.unreadable),
+        (1, 1, 0)
+    );
+    // the one nearest to the middle of the picture is first, and is measured like any part
+    let first = &found.pickable[0];
+    assert!(near(first.centre_px.0, 23.0, 1e-6) && near(first.centre_px.1, 12.0, 1e-6));
+    assert!(near(first.offset.dx_mm, 0.3, 1e-9) && near(first.offset.dy_mm, 0.3, 1e-9));
+    assert_eq!(first.area_px, 24);
+    assert_eq!(found.pickable[1].area_px, 20);
+    // the spots are the same ones, with the nearest first, and a speck is under the smallest area
+    let spots = find_spots(&loose(), &img).unwrap();
+    assert_eq!(spots.len(), 4);
+    assert_eq!(spots[0].area_px, 24);
+    assert!(spots.iter().any(|s| s.touches_edge && s.area_px == 16));
+}
+
+#[test]
+fn a_picture_without_parts_or_without_pixels_gives_no_part_and_no_panic() {
+    let empty = Image::new(40, 30, 20);
+    let found = find_loose_parts(&loose(), &empty).unwrap();
+    assert!(found.pickable.is_empty() && found.touching == 0);
+    assert!(find_loose_parts(&loose(), &Image::new(0, 0, 0)).is_err());
+    // the same picture gives the same answer
+    let mut img = Image::new(40, 30, 20);
+    img.fill_rect(5, 5, 10, 9, 200);
+    assert_eq!(
+        find_loose_parts(&loose(), &img).unwrap(),
+        find_loose_parts(&loose(), &img).unwrap()
+    );
+}
+
+#[test]
+fn the_holes_of_a_tape_are_found() {
+    let cfg = VisionConfig {
+        part_is_dark: true,
+        min_area_px: 3,
+        max_area_px: 30,
+        ..small()
+    };
+    let mut tape = Image::new(60, 12, 200);
+    for x in [5usize, 15, 25, 35] {
+        tape.fill_rect(x, 4, x + 3, 7, 20); // a hole of 9 pixels
+    }
+    tape.fill_rect(57, 4, 60, 7, 20); // a hole cut by the edge of the picture
+    let holes = find_tape_holes(&cfg, &tape).unwrap();
+    assert_eq!(holes.centres_px.len(), 4);
+    assert!(near(holes.centres_px[0].0, 6.5, 1e-9));
+    // the holes are 10 pixels apart and a pixel is 0.1 mm
+    assert!(near(holes.pitch_mm.unwrap(), 1.0, 1e-9));
+    // one hole has no pitch, and no hole is no hole
+    let mut one = Image::new(60, 12, 200);
+    one.fill_rect(5, 4, 8, 7, 20);
+    let seen = find_tape_holes(&cfg, &one).unwrap();
+    assert_eq!(seen.centres_px.len(), 1);
+    assert!(seen.pitch_mm.is_none());
+    let none = find_tape_holes(&cfg, &Image::new(60, 12, 200)).unwrap();
+    assert!(none.centres_px.is_empty() && none.pitch_mm.is_none());
+}
+
+#[test]
+fn the_place_of_a_changer_is_full_when_enough_of_it_is_the_colour_of_a_nozzle() {
+    let cfg = small();
+    let mut img = Image::new(20, 10, 20);
+    img.fill_rect(2, 2, 8, 8, 200); // a nozzle of 36 pixels in a place of 100
+    assert!(slot_occupied(&cfg, &img, (0, 0, 10, 10), 0.3).unwrap());
+    assert!(!slot_occupied(&cfg, &img, (0, 0, 10, 10), 0.5).unwrap());
+    assert!(!slot_occupied(&cfg, &img, (10, 0, 20, 10), 0.1).unwrap());
+    // a place outside the picture, an empty one and a fraction that is not between 0 and 1 are refused
+    assert!(slot_occupied(&cfg, &img, (5, 5, 5, 9), 0.3).is_err());
+    assert!(slot_occupied(&cfg, &img, (0, 0, 21, 10), 0.3).is_err());
+    assert!(slot_occupied(&cfg, &img, (0, 0, 10, 10), 0.0).is_err());
+    assert!(slot_occupied(&cfg, &img, (0, 0, 10, 10), 1.5).is_err());
+    assert!(slot_occupied(&cfg, &img, (0, 0, 10, 10), f64::NAN).is_err());
+}

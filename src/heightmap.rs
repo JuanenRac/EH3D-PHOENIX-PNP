@@ -185,6 +185,71 @@ pub fn corrections(
         .collect())
 }
 
+/// Reads a table of heights from a file; a file over `MAX_BYTES` is refused before it is read.
+pub fn load(path: &str) -> Result<Grid, String> {
+    let size = std::fs::metadata(path)
+        .map_err(|e| format!("the table of heights {path}: {e}"))?
+        .len();
+    if size > MAX_BYTES {
+        return Err(format!(
+            "the table of heights {path} is {size} bytes, more than the {MAX_BYTES} that are read"
+        ));
+    }
+    let text =
+        std::fs::read_to_string(path).map_err(|e| format!("the table of heights {path}: {e}"))?;
+    parse(&text).map_err(|e| format!("the table of heights {path}: {e}"))
+}
+
+/// The zero of the heights from its text, `x,y` in millimetres; an empty text is no zero (the lowest corner of the grid is used).
+pub fn parse_zero(text: &str) -> Result<Option<(f64, f64)>, String> {
+    let text = text.trim();
+    if text.is_empty() {
+        return Ok(None);
+    }
+    let (x, y) = text
+        .split_once(',')
+        .ok_or_else(|| format!("the zero '{text}' is not x,y in millimetres"))?;
+    let number = |s: &str| {
+        s.trim()
+            .parse::<f64>()
+            .ok()
+            .filter(|v| v.is_finite() && v.abs() <= 10_000.0)
+            .ok_or_else(|| format!("the zero '{text}' is not x,y in millimetres"))
+    };
+    Ok(Some((number(x)?, number(y)?)))
+}
+
+/// The change of height of each place (`places` are the reference and the x and y), for a plan or a job that follows the board: the grid may not bend more than `max_warp_mm`, the
+/// zero (the lowest corner when none is given) has to be in the grid and so does every place. Nothing is guessed outside the measured area: the first place that is outside is refused by name.
+pub fn offsets(
+    grid: &Grid,
+    zero: Option<(f64, f64)>,
+    max_warp_mm: f64,
+    places: &[(&str, f64, f64)],
+) -> Result<Vec<f64>, String> {
+    let warp = grid.warp();
+    if warp > max_warp_mm {
+        return Err(format!(
+            "the board bends {warp:.3} mm, more than the {max_warp_mm} mm that heightmap_max_warp_mm allows"
+        ));
+    }
+    let zero = zero.unwrap_or_else(|| grid.default_zero());
+    let base = grid.z_at(zero.0, zero.1).ok_or_else(|| {
+        format!(
+            "the zero {},{} is outside the measured grid",
+            zero.0, zero.1
+        )
+    })?;
+    places
+        .iter()
+        .map(|(reference, x, y)| {
+            grid.z_at(*x, *y).map(|z| z - base).ok_or_else(|| {
+                format!("{reference}: the place {x},{y} is outside the measured grid")
+            })
+        })
+        .collect()
+}
+
 /// The table of corrections: `reference,x_mm,y_mm,dz_mm`, with the correction empty for a part outside the grid, to three decimals.
 pub fn csv(list: &[Correction]) -> String {
     let mut out = String::from("reference,x_mm,y_mm,dz_mm\n");

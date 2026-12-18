@@ -12,8 +12,10 @@
 
 use crate::catalog::Catalog;
 use crate::config::{ComponentOrigin, MachineConfig, OrderStrategy, TipStrategy};
+use crate::drag;
 use crate::error::{Code, PnpError};
-use crate::feeding::{FeederSpec, Picks};
+use crate::feeding::{FeederKind, FeederSpec, Picks};
+use crate::heightmap;
 use crate::motion::{move_time, AxisMotion, BacklashMode};
 use crate::parts::{Part, Side};
 use crate::plan::{nearest_walk, Placement, Plan};
@@ -51,6 +53,39 @@ pub struct Detail {
     pub bin: u8,
     pub height_mm: f64,
     pub pick_retries: u32,
+    /// How much higher (or lower, when negative) the board is at this place than at the zero of the heights, from the table that `plan_height_map` gives; none when the plan follows no table.
+    pub dz_mm: Option<f64>,
+}
+
+/// What the plan knows about the surface besides the machine and the tables: the heights of a bent board and the way a drag feeder moves its tape. It is made from the configuration
+/// (`Surface::from_config`: `plan_height_map`, `plan_height_zero` and `plan_drag_positions`, both off by default) or by hand for a test. It only gives the plan numbers; it moves nothing.
+#[derive(Debug, Clone, Default)]
+pub struct Surface {
+    /// The measured heights of the board, with the largest bend allowed (mm); none: the board is flat.
+    pub heights: Option<(heightmap::Grid, f64)>,
+    /// Where the machine was set to zero; none is the lowest corner of the grid.
+    pub zero: Option<(f64, f64)>,
+    /// The distance between the sprocket holes and the most picks of a stroke, when the strips are dragged (see `drag`); none: a strip moves one pitch at each pick.
+    pub drag: Option<(f64, u64)>,
+}
+
+impl Surface {
+    /// The surface that the configuration asks for; a table that cannot be read, a wrong zero or a table with a bend over the limit is an error, never a flat board by default.
+    pub fn from_config(cfg: &MachineConfig) -> Result<Surface, String> {
+        let mut surface = Surface::default();
+        if !cfg.plan_height_map.trim().is_empty() {
+            let grid = heightmap::load(cfg.plan_height_map.trim())?;
+            surface.zero = heightmap::parse_zero(&cfg.plan_height_zero)?;
+            surface.heights = Some((grid, cfg.heightmap_max_warp_mm));
+        }
+        if cfg.plan_drag_positions {
+            surface.drag = Some((
+                cfg.drag_hole_pitch_mm,
+                u64::from(cfg.drag_max_picks_per_stroke),
+            ));
+        }
+        Ok(surface)
+    }
 }
 
 /// When, counted from the start of the plan, the head arrives at a feeder to pick, and for how long the feeder is busy (the feed and the pick).
@@ -91,6 +126,8 @@ struct Item {
     tip: String,
     bin: u8,
     height: f64,
+    /// The change of the height of the board at the place, from the table of heights.
+    dz: Option<f64>,
     pick_retries: u32,
     kind: String,
     reference: String,
@@ -522,7 +559,8 @@ fn leg(
     )
 }
 
-/// Plans the parts that have a feeder (see `feeding::assign`) for one side of the board.
+/// Plans the parts that have a feeder (see `feeding::assign`) for one side of the board. The heights of a bent board and the stroke of a drag feeder are followed when the configuration
+/// asks for them (`plan_height_map`, `plan_drag_positions`); by default the board is flat and a strip moves one pitch at each pick.
 pub fn plan_advanced(
     parts: &[Part],
     feeders: &[FeederSpec],
@@ -530,6 +568,63 @@ pub fn plan_advanced(
     catalog: &Catalog,
     cfg: &MachineConfig,
     opts: &Options,
+) -> Result<AdvancedPlan, PnpError> {
+    let surface = Surface::from_config(cfg).map_err(|m| PnpError::new(Code::PlanSetting, m))?;
+    plan_advanced_with(parts, feeders, picks, catalog, cfg, opts, &surface)
+}
+
+/// Where each pick of a strip is when the feeders are drag feeders: the picks are taken in the order of the references (the order of `feeding::assign`), and the pockets of one stroke come in
+/// turn from the place of the feeder, so a tape does not walk away one pitch at each pick. A pick of any other kind of feeder keeps its place. The key is the number of the pick.
+fn drag_places(
+    parts: &[Part],
+    feeders: &[FeederSpec],
+    picks: &Picks,
+    rule: (f64, u64),
+) -> Result<BTreeMap<usize, (f64, f64)>, PnpError> {
+    let mut order: Vec<usize> = (0..picks.picks.len()).collect();
+    order.sort_by(|&a, &b| {
+        let key = |k: usize| parts.get(picks.picks[k].part).map(|p| p.reference.as_str());
+        key(a).cmp(&key(b))
+    });
+    let mut taken: BTreeMap<usize, u64> = BTreeMap::new();
+    let mut strokes: BTreeMap<usize, drag::Drag> = BTreeMap::new();
+    let mut out = BTreeMap::new();
+    for k in order {
+        let pick = &picks.picks[k];
+        let Some(f) = feeders.get(pick.feeder) else {
+            continue;
+        };
+        let FeederKind::Strip { pitch, rotation } = f.kind else {
+            continue;
+        };
+        if let std::collections::btree_map::Entry::Vacant(slot) = strokes.entry(pick.feeder) {
+            let d = drag::drag_of(f, pitch, rotation, rule.0, rule.1).map_err(|why| {
+                PnpError::new(
+                    Code::PlanSetting,
+                    format!("the strip {} cannot be dragged: {why}", f.base.id),
+                )
+            })?;
+            slot.insert(d);
+        }
+        let n = taken.entry(pick.feeder).or_insert(0);
+        out.insert(
+            k,
+            strokes[&pick.feeder].pick_point((f.base.x, f.base.y), *n),
+        );
+        *n += 1;
+    }
+    Ok(out)
+}
+
+/// `plan_advanced` with the surface given by hand.
+pub fn plan_advanced_with(
+    parts: &[Part],
+    feeders: &[FeederSpec],
+    picks: &Picks,
+    catalog: &Catalog,
+    cfg: &MachineConfig,
+    opts: &Options,
+    surface: &Surface,
 ) -> Result<AdvancedPlan, PnpError> {
     let setting = |m: String| PnpError::new(Code::PlanSetting, m);
     if opts.side == Side::Bottom
@@ -554,8 +649,33 @@ pub fn plan_advanced(
     let defaults = cfg.part_defaults();
     // the tip of every kind of part when the configuration has rules for the tips (none: the tips of the catalog and the defaults)
     let tip_of = crate::tips::resolve(parts, picks, opts.side, catalog, cfg);
+    // a drag feeder brings its pockets in turn to the place of the feeder; without the setting a strip moves one pitch at each pick
+    let drag_at = match surface.drag {
+        Some(rule) => drag_places(parts, feeders, picks, rule)?,
+        None => BTreeMap::new(),
+    };
+    // a bent board: the table must be one the machine may follow, and the zero has to be inside it
+    let height_base = match &surface.heights {
+        Some((grid, max_warp)) => {
+            if grid.warp() > *max_warp {
+                return Err(setting(format!(
+                    "the board bends {:.3} mm, more than the {max_warp} mm that heightmap_max_warp_mm allows",
+                    grid.warp()
+                )));
+            }
+            let zero = surface.zero.unwrap_or_else(|| grid.default_zero());
+            let base = grid.z_at(zero.0, zero.1).ok_or_else(|| {
+                setting(format!(
+                    "the zero {},{} is outside the measured grid",
+                    zero.0, zero.1
+                ))
+            })?;
+            Some((grid, base))
+        }
+        None => None,
+    };
     let mut items: Vec<Item> = Vec::new();
-    for pick in &picks.picks {
+    for (number, pick) in picks.picks.iter().enumerate() {
         let p = parts.get(pick.part).ok_or_else(|| {
             setting(format!(
                 "the pick points at the part {} that does not exist",
@@ -589,9 +709,22 @@ pub fn plan_advanced(
             let (ox, oy) = rotate_xy(dx, props.origin_dy_mm, rot);
             at = (at.0 + ox, at.1 + oy);
         }
+        // nothing is guessed outside the measured area: a place that is not in the grid refuses the plan
+        let dz = match height_base {
+            Some((grid, base)) => {
+                Some(grid.z_at(at.0, at.1).map(|z| z - base).ok_or_else(|| {
+                    setting(format!(
+                        "{}: the place {},{} is outside the measured grid of heights",
+                        p.reference, at.0, at.1
+                    ))
+                })?)
+            }
+            None => None,
+        };
         items.push(Item {
-            pick: pick.at,
+            pick: drag_at.get(&number).copied().unwrap_or(pick.at),
             at,
+            dz,
             rot,
             tape_rot: f.tape_rotation,
             rank: props.rank,
@@ -778,6 +911,7 @@ pub fn plan_advanced(
                 tip: it.tip.clone(),
                 bin: it.bin,
                 height_mm: it.height,
+                dz_mm: it.dz,
                 pick_retries: it.pick_retries,
             });
         }
@@ -808,13 +942,18 @@ impl AdvancedPlan {
             .iter()
             .zip(&self.details)
             .map(|(p, d)| {
-                json!({
+                let mut one = json!({
                     "reference": p.reference, "feeder": p.feeder,
                     "pick": {"x": p.pick.0, "y": p.pick.1},
                     "place": {"x": p.x, "y": p.y, "rotation": p.rotation},
                     "nozzle": p.nozzle, "batch": p.batch,
                     "rank": d.rank, "tier": d.tier, "tip": d.tip, "bin": d.bin
-                })
+                });
+                // only a plan that follows a table of heights says how much the board is higher at the place
+                if let Some(dz) = d.dz_mm {
+                    one["dz_mm"] = json!((dz * 1000.0).round() / 1000.0);
+                }
+                one
             })
             .collect();
         let mut doc = json!({

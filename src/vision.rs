@@ -897,9 +897,8 @@ fn spot_corners(label: &[u32], id: u32, w: usize, h: usize) -> Vec<(i64, i64)> {
     corners
 }
 
-/// Measures the part in a picture with the steps of the settings. The mistakes are `PHOENIX-PNP-037` (no spot of the size of the part), `038` (the one spot has an area out of the range) and
-/// `039` (more than one spot could be the part).
-pub fn measure_image(cfg: &VisionConfig, img: &Image) -> Result<Reading, PnpError> {
+/// The steps before the spots: the mask, the filter and the threshold. Gives which pixels are the part and the level that was used.
+fn binarize(cfg: &VisionConfig, img: &Image) -> Result<(Vec<bool>, u8), PnpError> {
     let (w, h) = (img.width, img.height);
     if w == 0 || h == 0 || img.pixels.len() != w * h {
         return Err(PnpError::new(
@@ -935,6 +934,56 @@ pub fn measure_image(cfg: &VisionConfig, img: &Image) -> Result<Reading, PnpErro
             }
         }
     }
+    Ok((part, level))
+}
+
+/// Measures the spot `id` (of `area` pixels) as the reading of a part: its turned rectangle, its turn and where it is from the axis of the nozzle.
+fn reading_of(
+    cfg: &VisionConfig,
+    label: &[u32],
+    id: u32,
+    area: usize,
+    w: usize,
+    h: usize,
+    level: u8,
+) -> Result<Reading, PnpError> {
+    let rect = min_area_rect(&spot_corners(label, id, w, h)).ok_or_else(|| {
+        PnpError::new(
+            Code::VisionNotFound,
+            "the spot is too thin to be a rectangle",
+        )
+    })?;
+    let ratio: f64 = rect.long / rect.short;
+    // the turn is read in the frame of the machine (the second axis points up), so its sign changes
+    let rotation_deg = if ratio < cfg.square_ratio {
+        wrap(-rect.side_deg, 90.0)
+    } else {
+        let machine: f64 = -rect.long_deg;
+        match cfg.nominal_long_axis {
+            Axis::X => wrap(machine, 180.0),
+            Axis::Y => wrap(machine - 90.0, 180.0),
+        }
+    };
+    let offset = Offset {
+        dx_mm: (rect.centre.0 - w as f64 / 2.0) * cfg.mm_per_px,
+        dy_mm: (h as f64 / 2.0 - rect.centre.1) * cfg.mm_per_px,
+        rotation_deg,
+    };
+    Ok(Reading {
+        offset,
+        centre_px: rect.centre,
+        long_px: rect.long,
+        short_px: rect.short,
+        area_px: area,
+        threshold: level,
+    })
+}
+
+/// Measures the part in a picture with the steps of the settings. The mistakes are `PHOENIX-PNP-037` (no spot of the size of the part), `038` (the one spot has an area out of the range) and
+/// `039` (more than one spot could be the part).
+pub fn measure_image(cfg: &VisionConfig, img: &Image) -> Result<Reading, PnpError> {
+    let (w, h) = (img.width, img.height);
+    let (part, level) = binarize(cfg, img)?;
     let (label, areas) = spots(&part, w, h);
     let mut candidates: Vec<(usize, u32)> = areas
         .iter()
@@ -975,34 +1024,167 @@ pub fn measure_image(cfg: &VisionConfig, img: &Image) -> Result<Reading, PnpErro
             ),
         ));
     }
-    let rect = min_area_rect(&spot_corners(&label, id, w, h)).ok_or_else(|| {
-        PnpError::new(
-            Code::VisionNotFound,
-            "the spot is too thin to be a rectangle",
-        )
-    })?;
-    let ratio: f64 = rect.long / rect.short;
-    // the turn is read in the frame of the machine (the second axis points up), so its sign changes
-    let rotation_deg = if ratio < cfg.square_ratio {
-        wrap(-rect.side_deg, 90.0)
-    } else {
-        let machine: f64 = -rect.long_deg;
-        match cfg.nominal_long_axis {
-            Axis::X => wrap(machine, 180.0),
-            Axis::Y => wrap(machine - 90.0, 180.0),
+    reading_of(cfg, &label, id, area, w, h, level)
+}
+
+/// A spot of a picture that the steps of the settings found: its middle in pixels from the corner of the picture, its pixels and whether it touches the border (a part cut by the
+/// edge of the picture is only partly seen).
+#[derive(Debug, Clone, PartialEq)]
+pub struct Spot {
+    pub centre_px: (f64, f64),
+    pub area_px: usize,
+    pub touches_edge: bool,
+}
+
+/// Every spot of at least `min_area_px` pixels, the ones nearest to the middle of the picture first (a tie by the first row, then the first column). The steps are those of
+/// `measure_image` (mask, filter, threshold); unlike it, any number of spots is an answer, not a mistake.
+pub fn find_spots(cfg: &VisionConfig, img: &Image) -> Result<Vec<Spot>, PnpError> {
+    Ok(spots_of(cfg, img)?.0.into_iter().map(|f| f.1).collect())
+}
+
+/// The spots with the label of each one, the labels of the pixels and the threshold that was used, so that a reader of one spot can measure it.
+type Found = (Vec<(u32, Spot)>, Vec<u32>, u8);
+
+fn spots_of(cfg: &VisionConfig, img: &Image) -> Result<Found, PnpError> {
+    let (w, h) = (img.width, img.height);
+    let (part, level) = binarize(cfg, img)?;
+    let (label, areas) = spots(&part, w, h);
+    let n = areas.len();
+    let (mut sx, mut sy) = (vec![0.0f64; n], vec![0.0f64; n]);
+    let mut edge = vec![false; n];
+    for y in 0..h {
+        for x in 0..w {
+            let l = label[y * w + x];
+            if l == 0 {
+                continue;
+            }
+            let i = l as usize - 1;
+            sx[i] += x as f64 + 0.5;
+            sy[i] += y as f64 + 0.5;
+            if x == 0 || y == 0 || x + 1 == w || y + 1 == h {
+                edge[i] = true;
+            }
         }
+    }
+    let mut found: Vec<(u32, Spot)> = Vec::new();
+    for (i, &a) in areas.iter().enumerate() {
+        if a >= cfg.min_area_px {
+            found.push((
+                i as u32 + 1,
+                Spot {
+                    centre_px: (sx[i] / a as f64, sy[i] / a as f64),
+                    area_px: a,
+                    touches_edge: edge[i],
+                },
+            ));
+        }
+    }
+    let (mx, my) = (w as f64 / 2.0, h as f64 / 2.0);
+    let dist = |s: &Spot| (s.centre_px.0 - mx).powi(2) + (s.centre_px.1 - my).powi(2);
+    found.sort_by(|a, b| {
+        dist(&a.1)
+            .total_cmp(&dist(&b.1))
+            .then(a.1.centre_px.1.total_cmp(&b.1.centre_px.1))
+            .then(a.1.centre_px.0.total_cmp(&b.1.centre_px.0))
+    });
+    Ok((found, label, level))
+}
+
+/// What a picture of parts that lie loose says: the parts that can be picked, in the order of the spots (the nearest to the middle first), and what was left out and why.
+#[derive(Debug, Clone, PartialEq)]
+pub struct LooseParts {
+    /// The parts seen whole, each measured as `measure_image` measures one.
+    pub pickable: Vec<Reading>,
+    /// Spots bigger than the part can be: two parts that touch, or something else.
+    pub touching: usize,
+    /// Parts cut by the edge of the picture: seen only in part.
+    pub cut_by_edge: usize,
+    /// Spots of the size of a part that are too thin to be a rectangle.
+    pub unreadable: usize,
+}
+
+/// Finds the parts that lie loose among others in a picture (a bulk tray) and measures each one that is whole and alone. `evidence = simulator`: the pictures are made in memory.
+pub fn find_loose_parts(cfg: &VisionConfig, img: &Image) -> Result<LooseParts, PnpError> {
+    let (list, label, level) = spots_of(cfg, img)?;
+    let mut out = LooseParts {
+        pickable: Vec::new(),
+        touching: 0,
+        cut_by_edge: 0,
+        unreadable: 0,
     };
-    let offset = Offset {
-        dx_mm: (rect.centre.0 - w as f64 / 2.0) * cfg.mm_per_px,
-        dy_mm: (h as f64 / 2.0 - rect.centre.1) * cfg.mm_per_px,
-        rotation_deg,
+    for (id, spot) in &list {
+        if spot.area_px > cfg.max_area_px {
+            out.touching += 1;
+        } else if spot.touches_edge {
+            out.cut_by_edge += 1;
+        } else {
+            match reading_of(cfg, &label, *id, spot.area_px, img.width, img.height, level) {
+                Ok(r) => out.pickable.push(r),
+                Err(_) => out.unreadable += 1,
+            }
+        }
+    }
+    Ok(out)
+}
+
+/// The holes of a tape that a picture shows (spots of the size of a hole, whole), left to right, and the pitch they have in millimetres: the middle of the gaps between holes that
+/// follow each other. A pitch is given only when two holes at least were seen.
+#[derive(Debug, Clone, PartialEq)]
+pub struct TapeHoles {
+    pub centres_px: Vec<(f64, f64)>,
+    pub pitch_mm: Option<f64>,
+}
+
+/// Finds the sprocket holes of a tape: the spots whose area is in the range of the settings and that are not cut by the edge, with `part_is_dark` saying whether a hole is darker or
+/// lighter than the tape.
+pub fn find_tape_holes(cfg: &VisionConfig, img: &Image) -> Result<TapeHoles, PnpError> {
+    let mut centres: Vec<(f64, f64)> = find_spots(cfg, img)?
+        .into_iter()
+        .filter(|s| s.area_px <= cfg.max_area_px && !s.touches_edge)
+        .map(|s| s.centre_px)
+        .collect();
+    centres.sort_by(|a, b| a.0.total_cmp(&b.0));
+    let mut gaps: Vec<f64> = centres.windows(2).map(|w| w[1].0 - w[0].0).collect();
+    gaps.sort_by(|a, b| a.total_cmp(b));
+    let pitch_mm = if gaps.is_empty() {
+        None
+    } else {
+        Some(gaps[gaps.len() / 2] * cfg.mm_per_px)
     };
-    Ok(Reading {
-        offset,
-        centre_px: rect.centre,
-        long_px: rect.long,
-        short_px: rect.short,
-        area_px: area,
-        threshold: level,
+    Ok(TapeHoles {
+        centres_px: centres,
+        pitch_mm,
     })
+}
+
+/// Whether the place of a changer (a rectangle of the picture, from `x0` up to, not including, `x1` and from `y0` up to `y1`) holds a nozzle: at least `min_fraction` of its pixels
+/// are of the colour of a part in the steps of the settings. `min_fraction` must be above 0 and at most 1.
+pub fn slot_occupied(
+    cfg: &VisionConfig,
+    img: &Image,
+    rect: (usize, usize, usize, usize),
+    min_fraction: f64,
+) -> Result<bool, PnpError> {
+    let (x0, y0, x1, y1) = rect;
+    if !(min_fraction > 0.0 && min_fraction <= 1.0)
+        || x1 <= x0
+        || y1 <= y0
+        || x1 > img.width
+        || y1 > img.height
+    {
+        return Err(PnpError::new(
+            Code::VisionNotFound,
+            "the place of the changer is not inside the picture",
+        ));
+    }
+    let (part, _) = binarize(cfg, img)?;
+    let mut inside = 0usize;
+    for y in y0..y1 {
+        for x in x0..x1 {
+            if part[y * img.width + x] {
+                inside += 1;
+            }
+        }
+    }
+    Ok(inside as f64 >= min_fraction * ((x1 - x0) * (y1 - y0)) as f64)
 }

@@ -38,6 +38,7 @@ use crate::catalog::PartProps;
 use crate::config::OrderStrategy;
 use crate::error::Lang;
 use crate::feeding::{FeederKind, TrayFill};
+use crate::globalstop::{GlobalStop, StartError};
 use crate::job::{Action, Phase, Status};
 use crate::motion::BacklashMode;
 use crate::parts::Side;
@@ -454,6 +455,8 @@ pub struct PnpApp {
     notyet_open: bool,
     /// The list of the ribbon kept unfolded, for a picture.
     held: Option<Glyph>,
+    /// The reader of Esc for when the window is in the background; only there while `global_stop_key` is on and the system gave the hook.
+    global_stop: Option<GlobalStop>,
 }
 
 impl Drop for PnpApp {
@@ -496,12 +499,46 @@ impl PnpApp {
             paths_open: false,
             notyet_open: false,
             held: None,
+            global_stop: None,
+        }
+    }
+
+    /// Starts or ends the reader of Esc for the background to match the setting. A system that cannot give it, or refuses it, turns the setting off again and says why in the log.
+    fn sync_global_stop(&mut self, ctx: &egui::Context) {
+        let want = self.s.ui.global_stop_key;
+        if !want {
+            self.global_stop = None;
+            return;
+        }
+        if self.global_stop.as_ref().is_some_and(GlobalStop::alive) {
+            return;
+        }
+        let lang = self.s.lang();
+        let wake = ctx.clone();
+        match GlobalStop::start(move || wake.request_repaint()) {
+            Ok(reader) => self.global_stop = Some(reader),
+            Err(why) => {
+                self.global_stop = None;
+                self.s.ui.global_stop_key = false;
+                let text = match why {
+                    StartError::Unsupported => Text::GlobalStopUnsupported,
+                    StartError::Refused => Text::GlobalStopFailed,
+                };
+                self.s.log.warn(tr(text, lang).to_string());
+            }
         }
     }
 
     /// The Esc key is the general stop. It is read before anything is drawn and left where it is, so that it stops the nodes whatever has the keyboard (a box of text, a dialog, a menu)
-    /// and still closes what it closed.
+    /// and still closes what it closed. With `global_stop_key` on it is also read from the keyboard hook of the system while the window is not in front.
     fn stop_key(&mut self, ctx: &egui::Context) {
+        self.sync_global_stop(ctx);
+        let background = self.global_stop.as_ref().is_some_and(GlobalStop::take);
+        // with the focus the key came through the window as well: it is one press, one stop
+        if background && !ctx.input(|i| i.focused) {
+            self.s.stop_nodes();
+            return;
+        }
         let pressed = ctx.input(|i| {
             i.events.iter().any(|e| {
                 matches!(
@@ -1168,6 +1205,17 @@ impl PnpApp {
             }
         });
         ui.label(RichText::new(tr(Text::NodeStopHelp, lang)).color(col(pal.dim)));
+        // Esc in the background: off until the person turns it on, with the warning in front of the box
+        ui.checkbox(
+            &mut self.s.ui.global_stop_key,
+            tr(Text::GlobalStopKey, lang),
+        );
+        let warn = if self.s.ui.global_stop_key {
+            pal.warn
+        } else {
+            pal.dim
+        };
+        ui.label(RichText::new(tr(Text::GlobalStopWarn, lang)).color(col(warn)));
         if self.s.bench.stop_pending() {
             ui.label(RichText::new(tr(Text::NodeStopPending, lang)).color(col(pal.warn)));
         }

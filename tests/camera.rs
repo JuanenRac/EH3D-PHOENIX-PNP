@@ -530,3 +530,59 @@ fn the_picture_is_taken_after_the_wait_to_settle() {
     assert!(CaptureTiming::new(0.0, 11.0, true).is_err());
     assert!(CaptureTiming::new(f64::INFINITY, 0.0, true).is_err());
 }
+
+#[test]
+fn the_camera_is_chosen_by_its_name() {
+    use eh3d_phoenix_pnp::camera::CameraSource;
+    assert_eq!(
+        CameraSource::parse("simulator").unwrap(),
+        CameraSource::Simulator
+    );
+    assert_eq!(
+        CameraSource::parse("  SIM ").unwrap(),
+        CameraSource::Simulator
+    );
+    assert_eq!(
+        CameraSource::parse("system:0").unwrap(),
+        CameraSource::System(0)
+    );
+    assert_eq!(
+        CameraSource::parse("System:63").unwrap(),
+        CameraSource::System(63)
+    );
+    assert_eq!(
+        CameraSource::parse("stream:rtsp://192.0.2.7:554/live").unwrap(),
+        CameraSource::Stream("rtsp://192.0.2.7:554/live".to_string())
+    );
+    // a name reads back as the same source
+    for name in ["simulator", "system:7", "stream:http://cam.example/mjpeg"] {
+        let source = CameraSource::parse(name).unwrap();
+        assert_eq!(source.name(), name);
+        assert_eq!(CameraSource::parse(&source.name()).unwrap(), source);
+    }
+    // a name nobody knows, a number out of range, an address with a secret, without a host or with a space are refused
+    for bad in [
+        "",
+        "webcam",
+        "system:",
+        "system:64",
+        "system:-1",
+        "system:1.5",
+        "stream:",
+        "stream:ftp://host/x",
+        "stream:http://",
+        "stream:http:///path",
+        "stream:http://user:secret@host/x",
+        "stream:http://host/a b",
+        "stream:http://host/\u{7}",
+    ] {
+        assert!(CameraSource::parse(bad).is_err(), "{bad:?} must be refused");
+    }
+    let long = format!("stream:http://host/{}", "a".repeat(300));
+    assert!(CameraSource::parse(&long).is_err());
+    // only the simulator opens
+    assert!(CameraSource::Simulator.open().is_ok() && !CameraSource::Simulator.is_live());
+    let live = CameraSource::parse("system:1").unwrap();
+    assert!(live.is_live());
+    assert!(live.open().unwrap_err().contains("system:1"));
+}

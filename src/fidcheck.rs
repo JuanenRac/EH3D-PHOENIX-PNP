@@ -952,3 +952,31 @@ impl Refined {
         out
     }
 }
+
+/// Where a mark really is when the camera sees it from above at a height. A mark that stands above the bed looks farther from the axis of the camera than it is (a camera that looks down
+/// makes what is nearer look bigger), so a mark at the height of the bed and one of the same place on a board that stands higher are not seen at the same point. Both heights are
+/// measured from the bed, the camera's above the mark's: the point seen, `seen`, is brought towards the axis, `axis`, by the ratio of the camera's height less the mark's to the
+/// camera's. The heights must be numbers, the camera above 0 and the mark from 0 up to less than the camera (a mark at or above the camera is not seen). Simulated: nothing was
+/// measured with a real camera.
+pub fn height_corrected(
+    seen: (f64, f64),
+    axis: (f64, f64),
+    camera_z_mm: f64,
+    mark_z_mm: f64,
+) -> Result<(f64, f64), String> {
+    let numbers = [seen.0, seen.1, axis.0, axis.1, camera_z_mm, mark_z_mm];
+    if numbers.iter().any(|n| !n.is_finite()) {
+        return Err("a place or a height is not a number".to_string());
+    }
+    if camera_z_mm <= 0.0 || mark_z_mm < 0.0 || mark_z_mm >= camera_z_mm {
+        return Err(
+            "the camera must be above the mark and the mark not under the bed (both measured from the bed)"
+                .to_string(),
+        );
+    }
+    let scale = (camera_z_mm - mark_z_mm) / camera_z_mm;
+    Ok((
+        axis.0 + (seen.0 - axis.0) * scale,
+        axis.1 + (seen.1 - axis.1) * scale,
+    ))
+}

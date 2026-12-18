@@ -26,7 +26,7 @@ pub const MAX_CONFIG_BYTES: usize = 262_144;
 const MAX_LINE_CHARS: usize = 4096;
 
 /// Every key that the file knows, in the order of the example `examples/machine.cfg`.
-pub const KEYS: [&str; 295] = [
+pub const KEYS: [&str; 298] = [
     "schema_version",
     "language",
     "max_file_bytes",
@@ -322,6 +322,9 @@ pub const KEYS: [&str; 295] = [
     "heightmap_max_warp_mm",
     "drag_hole_pitch_mm",
     "drag_max_picks_per_stroke",
+    "plan_height_map",
+    "plan_height_zero",
+    "plan_drag_positions",
 ];
 
 /// The order in which the places are visited.
@@ -991,6 +994,14 @@ pub struct MachineConfig {
     pub drag_hole_pitch_mm: f64,
     /// drag-plan: the most picks that one stroke of a drag feeder may serve (a pocket pitch that needs more is refused).
     pub drag_max_picks_per_stroke: u32,
+    /// The plan and the job follow a bent board: the file of the measured heights (`x_mm,y_mm,z_mm`, see `height-map`). Empty (the default) is no table and the board is taken as flat. A job
+    /// with a table needs `z_place_per_part = yes`, a board that bends more than `heightmap_max_warp_mm` and a place outside the measured area are refused. Only simulators are driven.
+    pub plan_height_map: String,
+    /// plan_height_map: where the machine was set to zero, `x,y` in millimetres; empty is the lowest corner of the grid.
+    pub plan_height_zero: String,
+    /// The plan takes the picks of a strip from the stroke of a drag feeder (`drag-plan`): the pockets of one stroke in turn, and the tape drags again for the next ones (`no` by default: the strip
+    /// is taken as a tape that moves one pitch at each pick).
+    pub plan_drag_positions: bool,
 }
 
 /// The most retries of the link to the server.
@@ -1286,6 +1297,9 @@ impl Default for MachineConfig {
             heightmap_max_warp_mm: 1.0,
             drag_hole_pitch_mm: 4.0,
             drag_max_picks_per_stroke: 4,
+            plan_height_map: String::new(),
+            plan_height_zero: String::new(),
+            plan_drag_positions: false,
         }
     }
 }
@@ -2105,6 +2119,9 @@ impl MachineConfig {
             "drag_max_picks_per_stroke" => {
                 self.drag_max_picks_per_stroke = int(line, key, v, 1, 16)? as u32
             }
+            "plan_height_map" => self.plan_height_map = server_text(line, key, v, 260)?,
+            "plan_height_zero" => self.plan_height_zero = server_text(line, key, v, 40)?,
+            "plan_drag_positions" => self.plan_drag_positions = flag(line, key, v)?,
             "backlash_x_mm" => self.backlash_x_mm = n(0.0, 2.0)?,
             "backlash_y_mm" => self.backlash_y_mm = n(0.0, 2.0)?,
             "backlash_mode" => {
