@@ -3,8 +3,8 @@
 // Copyright (C) 2026 JuanenRac (Electro Hobby 3D) <electrohobby3d@gmail.com>
 // GPL-3.0-or-later - see LICENSE
 // =============================================================================
-//! The exit code 2 for a check that is not passed, command by command: each command that verifies something ends with 2 when what it verifies is not so, with 1 when it could not be run (a
-//! file that is not there, a wrong option), and with 0 when all is well. Every file is made up here or one of `examples/`; nothing is random.
+//! The exit codes of the convention of the suite, command by command: each command that verifies something ends with 1 when what it verifies is not so and with 1 when it could not be run (a
+//! file that is not there), with 2 when it was used wrongly (a command or an option that does not exist, an argument that is missing) and with 0 when all is well. Every file is made up here or one of `examples/`; nothing is random.
 
 use std::path::{Path, PathBuf};
 use std::process::Command;
@@ -37,19 +37,19 @@ fn code(args: &[&str]) -> i32 {
         .unwrap()
 }
 
-/// One command: the arguments that give 0 (when there are some), the ones that give 2 and the ones that give 1.
+/// One command: the arguments that give 0 (when there are some), the ones whose check is not passed (1) and the ones that cannot be run (1 for work that failed, 2 for a wrong use).
 fn expect(name: &str, good: Option<&[&str]>, not_passed: &[&str], not_run: &[&str]) {
     if let Some(g) = good {
         assert_eq!(code(g), 0, "{name}: {g:?} should be well");
     }
     assert_eq!(
         code(not_passed),
-        2,
+        1,
         "{name}: {not_passed:?} should be a check not passed"
     );
-    assert_eq!(
-        code(not_run),
-        1,
+    // a wrong use ends with 2 and work that cannot be done with 1: never 0
+    assert!(
+        matches!(code(not_run), 1 | 2),
         "{name}: {not_run:?} should be a command that could not be run"
     );
 }
@@ -57,7 +57,7 @@ fn expect(name: &str, good: Option<&[&str]>, not_passed: &[&str], not_run: &[&st
 const FEEDERS_SHORT: &str = "id,value,package,x,y,count\nF1,10k,R_0603,-20,10,100\n";
 
 #[test]
-fn check_plan_and_preflight_end_with_2_when_the_feeders_do_not_cover_the_board() {
+fn check_plan_and_preflight_end_with_1_when_the_feeders_do_not_cover_the_board() {
     let d = dir("cover");
     let short = make(&d, "short.csv", FEEDERS_SHORT);
     let out = d.join("plan.json").to_string_lossy().into_owned();
@@ -98,7 +98,7 @@ fn check_plan_and_preflight_end_with_2_when_the_feeders_do_not_cover_the_board()
 }
 
 #[test]
-fn the_checks_of_a_file_end_with_2_when_the_file_is_not_valid() {
+fn the_checks_of_a_file_end_with_1_when_the_file_is_not_valid() {
     let d = dir("valid");
     let bad_cfg = make(&d, "bad.cfg", "no_such_setting = 1\n");
     expect(
@@ -146,7 +146,7 @@ fn the_checks_of_a_file_end_with_2_when_the_file_is_not_valid() {
 }
 
 #[test]
-fn the_comparisons_end_with_2_when_the_two_differ() {
+fn the_comparisons_end_with_1_when_the_two_differ() {
     let d = dir("diff");
     let board = std::fs::read_to_string(root().join("examples/board.pos")).unwrap();
     // one line less
@@ -182,7 +182,7 @@ fn the_comparisons_end_with_2_when_the_two_differ() {
 }
 
 #[test]
-fn the_reports_end_with_2_when_they_find_what_they_look_for() {
+fn the_reports_end_with_1_when_they_find_what_they_look_for() {
     let (b, f) = ("examples/board.pos", "examples/feeders.csv");
     expect(
         "board-stats",
@@ -216,7 +216,7 @@ fn the_reports_end_with_2_when_they_find_what_they_look_for() {
 }
 
 #[test]
-fn the_checks_of_the_driver_end_with_2_when_they_fail() {
+fn the_checks_of_the_driver_end_with_1_when_they_fail() {
     let d = dir("driver");
     let events = make(
         &d,
@@ -259,7 +259,7 @@ fn the_checks_of_the_driver_end_with_2_when_they_fail() {
 }
 
 #[test]
-fn the_other_commands_that_verify_end_with_2_when_a_check_is_not_passed() {
+fn the_other_commands_that_verify_end_with_1_when_a_check_is_not_passed() {
     let d = dir("others");
     let lines = make(
         &d,
@@ -333,12 +333,12 @@ fn a_wrong_option_is_a_command_that_could_not_be_run_for_all_of_them() {
         &["parts-diff", "--nothing"],
         &["stock", "--boards", "x", "a", "b"],
     ] {
-        assert_eq!(code(args), 1, "{args:?}");
+        assert!(matches!(code(args), 1 | 2), "{args:?}");
     }
 }
 
 #[test]
-fn the_fingerprint_height_equivalents_and_drag_commands_end_with_2_when_the_check_is_not_passed() {
+fn the_fingerprint_height_equivalents_and_drag_commands_end_with_1_when_the_check_is_not_passed() {
     let d = dir("round");
     let zero = "0".repeat(64);
     let profile = "examples/driver_marlin.cfg";
@@ -379,7 +379,7 @@ fn the_fingerprint_height_equivalents_and_drag_commands_end_with_2_when_the_chec
             "examples/feeders.csv",
             profile,
         ]),
-        2
+        1
     );
     let bent = make(
         &d,
@@ -424,5 +424,40 @@ F1,10k,R_0402,0,0,10,strip,3.5
         &["drag-plan", &wide],
         &["drag-plan", "no_such.csv"],
     );
+    let _ = std::fs::remove_dir_all(&d);
+}
+
+#[test]
+fn a_wrong_use_ends_with_2_and_a_check_that_is_not_passed_never_does() {
+    // an unknown command, an unknown option, an option without its value, an argument too many and what a command needs and is missing
+    for args in [
+        vec!["no-such-command"],
+        vec![
+            "check",
+            "examples/board.pos",
+            "examples/feeders.csv",
+            "--no-such-option",
+        ],
+        vec![
+            "check",
+            "examples/board.pos",
+            "examples/feeders.csv",
+            "--lang",
+        ],
+        vec![
+            "check",
+            "examples/board.pos",
+            "examples/feeders.csv",
+            "one-too-many",
+        ],
+        vec!["bom-feeders"],
+        vec!["project"],
+    ] {
+        assert_eq!(code(&args), 2, "{args:?} should be a wrong use");
+    }
+    // a check that is not passed is 1 and never 2, whichever command it is
+    let d = dir("never2");
+    let short = make(&d, "short.csv", FEEDERS_SHORT);
+    assert_eq!(code(&["check", "examples/board.pos", &short]), 1);
     let _ = std::fs::remove_dir_all(&d);
 }

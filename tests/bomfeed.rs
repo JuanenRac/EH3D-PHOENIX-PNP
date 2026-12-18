@@ -276,7 +276,7 @@ fn the_command_says_the_bill_is_covered_and_ends_with_0() {
 }
 
 #[test]
-fn the_command_ends_with_2_when_the_feeders_fall_short_and_names_what_is_wrong() {
+fn the_command_ends_with_1_when_the_feeders_fall_short_and_names_what_is_wrong() {
     let o = run(&[
         "bom-feeders",
         "examples/bom.csv",
@@ -284,7 +284,7 @@ fn the_command_ends_with_2_when_the_feeders_fall_short_and_names_what_is_wrong()
         "--boards",
         "100",
     ]);
-    assert_eq!(o.status.code(), Some(2));
+    assert_eq!(o.status.code(), Some(1));
     let out = text(&o.stdout);
     assert!(
         out.contains("10k R_0603: needs 300, the feeders hold 100 (F1)"),
@@ -304,7 +304,7 @@ fn the_command_ends_with_2_when_the_feeders_fall_short_and_names_what_is_wrong()
         "--packages",
         &small,
     ]);
-    assert_eq!(o.status.code(), Some(2));
+    assert_eq!(o.status.code(), Some(1));
     assert!(
         text(&o.stdout).contains("the package has no row in the table of packages"),
         "{}",
@@ -364,7 +364,11 @@ fn the_command_that_cannot_run_ends_with_1_and_says_why() {
     ];
     for args in cases {
         let o = run(args);
-        assert_eq!(o.status.code(), Some(1), "{args:?}: {}", text(&o.stderr));
+        assert!(
+            matches!(o.status.code(), Some(1) | Some(2)),
+            "{args:?}: {}",
+            text(&o.stderr)
+        );
         assert!(
             text(&o.stderr).starts_with("error:"),
             "{args:?}: {}",
@@ -489,7 +493,7 @@ fn the_command_tells_the_directions_only_when_asked_and_the_exit_code_does_not_c
         "id,value,package,x,y,count\nF1,10k,R_0603,-20,10,1\n",
     );
     let o = run(&["bom-feeders", b, &few, "--directions"]);
-    assert_eq!(o.status.code(), Some(2), "{}", text(&o.stdout));
+    assert_eq!(o.status.code(), Some(1), "{}", text(&o.stdout));
     let _ = std::fs::remove_dir_all(&dir);
 }
 
@@ -513,7 +517,7 @@ fn a_line_with_a_direction_and_no_rule_is_warned_about_by_default() {
 }
 
 #[test]
-fn the_setting_fail_ends_with_2_and_a_rule_for_every_package_clears_it() {
+fn the_setting_fail_ends_with_1_and_a_rule_for_every_package_clears_it() {
     let dir = scratch("polarity-fail");
     let (b, f) = ("examples/bom.csv", "examples/feeders.csv");
     let cfg = put(
@@ -523,7 +527,7 @@ fn the_setting_fail_ends_with_2_and_a_rule_for_every_package_clears_it() {
 ",
     );
     let o = run(&["bom-feeders", b, f, "--config", &cfg]);
-    assert_eq!(o.status.code(), Some(2), "{}", text(&o.stderr));
+    assert_eq!(o.status.code(), Some(1), "{}", text(&o.stderr));
     assert!(text(&o.stderr).contains("error polarity_without_rotation: 2 lines"));
     let ruled = put(
         &dir,

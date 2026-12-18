@@ -156,7 +156,7 @@ fn standing(q: &Queue, e: &Entry, need_confirm: bool, dir: &Path) -> Result<Stri
     }
 }
 
-/// `queue-status QUEUE [--check]`: the entries and what became of each. `--check` plans every job that is still to be made and says whether it could be run now; the exit code is 2 when one
+/// `queue-status QUEUE [--check]`: the entries and what became of each. `--check` plans every job that is still to be made and says whether it could be run now; the exit code is 1 when one
 /// could not.
 pub fn queue_status(mut args: Vec<String>) -> Result<(), String> {
     let check = switch(&mut args, "--check");
@@ -269,7 +269,7 @@ impl Drop for Lock {
 
 /// `queue-run QUEUE [--only NAME]`: makes the jobs that are still to be made, in order, a board at a time on the simulated machine. A job runs only when its plan is confirmed
 /// (`queue_confirm`, with `--config` for the settings of the queue); the queue is written after every board; a job that fails stops the queue unless `queue_stop_on_failure` is off.
-/// The exit code is 2 when a job failed or was not run.
+/// The exit code is 1 when a job failed or was not run.
 pub fn queue_run(mut args: Vec<String>) -> Result<(), String> {
     let only = flag(&mut args, "--only")?;
     let (lang, cfg) = language_and_config(&mut args)?;

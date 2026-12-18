@@ -451,7 +451,7 @@ fn tables_check_names_the_code_and_the_row_of_every_table_that_is_not_valid() {
         "--parts",
         &parts,
     ]);
-    assert_eq!(o.status.code(), Some(2));
+    assert_eq!(o.status.code(), Some(1));
     let text = out(&o);
     // every table is read, in the order parts, packages, feeders
     assert_eq!(text.lines().count(), 3, "{text}");
@@ -484,10 +484,10 @@ fn tables_check_names_the_code_and_the_row_of_every_table_that_is_not_valid() {
         out(&es)
     );
     // nothing to read, a wrong option and an unknown language are refused
-    assert_eq!(run(&["tables-check"]).status.code(), Some(1));
+    assert_eq!(run(&["tables-check"]).status.code(), Some(2));
     assert_eq!(
         run(&["tables-check", "--tables", "x"]).status.code(),
-        Some(1)
+        Some(2)
     );
     assert_eq!(
         run(&["tables-check", "--feeders", &feeders, "--lang", "xx"])

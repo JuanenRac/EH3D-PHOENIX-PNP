@@ -329,14 +329,14 @@
         {
           "name": "cmd_nodes.rs",
           "desc": {
-            "en": "the commands slot-bank, panel-compose, node-sim and table-revision; exit code 2",
-            "es": "los comandos slot-bank, panel-compose, node-sim y table-revision; código de salida 2",
-            "de": "die Befehle slot-bank, panel-compose, node-sim und table-revision; Exit-Code 2",
-            "fr": "les commandes slot-bank, panel-compose, node-sim et table-revision ; code de sortie 2",
-            "it": "i comandi slot-bank, panel-compose, node-sim e table-revision; codice di uscita 2",
-            "ja": "コマンド slot-bank、panel-compose、node-sim、table-revision（終了コード 2）",
-            "zh": "命令 slot-bank、panel-compose、node-sim 与 table-revision；退出码 2",
-            "pt": "os comandos slot-bank, panel-compose, node-sim e table-revision; código de saída 2"
+            "en": "the commands slot-bank, panel-compose, node-sim and table-revision; exit code 1",
+            "es": "los comandos slot-bank, panel-compose, node-sim y table-revision; código de salida 1",
+            "de": "die Befehle slot-bank, panel-compose, node-sim und table-revision; Exit-Code 1",
+            "fr": "les commandes slot-bank, panel-compose, node-sim et table-revision ; code de sortie 1",
+            "it": "i comandi slot-bank, panel-compose, node-sim e table-revision; codice di uscita 1",
+            "ja": "コマンド slot-bank、panel-compose、node-sim、table-revision（終了コード 1）",
+            "zh": "命令 slot-bank、panel-compose、node-sim 与 table-revision；退出码 1",
+            "pt": "os comandos slot-bank, panel-compose, node-sim e table-revision; código de saída 1"
           }
         },
         {
@@ -2832,14 +2832,14 @@
         {
           "name": "exitcodes.rs",
           "desc": {
-            "en": "tests of the exit code 2 for a check that is not passed, command by command",
-            "es": "pruebas del código de salida 2 de una verificación no superada, comando por comando",
-            "de": "Tests des Exit-Codes 2 für eine nicht bestandene Prüfung, Befehl für Befehl",
-            "fr": "tests du code de sortie 2 pour une vérification non réussie, commande par commande",
-            "it": "test del codice di uscita 2 per un controllo non superato, comando per comando",
-            "ja": "未達成のチェックの終了コード 2 をコマンドごとに確認するテスト",
-            "zh": "逐个命令测试未通过检查时的退出码 2",
-            "pt": "testes do código de saída 2 de uma verificação não superada, comando a comando"
+            "en": "tests of the exit code 1 for a check that is not passed, command by command",
+            "es": "pruebas del código de salida 1 de una verificación no superada, comando por comando",
+            "de": "Tests des Exit-Codes 1 für eine nicht bestandene Prüfung, Befehl für Befehl",
+            "fr": "tests du code de sortie 1 pour une vérification non réussie, commande par commande",
+            "it": "test del codice di uscita 1 per un controllo non superato, comando per comando",
+            "ja": "未達成のチェックの終了コード 1 をコマンドごとに確認するテスト",
+            "zh": "逐个命令测试未通过检查时的退出码 1",
+            "pt": "testes do código de saída 1 de uma verificação não superada, comando a comando"
           }
         },
         {

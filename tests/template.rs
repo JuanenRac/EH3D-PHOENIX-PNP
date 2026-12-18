@@ -164,7 +164,7 @@ fn a_wrong_name_or_a_word_too_many_is_an_error_that_names_the_choices() {
         err(&o)
     );
     let o = run(&["machine-template", "a", "b"]);
-    assert_eq!(o.status.code(), Some(1));
+    assert_eq!(o.status.code(), Some(2));
     let o = run(&["machine-template", "--nope"]);
-    assert_eq!(o.status.code(), Some(1));
+    assert_eq!(o.status.code(), Some(2));
 }

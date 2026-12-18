@@ -6,7 +6,7 @@
 // EH3D-PHOENIX-PNP - the commands toolpath-hash, height-map, equivalents and drag-plan.
 // Copyright (C) 2026 JuanenRac (Electro Hobby 3D). GPL-3.0-or-later.
 //
-// Each one reads its files, calls the library and prints; none of them moves a machine, and a file named by --out that exists is never written over. They end with the exit code 2 when a
+// Each one reads its files, calls the library and prints; none of them moves a machine, and a file named by --out that exists is never written over. They end with the exit code 1 when a
 // check of theirs is not passed (a job that is not the one that was authorised, a board that bends too much, a part with no feeder, a tape that cannot be dragged) and with 1 when the
 // arguments or the files are wrong.
 
@@ -21,7 +21,7 @@ use eh3d_phoenix_pnp::parts::parse;
 use eh3d_phoenix_pnp::{drag, equivalents, feeding, heightmap, toolpath};
 
 /// `toolpath-hash PARTS FEEDERS PROFILE [--side top|bottom] [--board-width MM] [--origin-x MM] [--partial] (--packages F | --catalog F) [--lots F] [--expect HASH] [--script-out F]`: plans the board, writes the lines that the profile gives for
-/// the whole job and prints their SHA-256 as `lines_sha256`. With `--expect` the command ends with 2 when the lines are not the ones of that hash. It is a local check: a job of the
+/// the whole job and prints their SHA-256 as `lines_sha256`. With `--expect` the command ends with 1 when the lines are not the ones of that hash. It is a local check: a job of the
 /// server is authorised with the hash of the server (`server-job ID --authorize`), never with this one.
 pub fn toolpath_hash(mut args: Vec<String>) -> Result<(), String> {
     let (lang, cfg) = language_and_config(&mut args)?;
@@ -127,7 +127,7 @@ fn pair(text: &str, what: &str) -> Result<(f64, f64), String> {
 }
 
 /// `height-map GRID [--parts PARTS] [--zero X,Y] [--out F]`: reads a grid of measured heights (`x_mm,y_mm,z_mm`), says how much the board bends and, with `--parts`, how much the height of
-/// each placement changes (`--out` writes the table). The exit code is 2 when the board bends more than `heightmap_max_warp_mm` or a part is outside the measured grid.
+/// each placement changes (`--out` writes the table). The exit code is 1 when the board bends more than `heightmap_max_warp_mm` or a part is outside the measured grid.
 pub fn height_map(mut args: Vec<String>) -> Result<(), String> {
     let (lang, cfg) = language_and_config(&mut args)?;
     let parts_file = flag(&mut args, "--parts")?;
@@ -268,7 +268,7 @@ pub fn height_map(mut args: Vec<String>) -> Result<(), String> {
 }
 
 /// `equivalents PARTS FEEDERS GROUPS [--out F]`: for the parts that no feeder holds, the feeder that holds an equivalent part (the table of groups says which) and has parts left. `--out`
-/// writes the table of parts with the swaps made. The exit code is 2 when a part still has no feeder.
+/// writes the table of parts with the swaps made. The exit code is 1 when a part still has no feeder.
 pub fn equivalents_cmd(mut args: Vec<String>) -> Result<(), String> {
     let (lang, cfg) = language_and_config(&mut args)?;
     let out = flag(&mut args, "--out")?;
@@ -337,7 +337,7 @@ pub fn equivalents_cmd(mut args: Vec<String>) -> Result<(), String> {
 }
 
 /// `drag-plan FEEDERS [--out F]`: for each strip of the table of feeders, the stroke of a drag feeder (a whole number of sprocket holes and of pockets), the picks that one stroke serves and
-/// the strokes the tape takes. The exit code is 2 when a strip cannot be dragged.
+/// the strokes the tape takes. The exit code is 1 when a strip cannot be dragged.
 pub fn drag_plan(mut args: Vec<String>) -> Result<(), String> {
     let (lang, cfg) = language_and_config(&mut args)?;
     let out = flag(&mut args, "--out")?;

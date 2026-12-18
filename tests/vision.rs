@@ -791,7 +791,7 @@ fn the_shots_for_a_part_bigger_than_the_camera_are_planned() {
 }
 
 #[test]
-fn the_command_of_the_shots_says_where_each_picture_is_and_ends_with_2_over_the_most() {
+fn the_command_of_the_shots_says_where_each_picture_is_and_ends_with_1_over_the_most() {
     let run = |args: &[&str]| {
         let out = std::process::Command::new(env!("CARGO_BIN_EXE_phoenix-pnp"))
             .arg("camera-shots")
@@ -809,8 +809,8 @@ fn the_command_of_the_shots_says_where_each_picture_is_and_ends_with_2_over_the_
     assert!(said.contains("1 pictures (1 across, 1 down)"), "{said}");
     assert!(said.contains("\n1,0.000,0.000"), "{said}");
     let (code, said) = run(&["40", "40"]);
-    assert_eq!(code, 2, "{said}");
-    assert_eq!(run(&["1"]).0, 1);
+    assert_eq!(code, 1, "{said}");
+    assert_eq!(run(&["1"]).0, 2);
     assert_eq!(run(&["0", "1"]).0, 1);
     assert_eq!(run(&["1", "x"]).0, 1);
 }

@@ -63,7 +63,7 @@ pub fn language_and_config(args: &mut Vec<String>) -> Result<(Lang, MachineConfi
     Ok((lang_option.unwrap_or(cfg.language), cfg))
 }
 
-/// `bom-check`: whether the bill of materials and the table of parts agree. The findings go to the standard output; the exit code is 2 when there is any.
+/// `bom-check`: whether the bill of materials and the table of parts agree. The findings go to the standard output; the exit code is 1 when there is any.
 pub fn bom_check(mut args: Vec<String>) -> Result<(), String> {
     let (lang, cfg) = language_and_config(&mut args)?;
     finish(&args, 2)?;
@@ -102,7 +102,7 @@ pub fn camera_calibrate(mut args: Vec<String>) -> Result<(), String> {
 }
 
 /// `camera-pattern`: the size of a pixel and the bending of the lens from the points of a pattern on a grid seen by the camera; prints how good the fit is, with the bending and without it,
-/// and the lines to put in the configuration. The exit code is 2 when a point is farther from the model than `camera_pattern_max_residual_mm`.
+/// and the lines to put in the configuration. The exit code is 1 when a point is farther from the model than `camera_pattern_max_residual_mm`.
 pub fn camera_pattern(mut args: Vec<String>) -> Result<(), String> {
     let (lang, cfg) = language_and_config(&mut args)?;
     let pitch = match flag(&mut args, "--pitch")? {
@@ -126,7 +126,7 @@ pub fn camera_pattern(mut args: Vec<String>) -> Result<(), String> {
 
 /// `camera-combined`: the camera, the turn of the sheet and the bending of the lens from the points of a pattern that is fixed to the bed while the head moves (`head_x,head_y,col,row,px,py`);
 /// prints how good the fit is and the lines to put in the configuration. Off until `camera_combined` is on. `--pitch MM` and `--origin X,Y` take the place of
-/// `camera_pattern_pitch_mm` and of `camera_pattern_origin_x_mm`, `camera_pattern_origin_y_mm`; `--touch` (or `camera_combined_touch = on`) takes the origin from a row `origin,X,Y` of the file instead. The exit code is 2 when a sighting is over `camera_pattern_max_residual_mm`.
+/// `camera_pattern_pitch_mm` and of `camera_pattern_origin_x_mm`, `camera_pattern_origin_y_mm`; `--touch` (or `camera_combined_touch = on`) takes the origin from a row `origin,X,Y` of the file instead. The exit code is 1 when a sighting is over `camera_pattern_max_residual_mm`.
 pub fn camera_combined(mut args: Vec<String>) -> Result<(), String> {
     let (lang, cfg) = language_and_config(&mut args)?;
     let pitch = match flag(&mut args, "--pitch")? {
@@ -163,7 +163,7 @@ pub fn camera_combined(mut args: Vec<String>) -> Result<(), String> {
 
 /// `package-gen [NAME...] [--from PARTS] [--out F]`: the rows of a table of packages (`package,height_mm,tape_mm,body_long_mm,body_short_mm`) for the packages called NAME (chips by EIA code,
 /// SOT, SOD, SOIC, TSSOP, QFN, DFN and QFP) and for those of a position file; the sizes are the nominal ones of the standards. The rows go to the screen or to `--out` (never over a file that
-/// exists). The exit code is 2 when a name is not known; the ones that are known are written all the same.
+/// exists). The exit code is 1 when a name is not known; the ones that are known are written all the same.
 pub fn package_gen(mut args: Vec<String>) -> Result<(), String> {
     let (lang, cfg) = language_and_config(&mut args)?;
     let from = flag(&mut args, "--from")?;
@@ -219,7 +219,7 @@ const MAX_FOOTPRINTS: usize = 2000;
 /// `package-kicad PATH... [--height MM] [--out F]`: the rows of a table of packages (`package,height_mm,tape_mm,body_long_mm,body_short_mm`) from footprints of KiCad. A PATH is a `.kicad_mod`
 /// file or a folder (a `.pretty` library, not searched deeper) of them; the body is the drawing on the fabrication layer. The height is that of the package when the name is a known one, or
 /// `--height`. The rows go to the screen or to `--out` (never over a file that exists); a footprint that is not understood is named on the error output with its reason, the others are written
-/// all the same, and the exit code is 2.
+/// all the same, and the exit code is 1.
 pub fn package_kicad(mut args: Vec<String>) -> Result<(), String> {
     let (lang, cfg) = language_and_config(&mut args)?;
     let height = match flag(&mut args, "--height")? {
@@ -373,7 +373,7 @@ pub fn place_learn(mut args: Vec<String>) -> Result<(), String> {
 }
 
 /// `job-import FILE [--csv F]`: reads a job exchange file (the plan and where the job is), checks it and says what it holds; `--csv` writes the placements with their status as a table, never
-/// over a file that exists. Nothing is run and nothing is applied to a machine. The exit code is 2 when the file is not valid.
+/// over a file that exists. Nothing is run and nothing is applied to a machine. The exit code is 1 when the file is not valid.
 pub fn job_import(mut args: Vec<String>) -> Result<(), String> {
     let (lang, cfg) = language_and_config(&mut args)?;
     let csv = flag(&mut args, "--csv")?;
@@ -618,7 +618,7 @@ pub fn bom_order(mut args: Vec<String>) -> Result<(), String> {
 }
 
 /// `nozzle-life`: the use of the nozzle tips kept in a file, with the tips that have placed `nozzle_life_warn` parts or more; `--reset TIP` records that a tip was replaced (the only way the
-/// counts of a tip go down). The exit code is 2 when a tip is at or over the limit.
+/// counts of a tip go down). The exit code is 1 when a tip is at or over the limit.
 pub fn nozzle_life(mut args: Vec<String>) -> Result<(), String> {
     let (lang, cfg) = language_and_config(&mut args)?;
     let warn_at = match flag(&mut args, "--warn")? {
@@ -658,7 +658,7 @@ pub fn nozzle_life(mut args: Vec<String>) -> Result<(), String> {
 }
 
 /// `stock`: whether the feeders that are loaded hold enough parts for a number of boards, kind by kind. The findings go to the standard output (or the table as a CSV to `--out`, never over a
-/// file that exists); the exit code is 2 when a kind falls short.
+/// file that exists); the exit code is 1 when a kind falls short.
 pub fn stock(mut args: Vec<String>) -> Result<(), String> {
     let (lang, cfg) = language_and_config(&mut args)?;
     let boards = whole(&mut args, "--boards", cfg.order_boards)?;
@@ -768,7 +768,7 @@ pub fn feeder_teach(mut args: Vec<String>) -> Result<(), String> {
 /// `bom-feeders BOM FEEDERS [--boards N] [--spare-percent P] [--parts PARTS] [--packages F] [--out F]`: whether the feeders that are switched on hold what a bill of materials needs for N boards
 /// (with a spare, none by default) and, with `--packages`, whether the table of packages has a row for each package of the bill. `--parts` leaves out the parts that table marks as not to be
 /// mounted. The lines to put right go to the screen, or the whole table to `--out` (a file that exists, or that was read, is never written over). A line with a direction and no rule of
-/// rotation for its package is warned about, or fails the check with `polarity_without_rotation = fail`. The exit code is 2 when a line is short, has no feeder or has no package, and
+/// rotation for its package is warned about, or fails the check with `polarity_without_rotation = fail`. The exit code is 1 when a line is short, has no feeder or has no package, and
 /// for such a line when the setting says fail.
 pub fn bom_feeders(mut args: Vec<String>) -> Result<(), String> {
     let (lang, cfg) = language_and_config(&mut args)?;

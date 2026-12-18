@@ -4,7 +4,7 @@
 // GPL-3.0-or-later - see LICENSE
 // =============================================================================
 //! Parts that another part already on a feeder can stand for: a part that has a feeder of its own stays on it, one that has not goes to the feeder with the most parts left that holds an
-//! equivalent, a part is never served by a feeder that ran out, the answer does not depend on the order of the files, and the command ends with 2 when a part still has no feeder.
+//! equivalent, a part is never served by a feeder that ran out, the answer does not depend on the order of the files, and the command ends with 1 when a part still has no feeder.
 
 use eh3d_phoenix_pnp::equivalents::{parts_csv, resolve, Groups};
 use eh3d_phoenix_pnp::feeders::Feeder;
@@ -175,7 +175,7 @@ fn run(args: &[&str]) -> Output {
 }
 
 #[test]
-fn the_command_lists_the_swaps_and_ends_with_2_when_a_part_has_no_feeder() {
+fn the_command_lists_the_swaps_and_ends_with_1_when_a_part_has_no_feeder() {
     let args = [
         "equivalents",
         "examples/board_equiv.pos",
@@ -200,7 +200,7 @@ fn the_command_lists_the_swaps_and_ends_with_2_when_a_part_has_no_feeder() {
     )
     .unwrap();
     let o = run(&["equivalents", pos.to_str().unwrap(), args[2], args[3]]);
-    assert_eq!(o.status.code(), Some(2));
+    assert_eq!(o.status.code(), Some(1));
     assert!(String::from_utf8_lossy(&o.stderr).contains("L1"));
     // the table of parts is written once and never over a file
     let table = dir.join("new.csv");
@@ -212,6 +212,6 @@ fn the_command_lists_the_swaps_and_ends_with_2_when_a_part_has_no_feeder() {
         .contains("R1,10k,R_0402,10.000,20.000,0.0,top"));
     assert_eq!(run(&with_out).status.code(), Some(1));
     // wrong arguments
-    assert_eq!(run(&args[..3]).status.code(), Some(1));
+    assert_eq!(run(&args[..3]).status.code(), Some(2));
     let _ = std::fs::remove_dir_all(&dir);
 }

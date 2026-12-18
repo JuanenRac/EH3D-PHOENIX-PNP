@@ -95,21 +95,21 @@ fn import_openpnp_says_in_the_language_asked_what_it_could_not_read_and_exits_wi
     let bad = dir.join("parts.xml");
     std::fs::write(&bad, "<openpnp-parts>\n<part id=\"a\" package-id=\"P\" height=\"1\" height-units=\"Cubits\"/>\n</openpnp-parts>").unwrap();
     let o = run(&["import-openpnp", "--parts", p(&bad), "--lang", "de"]);
-    assert_eq!(o.status.code(), Some(2));
+    assert_eq!(o.status.code(), Some(1));
     let text = out(&o);
     assert!(
         text.contains("Zeile 2") && text.contains("Cubits") && text.contains("Fehler"),
         "{text}"
     );
     let o = run(&["import-openpnp"]);
-    assert_eq!(o.status.code(), Some(1));
+    assert_eq!(o.status.code(), Some(2));
     let o = run(&["import-openpnp", "--parts", "examples/nothing.xml"]);
     assert_eq!(o.status.code(), Some(1));
     // a document with entities is refused, not expanded
     let bomb = dir.join("bomb.xml");
     std::fs::write(&bomb, "<!DOCTYPE x [<!ENTITY a \"aaaa\">]><openpnp-parts/>").unwrap();
     let o = run(&["import-openpnp", "--parts", p(&bomb)]);
-    assert_eq!(o.status.code(), Some(2));
+    assert_eq!(o.status.code(), Some(1));
     assert!(out(&o).contains("document type"), "{}", out(&o));
     let _ = std::fs::remove_dir_all(&dir);
 }
@@ -156,7 +156,7 @@ fn assist_with_a_wrong_reference_does_not_move_and_exits_with_two_when_parts_are
         "--lang",
         "es",
     ]);
-    assert_eq!(o.status.code(), Some(2), "{}", out(&o));
+    assert_eq!(o.status.code(), Some(1), "{}", out(&o));
     let text = out(&o);
     assert!(
         text.contains("'R1' no es la pieza que toca ahora; la pieza es C1"),
@@ -195,7 +195,7 @@ fn assist_reads_the_answers_from_the_keyboard_when_there_is_no_file_and_can_resu
         stdin.write_all(b"C1\nC2\nquit\n").unwrap();
     }
     let o = child.wait_with_output().unwrap();
-    assert_eq!(o.status.code(), Some(2));
+    assert_eq!(o.status.code(), Some(1));
     let csv = std::fs::read_to_string(&list).unwrap();
     assert!(csv.contains("C1,placed\nC2,placed\nR1,pending"), "{csv}");
     let ans = dir.join("a.txt");
@@ -221,7 +221,7 @@ fn align_iterate_aligns_a_made_up_camera_and_fails_when_it_cannot() {
     assert!(o.status.success(), "{}{}", out(&o), err(&o));
     assert!(out(&o).contains("aligned:") && out(&o).contains("evidence=simulator"));
     let o = run(&["align-iterate", "--error", "50,0"]);
-    assert_eq!(o.status.code(), Some(2));
+    assert_eq!(o.status.code(), Some(1));
     assert!(err(&o).contains("not_converged"));
     let o = run(&["align-iterate", "--blind", "1"]);
     assert!(err(&o).contains("unreadable"));
@@ -237,7 +237,7 @@ fn align_iterate_takes_its_figures_from_the_settings_and_the_options_win() {
     let cfg = dir.join("m.cfg");
     std::fs::write(&cfg, "lml_max_step_mm = 0.05\nlml_max_iterations = 2\n").unwrap();
     let o = run(&["align-iterate", "--config", p(&cfg)]);
-    assert_eq!(o.status.code(), Some(2));
+    assert_eq!(o.status.code(), Some(1));
     assert!(err(&o).contains("not_converged"));
     let o = run(&[
         "align-iterate",
@@ -264,7 +264,7 @@ fn vacuum_calibrate_prints_the_lines_for_the_settings_and_fails_on_an_overlap() 
     let bad = dir.join("r.csv");
     std::fs::write(&bad, "state,kpa\nfree,30\nheld,20\n").unwrap();
     let o = run(&["vacuum-calibrate", p(&bad), "--lang", "it"]);
-    assert_eq!(o.status.code(), Some(2));
+    assert_eq!(o.status.code(), Some(1));
     assert!(out(&o).contains("si sovrappongono"), "{}", out(&o));
     let report = dir.join("report.txt");
     let o = run(&[
@@ -377,7 +377,7 @@ fn every_new_command_without_its_files_answers_with_an_error_line() {
             "nothing4.txt",
             "--bogus",
         ]);
-        assert_eq!(o.status.code(), Some(1), "{cmd}");
+        assert_eq!(o.status.code(), Some(2), "{cmd}");
         assert!(
             !err(&o).contains("panicked") && !err(&o).is_empty(),
             "{cmd}"

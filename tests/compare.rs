@@ -223,7 +223,7 @@ fn the_command_prints_both_lists_and_the_advice() {
         "--side",
         "bottom",
     ]);
-    assert_eq!(o.status.code(), Some(1));
+    assert_eq!(o.status.code(), Some(2));
     assert!(
         text(&o.stderr).contains("PHOENIX-PNP-017"),
         "{}",

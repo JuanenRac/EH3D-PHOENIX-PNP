@@ -15,7 +15,7 @@ An `.eh3d` file is the project of the EH3D Fabrication Suite: one ZIP file with 
 
 `save` refuses a settings file of `--config` that gives a value to `server_token` and writes nothing: a project is passed on and the token must not travel in it. Take the line out or save without `--config`. A project saved before with such a file should be looked at and the token changed.
 
-The exit code is 0 when all is well, 2 when something is out of date or wrong (`list` and `open`), and 1 when the command could not be run. A file that is there is never written over by `open` or `extract`. The project is replaced in one step (a temporary file, then a rename).
+The exit code is 0 when all is well, 1 when something is out of date or wrong (`list` and `open`) or the command could not be run, and 2 when it was used wrongly. A file that is there is never written over by `open` or `extract`. The project is replaced in one step (a temporary file, then a rename).
 
 Writing the branch removes a signature of the project, and a signature of `pnp/` when there is one; the command says so. These commands neither sign nor check signatures: `eh3d-project` of EH3D-COMMON does.
 

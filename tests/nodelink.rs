@@ -449,11 +449,11 @@ fn the_command_runs_a_job_on_made_up_nodes_with_the_same_text_for_the_same_seed(
     assert!(b.contains("not clear") && b.contains("refused"), "{b}");
     // a node that never answers is held, and the command says the check was not passed
     let (code, c) = node_sim(&["--steps", "10", "--silence", "1000"]);
-    assert_eq!(code, 2, "{c}");
+    assert_eq!(code, 1, "{c}");
     assert!(c.contains("head silent"), "{c}");
     // an option that is wrong is an error of the arguments
     assert_eq!(node_sim(&["--steps", "0"]).0, 1);
-    assert_eq!(node_sim(&["--oops"]).0, 1);
+    assert_eq!(node_sim(&["--oops"]).0, 2);
 }
 
 /// A node that answers every question with one status and one body, to see what the common client lets through of a refusal.
@@ -653,7 +653,7 @@ fn the_command_says_the_watches_and_a_pause_longer_than_them_leaves_the_nodes_sa
     assert_eq!(code, 0, "{warned}");
     assert!(warned.contains("node_timeout_s"), "{warned}");
     let (code, said) = node_sim(&["--steps", "3", "--pause-ms", "2500"]);
-    assert_eq!(code, 2, "{said}");
+    assert_eq!(code, 1, "{said}");
     assert!(said.contains("head safe"), "{said}");
     assert_eq!(node_sim(&["--pause-ms", "x"]).0, 1);
 }
@@ -1237,7 +1237,7 @@ fn a_stop_pressed_during_an_advance_arrives_at_once_on_the_second_link_and_holds
         "{:?}",
         start.elapsed()
     );
-    assert_eq!(code, 2, "{said}");
+    assert_eq!(code, 1, "{said}");
     assert!(
         said.contains("step 1: moved; the feeder did not advance and nothing is picked"),
         "{said}"
@@ -1250,7 +1250,7 @@ fn a_stop_pressed_during_an_advance_arrives_at_once_on_the_second_link_and_holds
 #[test]
 fn without_a_second_link_the_stop_waits_for_the_advance_and_then_holds_the_nodes() {
     let (code, said) = node_sim(&["--steps", "2", "--order-ms", "300", "--stop-at-step", "1"]);
-    assert_eq!(code, 2, "{said}");
+    assert_eq!(code, 1, "{said}");
     // the advance ended well, the head was asked to stop before it picked, and nothing was picked
     assert!(
         said.contains("step 1: moved; pick false, place false"),
@@ -1268,7 +1268,7 @@ fn without_a_second_link_the_stop_waits_for_the_advance_and_then_holds_the_nodes
         "--order-ms",
         "200",
     ]);
-    assert_eq!(code, 2, "{last}");
+    assert_eq!(code, 1, "{last}");
     assert!(last.contains("head stopped, feeders stopped"), "{last}");
 }
 

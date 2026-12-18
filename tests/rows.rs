@@ -110,7 +110,7 @@ fn the_commands_of_the_paste_and_of_the_reel_code() {
     let (code, said) = run(&["reel-code", r, "--expect", "rc0603"]);
     assert_eq!(code, 0, "{said}");
     assert!(said.contains("quantity,4000"), "{said}");
-    assert_eq!(run(&["reel-code", r, "--expect", "other"]).0, 2);
+    assert_eq!(run(&["reel-code", r, "--expect", "other"]).0, 1);
     let _ = std::fs::remove_dir_all(&dir);
 }
 

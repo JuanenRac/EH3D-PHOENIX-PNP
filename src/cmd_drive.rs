@@ -79,7 +79,7 @@ fn seed_of(args: &mut Vec<String>) -> Result<u64, String> {
 }
 
 /// `wiring-sheet PROFILE [--out F] [--svg F]`: what is to be connected to which pin of the controller (the axes, the pump, the blow-off valve and any other valve), read from a driver
-/// profile, and a drawing of the pneumatics. `--out` writes the table as a CSV and `--svg` the drawing, never over a file that exists. The exit code is 2 when a pin cannot be read from the
+/// profile, and a drawing of the pneumatics. `--out` writes the table as a CSV and `--svg` the drawing, never over a file that exists. The exit code is 1 when a pin cannot be read from the
 /// lines of an actuator, when the profile names no pump or no blow-off valve, or when two actuators share a pin.
 pub fn wiring_sheet(mut args: Vec<String>) -> Result<(), String> {
     let (lang, _) = language_and_config(&mut args)?;
@@ -275,7 +275,7 @@ pub fn job_options(args: &mut Vec<String>) -> Result<JobOptions, String> {
 }
 
 /// The tables that give the height and the footprint of each part of the job: `--packages` (a table of packages) and `--catalog` (a table of parts). One of them is needed with at least
-/// one row: `job_of` refuses a job that was given none (`PHOENIX-PNP-071`, exit code 2). A row with no height takes `default_height_mm`; a package that no table names stops the job
+/// one row: `job_of` refuses a job that was given none (`PHOENIX-PNP-071`, exit code 1). A row with no height takes `default_height_mm`; a package that no table names stops the job
 /// (`PHOENIX-PNP-067`).
 pub fn job_catalog(
     args: &mut Vec<String>,
@@ -376,7 +376,7 @@ pub fn job_of(
         &parts, &feeders, profile, cfg, options, lang, &tables, local,
     ) {
         Ok(job) => job,
-        // a job that a check refuses is a check that was not passed: the exit code is 2, as for the other checks of a job
+        // a job that a check refuses is a check that was not passed: the exit code is 1, as for the other checks of a job
         Err(e)
             if [
                 Code::ZPartTooTall,
@@ -634,7 +634,7 @@ fn finish_run(
     Ok(())
 }
 
-/// `safety-replay EVENTS [--profile F]`: replays a file of events against the rules of safety and shows the level and the limits after each; the exit code is 2 when the machine ends held or
+/// `safety-replay EVENTS [--profile F]`: replays a file of events against the rules of safety and shows the level and the limits after each; the exit code is 1 when the machine ends held or
 /// stopped.
 pub fn safety_replay(mut args: Vec<String>) -> Result<(), String> {
     let (lang, cfg) = language_and_config(&mut args)?;

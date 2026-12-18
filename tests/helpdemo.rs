@@ -71,8 +71,8 @@ fn the_examples_of_the_help_name_files_that_are_there_and_write_nothing() {
 fn the_help_says_its_exit_codes_and_the_program_gives_them() {
     let h = help();
     assert!(h.contains("Exit codes: 0 when all is well, 1 when"), "{h}");
-    assert!(h.contains("2 when a check of the command is not passed"));
-    // 0: an example; 1: a file that is not there; 2: a check that is not passed (a link that never answers)
+    assert!(h.contains("2 when the command line is used wrongly"));
+    // 0: an example; 1: a file that is not there; 1: a check that is not passed (a link that never answers); 2: a wrong use
     let code = |args: &[&str]| {
         Command::new(BIN)
             .args(args)
@@ -85,7 +85,7 @@ fn the_help_says_its_exit_codes_and_the_program_gives_them() {
     };
     assert_eq!(code(&["parts", "examples/board.pos"]), 0);
     assert_eq!(code(&["parts", "examples/no_such_file.pos"]), 1);
-    assert_eq!(code(&["node-sim", "--steps", "5", "--silence", "1000"]), 2);
+    assert_eq!(code(&["node-sim", "--steps", "5", "--silence", "1000"]), 1);
 }
 
 #[test]

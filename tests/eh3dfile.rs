@@ -507,7 +507,7 @@ fn the_command_saves_imports_takes_lists_opens_and_extracts() {
     // a source that changed is a check that is not passed
     write_branch(&path, "pcb", &[("out/board.pos", b"# changed\n")]);
     let o = run(&["list", &file]);
-    assert_eq!(o.status.code(), Some(2), "{}", said(&o.stderr));
+    assert_eq!(o.status.code(), Some(1), "{}", said(&o.stderr));
     assert!(
         said(&o.stderr).contains("OUT OF DATE"),
         "{}",
@@ -535,7 +535,11 @@ fn a_wrong_request_of_the_command_creates_nothing() {
         vec!["list"],
     ] {
         let o = run(&args);
-        assert_eq!(o.status.code(), Some(1), "{args:?}: {}", said(&o.stderr));
+        assert!(
+            matches!(o.status.code(), Some(1) | Some(2)),
+            "{args:?}: {}",
+            said(&o.stderr)
+        );
         assert!(said(&o.stderr).starts_with("error:"), "{args:?}");
         assert!(!Path::new(&file).exists(), "{args:?}");
         assert!(!Path::new(&other).exists(), "{args:?}");

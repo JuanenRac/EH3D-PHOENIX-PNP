@@ -4,7 +4,7 @@
 // GPL-3.0-or-later - see LICENSE
 // =============================================================================
 //! A feeder that drags the tape by its sprocket holes: the shortest stroke is a whole number of holes and of pockets, a stroke serves as many picks as pockets it brings, the picks of a stroke
-//! lie in turn at the place and further along, a pitch that does not fit in a few picks is refused, and the numbers hold for pitches from a fixed seed. The command ends with 2 when a strip
+//! lie in turn at the place and further along, a pitch that does not fit in a few picks is refused, and the numbers hold for pitches from a fixed seed. The command ends with 1 when a strip
 //! cannot be dragged.
 
 use eh3d_phoenix_pnp::drag::{csv, drag_of, plan};
@@ -166,7 +166,7 @@ fn run(args: &[&str]) -> Output {
 }
 
 #[test]
-fn the_command_ends_with_2_when_a_strip_cannot_be_dragged() {
+fn the_command_ends_with_1_when_a_strip_cannot_be_dragged() {
     let o = run(&["drag-plan", "examples/feeders_drag.csv"]);
     assert_eq!(
         o.status.code(),
@@ -195,7 +195,7 @@ fn the_command_ends_with_2_when_a_strip_cannot_be_dragged() {
     ]);
     assert_eq!(
         o.status.code(),
-        Some(2),
+        Some(1),
         "{}",
         String::from_utf8_lossy(&o.stdout)
     );
@@ -214,7 +214,7 @@ fn the_command_ends_with_2_when_a_strip_cannot_be_dragged() {
         .unwrap()
         .starts_with("feeder,pocket_pitch_mm"));
     assert_eq!(run(&args).status.code(), Some(1));
-    assert_eq!(run(&["drag-plan"]).status.code(), Some(1));
+    assert_eq!(run(&["drag-plan"]).status.code(), Some(2));
     assert_eq!(
         run(&["drag-plan", "examples/board.pos"]).status.code(),
         Some(1)

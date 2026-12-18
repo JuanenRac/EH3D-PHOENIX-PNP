@@ -4,6 +4,7 @@ All notable changes to this project are documented here.
 
 ## [Unreleased]
 
+- **The exit codes follow the convention of the suite (a change that scripts will notice):** `0` done, `1` a check that was not passed or work that could not be done, `2` a wrong use. Every command that ended with `2` because its check was not passed (the feeders do not cover the board, a table or a plan that is not valid, two files that differ, something that falls short, a job that a check refuses) now ends with `1`, and a file that is not there or cannot be read stays `1`. `2` is now for a command line used wrongly: a command or an option that does not exist, an option without its value, an argument too many, or something the command needs and is missing. Which check failed is told in the message and never in the code. The help lists the three codes, `tests/exitcodes.rs` runs each command and its wrong use, and the README files, `docs/REQUIREMENTS.md` and `docs/eh3d-project.md` follow. The picture mode (`--shot`) already ended with `2` for wrong arguments and `1` for a picture that was not written, and does not change.
 - The workflows build against the current EH3D-COMMON and EH3D-CORE-LIBS, and the third-party notices list the crates the build now uses.
 
 - The workflows build against the current EH3D-COMMON and EH3D-CORE-LIBS; the older pinned versions no longer had every crate the code needs.

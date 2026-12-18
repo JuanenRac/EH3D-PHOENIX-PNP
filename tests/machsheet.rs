@@ -202,7 +202,7 @@ fn the_command_prints_the_sheet_of_the_settings_it_is_given() {
         text.contains("Zone de travail: 400 x 300 mm") && text.contains("5 champs sur 5"),
         "{text}"
     );
-    assert_eq!(run(&["machine-sheet", "extra"]).status.code(), Some(1));
+    assert_eq!(run(&["machine-sheet", "extra"]).status.code(), Some(2));
     assert_eq!(
         run(&["machine-sheet", "--lang", "xx"]).status.code(),
         Some(1)

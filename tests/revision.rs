@@ -189,10 +189,10 @@ fn the_table_of_feeders_is_refilled_in_place_only_while_it_has_the_revision_that
             &rev
         ])
         .0,
-        1
+        2
     );
     assert_eq!(run(&["table-revision", p(&dir.join("none.csv"))]).0, 1);
-    assert_eq!(run(&["table-revision"]).0, 1);
+    assert_eq!(run(&["table-revision"]).0, 2);
     let _ = std::fs::remove_dir_all(&dir);
 }
 
@@ -226,7 +226,7 @@ fn the_table_of_the_banks_is_edited_in_place_only_while_it_has_the_revision_that
     assert_eq!(std::fs::read_to_string(&banks).unwrap(), BANKS);
     // --revision needs --out
     let (code, _, err) = run(&["slot-bank", p(&banks), "--revision", &rev]);
-    assert_eq!(code, 1);
+    assert_eq!(code, 2);
     assert!(err.contains("needs --out"), "{err}");
     // somebody changes the table: the revision no longer holds, and what they wrote stays
     let theirs = format!("{BANKS}Z9,right,30,8,,\n");
@@ -238,7 +238,7 @@ fn the_table_of_the_banks_is_edited_in_place_only_while_it_has_the_revision_that
     // with the revision of what is there now, the events are applied and the file replaced; two feeders are depleted or jammed, so the check is not passed
     let (_, now, _) = run(&["table-revision", p(&banks)]);
     let (code, out, err) = edit(&["--revision", now.trim()]);
-    assert_eq!(code, 2, "{err}");
+    assert_eq!(code, 1, "{err}");
     assert!(
         out.contains("F1: exhaust -> depleted") && out.contains("F2: jam -> jammed"),
         "{out}"
@@ -395,7 +395,7 @@ fn the_table_of_parts_that_an_import_makes_may_replace_the_one_that_was_read() {
         "--revision",
         &rev,
     ]);
-    assert_eq!(code, 1);
+    assert_eq!(code, 2);
     assert!(err.contains("needs --out"), "{err}");
     let _ = std::fs::remove_dir_all(&dir);
 }

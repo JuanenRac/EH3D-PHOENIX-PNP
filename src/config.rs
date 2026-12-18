@@ -474,7 +474,7 @@ pub enum PolarityWithoutRotation {
     /// The line is named in a warning and the exit code does not change.
     #[default]
     Warn,
-    /// The check fails (exit code 2).
+    /// The check fails (exit code 1).
     Fail,
 }
 

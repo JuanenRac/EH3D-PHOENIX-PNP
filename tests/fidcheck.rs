@@ -758,7 +758,7 @@ fn the_command_local_fids_writes_a_new_table_only_when_every_part_is_believed() 
         Some(1),
         "a file that exists is not written over"
     );
-    assert_eq!(run(&far, &refused), Some(2));
+    assert_eq!(run(&far, &refused), Some(1));
     assert!(!refused.exists());
     let table = dir.join("residuals.csv");
     let status = std::process::Command::new(env!("CARGO_BIN_EXE_phoenix-pnp"))
@@ -884,7 +884,7 @@ fn the_plan_and_the_driver_apply_the_local_marks_by_themselves() {
     assert!(moved.is_some() && moved != plain);
     // off by default
     let off = run(&["--local-marks", &marks, "--local-measured", &good]);
-    assert_eq!(off, (Some(1), None));
+    assert_eq!(off, (Some(2), None));
     // one file alone, the bottom side and marks that are not believed
     let alone = run(&["--config", &on, "--local-marks", &marks]);
     assert_eq!(alone, (Some(1), None));
@@ -896,7 +896,7 @@ fn the_plan_and_the_driver_apply_the_local_marks_by_themselves() {
         "--local-measured",
         &far,
     ]);
-    assert_eq!(refused, (Some(2), None));
+    assert_eq!(refused, (Some(1), None));
     let plan = |measured: &str, out: &std::path::Path| {
         std::process::Command::new(env!("CARGO_BIN_EXE_phoenix-pnp"))
             .args(["schedule", "examples/board.pos", "examples/feeders.csv"])
@@ -912,7 +912,7 @@ fn the_plan_and_the_driver_apply_the_local_marks_by_themselves() {
     let (kept, none) = (dir.join("plan.json"), dir.join("no.json"));
     assert_eq!(plan(&good, &kept), Some(0));
     assert!(kept.exists());
-    assert_eq!(plan(&far, &none), Some(2));
+    assert_eq!(plan(&far, &none), Some(1));
     assert!(!none.exists());
     let _ = std::fs::remove_dir_all(&dir);
 }

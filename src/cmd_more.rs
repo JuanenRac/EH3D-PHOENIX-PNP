@@ -26,7 +26,7 @@ use eh3d_phoenix_pnp::{
 use std::collections::BTreeMap;
 
 /// `parts-diff FIRST SECOND [--tol MM] [--rot-tol DEG] [--out F]`: what changed between two tables of parts, part by part (added, removed, moved, turned, another value, another package,
-/// the other side). The report goes to the screen, or the changes as a CSV to `--out` (never over a file that exists). The exit code is 2 when the tables differ.
+/// the other side). The report goes to the screen, or the changes as a CSV to `--out` (never over a file that exists). The exit code is 1 when the tables differ.
 pub fn parts_diff(mut args: Vec<String>) -> Result<(), String> {
     let (lang, cfg) = language_and_config(&mut args)?;
     let mut settings = partsdiff::Settings {
@@ -63,7 +63,7 @@ pub fn parts_diff(mut args: Vec<String>) -> Result<(), String> {
 }
 
 /// `config-diff FIRST SECOND [--lang CODE]`: the settings that two configuration files give differently, in what they mean (`yes` and `on`, `5` and `5.0`, and a line that gives the
-/// default are the same as they are). The exit code is 2 when the machines differ.
+/// default are the same as they are). The exit code is 1 when the machines differ.
 pub fn config_diff(mut args: Vec<String>) -> Result<(), String> {
     let lang = match flag(&mut args, "--lang")? {
         Some(l) => Lang::from_code(&l)
@@ -90,7 +90,7 @@ pub fn config_diff(mut args: Vec<String>) -> Result<(), String> {
 }
 
 /// `fw-config-diff FIRST SECOND [--lang CODE]`: the values that two dumps of the configuration of a firmware (the answer to `M503`) give differently, and a warning when the firmware is not the
-/// same in both (the EEPROM is to be reset). The exit code is 2 when the values differ.
+/// same in both (the EEPROM is to be reset). The exit code is 1 when the values differ.
 pub fn fw_config_diff(mut args: Vec<String>) -> Result<(), String> {
     let lang = match flag(&mut args, "--lang")? {
         Some(l) => Lang::from_code(&l)
@@ -196,7 +196,7 @@ pub fn machine_sheet(mut args: Vec<String>) -> Result<(), String> {
 }
 
 /// `board-stats PARTS [--near MM] [--limit N]`: what the table holds (the parts on each side, the kinds, a line for each package, the box of the centres) and, with `--near`, the pairs of
-/// parts of one side whose centres are closer than that distance. The exit code is 2 when `--near` finds a pair.
+/// parts of one side whose centres are closer than that distance. The exit code is 1 when `--near` finds a pair.
 pub fn board_stats(mut args: Vec<String>) -> Result<(), String> {
     let (lang, cfg) = language_and_config(&mut args)?;
     let near = match flag(&mut args, "--near")? {
@@ -230,7 +230,7 @@ pub fn board_stats(mut args: Vec<String>) -> Result<(), String> {
 }
 
 /// `queue-stock QUEUE [--out F] [--config F]`: whether the feeders hold enough parts for all the jobs of the queue that are still to be made, one after the other, and the job in which
-/// each reel that falls short runs out. Jobs that share a table of feeders share its reels; a panel is not counted (the line says so). The exit code is 2 when a reel falls short.
+/// each reel that falls short runs out. Jobs that share a table of feeders share its reels; a panel is not counted (the line says so). The exit code is 1 when a reel falls short.
 pub fn queue_stock(mut args: Vec<String>) -> Result<(), String> {
     let (lang, cfg) = language_and_config(&mut args)?;
     let out = flag(&mut args, "--out")?;
@@ -258,7 +258,7 @@ pub fn queue_stock(mut args: Vec<String>) -> Result<(), String> {
 
 /// `feeder-deplete FEEDERS --state STATE [--out F]`: the table of feeders as it stands after the job that the saved state (`simulate --state`) is of: the count of each feeder is what is left
 /// and the next place of a strip moves along. Without `--out` it only says what each feeder gave; with it the table is written (never over a file that exists, and never over the table
-/// that was read). The exit code is 2 when a feeder is low or empty.
+/// that was read). The exit code is 1 when a feeder is low or empty.
 pub fn feeder_deplete(mut args: Vec<String>) -> Result<(), String> {
     let (lang, cfg) = language_and_config(&mut args)?;
     let state = flag(&mut args, "--state")?.ok_or("feeder-deplete needs --state FILE")?;
@@ -388,7 +388,7 @@ pub fn feeder_return(mut args: Vec<String>) -> Result<(), String> {
 }
 
 /// `job-diff FIRST SECOND [--out F]`: what differs between two files of `job-export`, part by part and in the plan as a whole. The report goes to the screen, or the differences as a table to
-/// `--out` (never over a file that exists, and never over a file that was read). The exit code is 2 when the jobs differ.
+/// `--out` (never over a file that exists, and never over a file that was read). The exit code is 1 when the jobs differ.
 pub fn job_diff(mut args: Vec<String>) -> Result<(), String> {
     let (lang, cfg) = language_and_config(&mut args)?;
     let out = flag(&mut args, "--out")?;
@@ -418,7 +418,7 @@ pub fn job_diff(mut args: Vec<String>) -> Result<(), String> {
 
 /// `queue-changeover QUEUE [--out F] [--config F]`: what has to be changed on the feeders between one job of the queue and the next, for the jobs that are still to be made: the feeders that
 /// hold another kind of part (a reel to change), the ones that are switched on for the next job only (a reel to put in), the ones it does not use (a reel that may stay) and how many stay as
-/// they are. The report goes to the screen, or the table to `--out` (never over a file that exists, and never over a file that was read). The exit code is 2 when a reel has to be changed or put in.
+/// they are. The report goes to the screen, or the table to `--out` (never over a file that exists, and never over a file that was read). The exit code is 1 when a reel has to be changed or put in.
 pub fn queue_changeover(mut args: Vec<String>) -> Result<(), String> {
     let (lang, cfg) = language_and_config(&mut args)?;
     let out = flag(&mut args, "--out")?;
@@ -445,7 +445,7 @@ pub fn queue_changeover(mut args: Vec<String>) -> Result<(), String> {
 }
 
 /// `variant-build PARTS RULES [--bom BOM --bom-out F] [--parts-out F]`: the table of parts (and, with `--bom`, the bill of materials) of a variant of a board, after the rules of a table
-/// (`dnp`, `fit` and `set`). The table goes to the screen or to `--parts-out`, the bill to `--bom-out` (never over a file that exists or that was read). The exit code is 2 when a rule
+/// (`dnp`, `fit` and `set`). The table goes to the screen or to `--parts-out`, the bill to `--bom-out` (never over a file that exists or that was read). The exit code is 1 when a rule
 /// matches no part. With `--panel F` the rules that have a `variant` are only for the parts of the units of that panel file that have it.
 pub fn variant_build(mut args: Vec<String>) -> Result<(), String> {
     let (lang, cfg) = language_and_config(&mut args)?;

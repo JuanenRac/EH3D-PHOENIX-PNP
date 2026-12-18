@@ -124,7 +124,7 @@ fn p(path: &Path) -> &str {
 }
 
 #[test]
-fn sim_tower_names_the_nozzle_of_the_failed_step_and_ends_with_2() {
+fn sim_tower_names_the_nozzle_of_the_failed_step_and_ends_with_1() {
     let dir = std::env::temp_dir().join(format!("phoenix_pnp_nv_{}", std::process::id()));
     let _ = std::fs::remove_dir_all(&dir);
     std::fs::create_dir_all(&dir).unwrap();
@@ -132,7 +132,7 @@ fn sim_tower_names_the_nozzle_of_the_failed_step_and_ends_with_2() {
     std::fs::write(&file, journal(&FAILING)).unwrap();
     let o = run(&["sim-tower", p(&file)]);
     let text = String::from_utf8_lossy(&o.stdout).into_owned();
-    assert_eq!(o.status.code(), Some(2), "{text}");
+    assert_eq!(o.status.code(), Some(1), "{text}");
     assert!(text.contains("red (failed) - nozzle 2: idle"), "{text}");
     // a journal that the simulation wrote carries the column, and the tower reads it
     let jour = dir.join("sim.csv");

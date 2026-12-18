@@ -4,7 +4,7 @@
 // GPL-3.0-or-later - see LICENSE
 // =============================================================================
 //! The fingerprint of the lines of a job: the same plan and profile always give the same one, a place that moves by a thousandth of a millimetre gives another, the fingerprint is the SHA-256 of
-//! the lines as they are written to a file, and `--expect` ends with 2 when the lines are not the ones that were authorised. Boards made from a fixed seed give a different fingerprint each.
+//! the lines as they are written to a file, and `--expect` ends with 1 when the lines are not the ones that were authorised. Boards made from a fixed seed give a different fingerprint each.
 
 use eh3d_phoenix_pnp::catalog::Catalog;
 use eh3d_phoenix_pnp::config::MachineConfig;
@@ -149,7 +149,7 @@ fn the_command_prints_the_fingerprint_of_the_lines_that_script_out_writes() {
 }
 
 #[test]
-fn expect_ends_with_2_when_the_lines_are_not_the_authorised_ones() {
+fn expect_ends_with_1_when_the_lines_are_not_the_authorised_ones() {
     let args = [
         "toolpath-hash",
         "examples/board.pos",
@@ -167,7 +167,7 @@ fn expect_ends_with_2_when_the_lines_are_not_the_authorised_ones() {
     assert_eq!(with(&good.to_ascii_uppercase(), &[]).status.code(), Some(0));
     let other = "0".repeat(64);
     let o = with(&other, &["--lang", "pt"]);
-    assert_eq!(o.status.code(), Some(2), "{}", out(&o));
+    assert_eq!(o.status.code(), Some(1), "{}", out(&o));
     assert!(
         String::from_utf8_lossy(&o.stderr).contains("não são as que foram autorizadas"),
         "{}",
@@ -175,7 +175,7 @@ fn expect_ends_with_2_when_the_lines_are_not_the_authorised_ones() {
     );
     // a text that is not a fingerprint is a mistake of the person, not a failed check
     assert_eq!(with("abc", &[]).status.code(), Some(1));
-    assert_eq!(run(&args[..3]).status.code(), Some(1));
+    assert_eq!(run(&args[..3]).status.code(), Some(2));
 }
 
 #[test]
@@ -395,7 +395,7 @@ fn job_with(
 }
 
 #[test]
-fn a_thick_board_stops_the_job_before_anything_is_sent_with_exit_2() {
+fn a_thick_board_stops_the_job_before_anything_is_sent_with_exit_1() {
     // 9 mm of board, 1 mm of part (the default height) and 1 mm of margin are over the 10 of the example profile
     let dir = temp("z_thick_script");
     let script = dir.join("lines.gcode");
@@ -405,7 +405,7 @@ fn a_thick_board_stops_the_job_before_anything_is_sent_with_exit_2() {
         None,
         &["--script-out", p(&script)],
     );
-    assert_eq!(o.status.code(), Some(2), "{}", out(&o));
+    assert_eq!(o.status.code(), Some(1), "{}", out(&o));
     let err = String::from_utf8_lossy(&o.stderr).into_owned();
     assert!(err.contains("PHOENIX-PNP-061"), "{err}");
     assert!(!out(&o).contains("evidence=simulator"), "{}", out(&o));
@@ -422,7 +422,7 @@ fn the_refusal_is_said_in_the_language_that_was_asked() {
         None,
         &["--lang", "es"],
     );
-    assert_eq!(o.status.code(), Some(2));
+    assert_eq!(o.status.code(), Some(1));
     let err = String::from_utf8_lossy(&o.stderr).into_owned();
     assert!(err.contains("PHOENIX-PNP-061"), "{err}");
     assert!(err.contains(Code::ZPartTooTall.message(Lang::Es)), "{err}");
@@ -435,7 +435,7 @@ fn the_height_of_a_part_comes_from_the_table_of_packages_and_a_tall_one_is_refus
     // each part fits alone (1.6 + 5 + 1 = 7.6 is under 10), so the refusal is the one of a head that carries a tall part over another
     for command in ["driver-run", "toolpath-hash"] {
         let (o, dir) = job_with(command, "", Some(table), &[]);
-        assert_eq!(o.status.code(), Some(2), "{command}: {}", out(&o));
+        assert_eq!(o.status.code(), Some(1), "{command}: {}", out(&o));
         let err = String::from_utf8_lossy(&o.stderr).into_owned();
         assert!(err.contains("PHOENIX-PNP-062"), "{command}: {err}");
         let _ = std::fs::remove_dir_all(&dir);
@@ -451,12 +451,12 @@ fn the_height_of_a_part_comes_from_the_table_of_packages_and_a_tall_one_is_refus
 fn a_part_with_no_row_takes_the_default_height_of_the_configuration() {
     // no table: every part is 8 mm tall, and 1.6 + 8 + 1 = 10.6 is over the 10 of the profile
     let (o, dir) = job_with("toolpath-hash", "default_height_mm = 8\n", None, &[]);
-    assert_eq!(o.status.code(), Some(2), "{}", out(&o));
+    assert_eq!(o.status.code(), Some(1), "{}", out(&o));
     assert!(String::from_utf8_lossy(&o.stderr).contains("PHOENIX-PNP-061"));
     let _ = std::fs::remove_dir_all(&dir);
     // 7 mm fits alone (9.6) but two of them in a row do not
     let (o, dir) = job_with("toolpath-hash", "default_height_mm = 7\n", None, &[]);
-    assert_eq!(o.status.code(), Some(2), "{}", out(&o));
+    assert_eq!(o.status.code(), Some(1), "{}", out(&o));
     assert!(String::from_utf8_lossy(&o.stderr).contains("PHOENIX-PNP-062"));
     let _ = std::fs::remove_dir_all(&dir);
 }
@@ -705,7 +705,7 @@ fn tall_profile() -> String {
 fn two_tall_parts_far_apart_are_refused_by_default_and_run_when_the_places_are_used() {
     let table = "package,height_mm,body_long_mm,body_short_mm\nPA,5,2,1\nPB,5,2,1\n";
     let careful = two_tall_parts("far_careful", "", table, &marlin_text());
-    assert_eq!(careful.status.code(), Some(2), "{}", out(&careful));
+    assert_eq!(careful.status.code(), Some(1), "{}", out(&careful));
     let err = String::from_utf8_lossy(&careful.stderr).into_owned();
     assert!(err.contains("PHOENIX-PNP-062"), "{err}");
     let by_places = two_tall_parts(
@@ -727,7 +727,7 @@ fn the_places_are_not_used_when_the_size_of_the_bodies_is_not_in_the_tables() {
         table,
         &marlin_text(),
     );
-    assert_eq!(o.status.code(), Some(2), "{}", out(&o));
+    assert_eq!(o.status.code(), Some(1), "{}", out(&o));
     assert!(String::from_utf8_lossy(&o.stderr).contains("PHOENIX-PNP-062"));
 }
 
@@ -742,7 +742,7 @@ fn the_places_are_not_used_for_a_head_with_two_nozzles() {
         table,
         &two,
     );
-    assert_eq!(o.status.code(), Some(2), "{}", out(&o));
+    assert_eq!(o.status.code(), Some(1), "{}", out(&o));
     assert!(String::from_utf8_lossy(&o.stderr).contains("PHOENIX-PNP-062"));
 }
 
@@ -919,7 +919,7 @@ fn a_job_whose_place_is_too_low_for_the_parts_is_refused_before_anything_is_sent
         "--script-out",
         p(&script),
     ]);
-    assert_eq!(o.status.code(), Some(2), "{}", out(&o));
+    assert_eq!(o.status.code(), Some(1), "{}", out(&o));
     let err = String::from_utf8_lossy(&o.stderr).into_owned();
     assert!(err.contains("PHOENIX-PNP-064"), "{err}");
     assert!(err.contains("z_place_mm"), "{err}");
@@ -940,7 +940,7 @@ fn a_job_whose_place_is_too_low_for_the_parts_is_refused_before_anything_is_sent
 }
 
 #[test]
-fn a_job_whose_pick_is_too_low_for_the_parts_is_refused_with_exit_2_by_both_commands() {
+fn a_job_whose_pick_is_too_low_for_the_parts_is_refused_with_exit_1_by_both_commands() {
     // a part of the default height of 1 mm is touched at 1 in the feeder; a pick at 0.1 is more than the tolerance under it
     let dir = temp("z_low_pick");
     let prof = dir.join("low.cfg");
@@ -956,7 +956,7 @@ fn a_job_whose_pick_is_too_low_for_the_parts_is_refused_with_exit_2_by_both_comm
             "examples/feeders.csv",
             p(&prof),
         ]);
-        assert_eq!(o.status.code(), Some(2), "{command}: {}", out(&o));
+        assert_eq!(o.status.code(), Some(1), "{command}: {}", out(&o));
         assert!(
             String::from_utf8_lossy(&o.stderr).contains("PHOENIX-PNP-063"),
             "{command}"
@@ -970,7 +970,7 @@ fn a_job_whose_pick_is_too_low_for_the_parts_is_refused_with_exit_2_by_both_comm
 fn the_top_of_the_feeders_of_the_configuration_decides_where_the_pick_is_judged() {
     // feeders raised 3 mm: a part of 1 mm is touched at 4 and the example profile (0.7) is far under it
     let (o, dir) = job_with("toolpath-hash", "feeder_top_z_mm = 3\n", None, &[]);
-    assert_eq!(o.status.code(), Some(2), "{}", out(&o));
+    assert_eq!(o.status.code(), Some(1), "{}", out(&o));
     assert!(String::from_utf8_lossy(&o.stderr).contains("PHOENIX-PNP-063"));
     let _ = std::fs::remove_dir_all(&dir);
     // a tolerance that covers the distance lets it through
@@ -988,7 +988,7 @@ fn the_top_of_the_feeders_of_the_configuration_decides_where_the_pick_is_judged(
 fn the_heights_of_travel_are_judged_before_the_heights_of_contact() {
     // 7 mm parts do not fit two in a row under the height of travel: that is what is said, not the contact heights that are also wrong here
     let (o, dir) = job_with("toolpath-hash", "default_height_mm = 7\n", None, &[]);
-    assert_eq!(o.status.code(), Some(2), "{}", out(&o));
+    assert_eq!(o.status.code(), Some(1), "{}", out(&o));
     assert!(String::from_utf8_lossy(&o.stderr).contains("PHOENIX-PNP-062"));
     let _ = std::fs::remove_dir_all(&dir);
 }
@@ -1328,14 +1328,14 @@ fn job_with_feeders(command: &str, feeders: &str, extra: &[&str]) -> (Output, Pa
 }
 
 #[test]
-fn a_feeder_short_of_parts_stops_both_commands_with_exit_2_and_sends_nothing() {
+fn a_feeder_short_of_parts_stops_both_commands_with_exit_1_and_sends_nothing() {
     let short = EXAMPLE_FEEDERS.replace("F1,10k,R_0603,-20,10,100", "F1,10k,R_0603,-20,10,2");
     assert_ne!(short, EXAMPLE_FEEDERS);
     for command in ["driver-run", "toolpath-hash"] {
         let dir = temp(&format!("jc_script_{}", command.replace('-', "_")));
         let script = dir.join("lines.gcode");
         let (o, work) = job_with_feeders(command, &short, &["--script-out", p(&script)]);
-        assert_eq!(o.status.code(), Some(2), "{command}: {}", out(&o));
+        assert_eq!(o.status.code(), Some(1), "{command}: {}", out(&o));
         let err = String::from_utf8_lossy(&o.stderr).into_owned();
         assert!(err.contains("PHOENIX-PNP-065"), "{command}: {err}");
         assert!(
@@ -1358,7 +1358,7 @@ fn a_part_with_no_feeder_stops_the_job_unless_it_is_partial() {
     let without = EXAMPLE_FEEDERS.replace("F3,MCU,QFN-32,-20,40,10\n", "");
     assert_ne!(without, EXAMPLE_FEEDERS);
     let (o, work) = job_with_feeders("toolpath-hash", &without, &[]);
-    assert_eq!(o.status.code(), Some(2), "{}", out(&o));
+    assert_eq!(o.status.code(), Some(1), "{}", out(&o));
     let err = String::from_utf8_lossy(&o.stderr).into_owned();
     assert!(err.contains("PHOENIX-PNP-066"), "{err}");
     assert!(err.contains("U1"), "{err}");
@@ -1371,7 +1371,7 @@ fn a_part_with_no_feeder_stops_the_job_unless_it_is_partial() {
 }
 
 #[test]
-fn a_package_in_none_of_the_tables_stops_the_job_with_exit_2() {
+fn a_package_in_none_of_the_tables_stops_the_job_with_exit_1() {
     let dir = temp("jc_footprint");
     let table = dir.join("packages.csv");
     std::fs::write(
@@ -1381,7 +1381,7 @@ fn a_package_in_none_of_the_tables_stops_the_job_with_exit_2() {
     .unwrap();
     for command in ["driver-run", "toolpath-hash"] {
         let (o, work) = job_with_feeders(command, EXAMPLE_FEEDERS, &["--packages", p(&table)]);
-        assert_eq!(o.status.code(), Some(2), "{command}: {}", out(&o));
+        assert_eq!(o.status.code(), Some(1), "{command}: {}", out(&o));
         let err = String::from_utf8_lossy(&o.stderr).into_owned();
         assert!(err.contains("PHOENIX-PNP-067"), "{command}: {err}");
         assert!(
@@ -1402,7 +1402,7 @@ fn a_table_of_lots_with_a_feeder_missing_stops_the_job_and_a_whole_one_lets_it_t
     std::fs::write(&whole, "feeder,lot\nF1,L1\nF2,L2\nF3,L3\n").unwrap();
     for command in ["driver-run", "toolpath-hash"] {
         let (o, work) = job_with_feeders(command, EXAMPLE_FEEDERS, &["--lots", p(&missing)]);
-        assert_eq!(o.status.code(), Some(2), "{command}: {}", out(&o));
+        assert_eq!(o.status.code(), Some(1), "{command}: {}", out(&o));
         let err = String::from_utf8_lossy(&o.stderr).into_owned();
         assert!(err.contains("PHOENIX-PNP-070"), "{command}: {err}");
         assert!(err.contains("feeder F2 has no lot"), "{command}: {err}");
@@ -1415,7 +1415,7 @@ fn a_table_of_lots_with_a_feeder_missing_stops_the_job_and_a_whole_one_lets_it_t
     let bad = dir.join("bad.csv");
     std::fs::write(&bad, "nothing,here\n1,2\n").unwrap();
     let (o, work) = job_with_feeders("toolpath-hash", EXAMPLE_FEEDERS, &["--lots", p(&bad)]);
-    assert_eq!(o.status.code(), Some(1), "{}", out(&o));
+    assert_eq!(o.status.code(), Some(2), "{}", out(&o));
     let _ = std::fs::remove_dir_all(&work);
     let _ = std::fs::remove_dir_all(&dir);
 }
@@ -1439,13 +1439,13 @@ fn stderr_of(o: &Output) -> String {
 }
 
 #[test]
-fn a_job_with_no_table_of_packages_or_of_parts_is_refused_by_both_commands_with_exit_2_and_nothing_written(
+fn a_job_with_no_table_of_packages_or_of_parts_is_refused_by_both_commands_with_exit_1_and_nothing_written(
 ) {
     let dir = temp("no_tables");
     for command in ["driver-run", "toolpath-hash"] {
         let script = dir.join(format!("{command}.gcode"));
         let o = job_bare(command, &["--script-out", p(&script)]);
-        assert_eq!(o.status.code(), Some(2), "{command}: {}", stderr_of(&o));
+        assert_eq!(o.status.code(), Some(1), "{command}: {}", stderr_of(&o));
         let err = stderr_of(&o);
         assert!(err.contains("PHOENIX-PNP-071"), "{command}: {err}");
         assert!(
@@ -1466,7 +1466,7 @@ fn a_job_with_no_table_of_packages_or_of_parts_is_refused_by_both_commands_with_
 fn the_missing_table_is_said_in_the_eight_languages() {
     for lang in Lang::ALL {
         let o = job_bare("toolpath-hash", &["--lang", lang.code()]);
-        assert_eq!(o.status.code(), Some(2), "{}", lang.code());
+        assert_eq!(o.status.code(), Some(1), "{}", lang.code());
         let err = stderr_of(&o);
         assert!(err.contains("PHOENIX-PNP-071"), "{}: {err}", lang.code());
         assert!(
@@ -1504,7 +1504,7 @@ fn either_table_is_enough_and_a_table_with_nothing_in_it_is_none() {
         ["--catalog", p(&empty_parts)],
     ] {
         let o = job_bare("toolpath-hash", &table);
-        assert_eq!(o.status.code(), Some(2), "{table:?}: {}", stderr_of(&o));
+        assert_eq!(o.status.code(), Some(1), "{table:?}: {}", stderr_of(&o));
         assert!(stderr_of(&o).contains("PHOENIX-PNP-071"), "{table:?}");
     }
     // one with rows next to one with none still describes the parts
@@ -1523,7 +1523,7 @@ fn either_table_is_enough_and_a_table_with_nothing_in_it_is_none() {
 
 #[test]
 fn the_missing_table_is_judged_after_the_arguments_and_the_profile_and_before_the_files() {
-    // too few arguments and a profile that is not there are the mistakes of the person: exit 1
+    // too few arguments and a profile that is not there are the mistakes of the person: exit 2
     assert_eq!(
         run_bare(&[
             "toolpath-hash",
@@ -1532,7 +1532,7 @@ fn the_missing_table_is_judged_after_the_arguments_and_the_profile_and_before_th
         ])
         .status
         .code(),
-        Some(1)
+        Some(2)
     );
     assert_eq!(
         run_bare(&[
@@ -1552,7 +1552,7 @@ fn the_missing_table_is_judged_after_the_arguments_and_the_profile_and_before_th
         "no_such_feeders.csv",
         PROFILE,
     ]);
-    assert_eq!(o.status.code(), Some(2), "{}", stderr_of(&o));
+    assert_eq!(o.status.code(), Some(1), "{}", stderr_of(&o));
     assert!(stderr_of(&o).contains("PHOENIX-PNP-071"));
     // and with a table the same files are the mistake that they are
     let o = run_bare(&[
@@ -1573,7 +1573,7 @@ fn the_missing_table_is_judged_after_the_arguments_and_the_profile_and_before_th
     )
     .unwrap();
     let o = run_bare(&["driver-run", "examples/board.pos", p(&feeders), PROFILE]);
-    assert_eq!(o.status.code(), Some(2));
+    assert_eq!(o.status.code(), Some(1));
     assert!(
         stderr_of(&o).contains("PHOENIX-PNP-071"),
         "{}",
@@ -1671,7 +1671,7 @@ fn whichever_tables_are_given_the_job_is_started_only_with_one_that_has_a_row() 
         if whole {
             assert_eq!(o.status.code(), Some(0), "{said}");
         } else {
-            assert_eq!(o.status.code(), Some(2), "{said}");
+            assert_eq!(o.status.code(), Some(1), "{said}");
             assert!(
                 stderr_of(&o).contains(Code::JobNoTables.message(lang)),
                 "{said}"
@@ -1872,7 +1872,7 @@ fn the_height_per_part_lets_through_parts_that_the_one_height_of_the_profile_ref
         run(&args)
     };
     let refused = job(&off, &[]);
-    assert_eq!(refused.status.code(), Some(2), "{}", out(&refused));
+    assert_eq!(refused.status.code(), Some(1), "{}", out(&refused));
     assert!(stderr_of(&refused).contains("PHOENIX-PNP-064"));
     let o = job(&on, &["--script-out", p(&script)]);
     assert_eq!(o.status.code(), Some(0), "{}{}", out(&o), stderr_of(&o));
@@ -1900,7 +1900,7 @@ fn the_height_per_part_lets_through_parts_that_the_one_height_of_the_profile_ref
         "--config",
         p(&on),
     ]);
-    assert_eq!(o.status.code(), Some(2), "{}", out(&o));
+    assert_eq!(o.status.code(), Some(1), "{}", out(&o));
     assert!(
         stderr_of(&o).contains("PHOENIX-PNP-063"),
         "{}",
@@ -1919,7 +1919,7 @@ fn the_height_per_part_does_not_relax_the_checks_of_the_heights_of_travel() {
             None,
             &[],
         );
-        assert_eq!(o.status.code(), Some(2), "{command}: {}", out(&o));
+        assert_eq!(o.status.code(), Some(1), "{command}: {}", out(&o));
         assert!(stderr_of(&o).contains("PHOENIX-PNP-061"), "{command}");
         let _ = std::fs::remove_dir_all(&dir);
     }
@@ -1931,7 +1931,7 @@ fn the_height_per_part_does_not_relax_the_checks_of_the_heights_of_travel() {
         table,
         &marlin_text(),
     );
-    assert_eq!(careful.status.code(), Some(2), "{}", out(&careful));
+    assert_eq!(careful.status.code(), Some(1), "{}", out(&careful));
     assert!(stderr_of(&careful).contains("PHOENIX-PNP-062"));
     // the key that looks at the places is read as before
     assert!(

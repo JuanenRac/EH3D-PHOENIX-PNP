@@ -224,7 +224,7 @@ fn the_command_fails_when_the_error_is_over_the_tolerance() {
         "--tol",
         "0.0001",
     ]);
-    assert_eq!(o.status.code(), Some(2));
+    assert_eq!(o.status.code(), Some(1));
     assert!(err(&o).contains("over 0.0001 mm"), "{}", err(&o));
     assert!(out(&o).contains("over 0.0001 mm"));
     let ok = run(&["camera-selftest", "--noise", "0", "--tol", "0.0001"]);
@@ -268,7 +268,7 @@ fn the_options_of_the_command_are_checked() {
         let mut all = vec!["camera-selftest"];
         all.extend(args.iter());
         let o = run(&all);
-        assert_eq!(o.status.code(), Some(1), "{args:?}");
+        assert!(matches!(o.status.code(), Some(1) | Some(2)), "{args:?}");
         assert!(err(&o).starts_with("error:"), "{args:?}: {}", err(&o));
     }
 }

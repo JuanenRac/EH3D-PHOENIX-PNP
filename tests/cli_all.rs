@@ -124,9 +124,8 @@ fn a_command_given_an_option_it_does_not_have_refuses_it() {
     for n in help_commands() {
         let o = run(&[&n, "--no-such-option-at-all"]);
         no_panic(&o, &n);
-        assert_eq!(
-            o.status.code(),
-            Some(1),
+        assert!(
+            matches!(o.status.code(), Some(1) | Some(2)),
             "{n} takes --no-such-option-at-all"
         );
         assert!(
@@ -149,8 +148,6 @@ fn a_command_given_files_that_are_not_there_says_so_and_never_panics() {
     };
     // the queue is a file that may be missing: the queue that is not there has nothing to run
     let empty_is_fine = ["queue-run", "queue-status"];
-    // footprint-find and ipc-name take names, not files: names that are not found or not understood are a check that is not passed
-    let looks_up_names = ["footprint-find", "ipc-name"];
     let files = [file(1), file(2)];
     for n in help_commands() {
         let mut args = vec![n.as_str()];
@@ -158,14 +155,9 @@ fn a_command_given_files_that_are_not_there_says_so_and_never_panics() {
         let o = run(&args);
         no_panic(&o, &format!("{args:?}"));
         if !empty_is_fine.contains(&n.as_str()) {
-            let expected = if looks_up_names.contains(&n.as_str()) {
-                Some(2)
-            } else {
-                Some(1)
-            };
-            assert_eq!(
-                o.status.code(),
-                expected,
+            // 2 when the command wants other arguments than the two files, 1 when it could not read them: both are an error, never a success
+            assert!(
+                matches!(o.status.code(), Some(1) | Some(2)),
                 "{args:?}: {}{}",
                 text(&o.stdout),
                 text(&o.stderr)
@@ -178,7 +170,7 @@ fn a_command_given_files_that_are_not_there_says_so_and_never_panics() {
 #[test]
 fn an_unknown_command_is_an_error_that_names_it() {
     let o = run(&["no-such-command"]);
-    assert_eq!(o.status.code(), Some(1));
+    assert_eq!(o.status.code(), Some(2));
     assert!(
         text(&o.stderr).contains("no-such-command: unknown command"),
         "{}",

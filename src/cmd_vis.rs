@@ -38,7 +38,7 @@ fn language_and_config(args: &mut Vec<String>) -> Result<(Lang, MachineConfig), 
     Ok((lang_option.unwrap_or(cfg.language), cfg))
 }
 
-/// `part-inspect`: the readings of the parts on the nozzle against the sizes of their packages. The exit code is 2 when a part is refused or has no size to be judged against.
+/// `part-inspect`: the readings of the parts on the nozzle against the sizes of their packages. The exit code is 1 when a part is refused or has no size to be judged against.
 pub fn part_inspect(mut args: Vec<String>) -> Result<(), String> {
     let (lang, cfg) = language_and_config(&mut args)?;
     let sizes = flag(&mut args, "--sizes")?;
@@ -297,7 +297,7 @@ pub fn fiducial_check(mut args: Vec<String>) -> Result<(), String> {
     Ok(())
 }
 
-/// `local-fids`: the places of the parts that have marks of their own, corrected by where the marks were measured. The exit code is 2, and nothing is written, when the marks of a part
+/// `local-fids`: the places of the parts that have marks of their own, corrected by where the marks were measured. The exit code is 1, and nothing is written, when the marks of a part
 /// would move or turn it more than the settings allow, or do not agree among them.
 pub fn local_fids(mut args: Vec<String>) -> Result<(), String> {
     let (lang, cfg) = language_and_config(&mut args)?;
@@ -335,7 +335,7 @@ pub fn local_fids(mut args: Vec<String>) -> Result<(), String> {
     Ok(())
 }
 
-/// `feeder-check`: whether the table of feeders agrees with itself. The exit code is 2 when there is an error (a warning alone does not fail).
+/// `feeder-check`: whether the table of feeders agrees with itself. The exit code is 1 when there is an error (a warning alone does not fail).
 pub fn feeder_check(mut args: Vec<String>) -> Result<(), String> {
     let (lang, cfg) = language_and_config(&mut args)?;
     let packages = flag(&mut args, "--packages")?;
@@ -375,7 +375,7 @@ pub fn feeder_check(mut args: Vec<String>) -> Result<(), String> {
 
 /// `camera-shots LONG_MM SHORT_MM [--vision F] [--config F]`: the pictures needed to see a part of that size with the camera of the vision settings (the picture is `image_width` by
 /// `image_height` pixels of `mm_per_px`, the long side of the part along `nominal_long_axis`), neighbours sharing `shot_overlap_pct` or more, and where the middle of each one is from
-/// the middle of the part. It does not move anything and does not join pictures. The exit code is 2 when more than `shot_max` pictures are needed.
+/// the middle of the part. It does not move anything and does not join pictures. The exit code is 1 when more than `shot_max` pictures are needed.
 pub fn camera_shots(mut args: Vec<String>) -> Result<(), String> {
     let (lang, cfg) = language_and_config(&mut args)?;
     let vision = match flag(&mut args, "--vision")? {

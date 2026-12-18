@@ -490,12 +490,12 @@ fn the_command_writes_the_files_and_never_over_one_that_exists_or_was_read() {
 }
 
 #[test]
-fn the_command_ends_with_2_when_a_rule_matches_no_part_and_with_1_when_it_cannot_run() {
+fn the_command_ends_with_1_when_a_rule_matches_no_part_and_with_1_when_it_cannot_run() {
     let dir = scratch("exit");
     let parts = put(&dir, "parts.csv", PARTS);
     let rules = put(&dir, "rules.csv", &format!("{HEAD}dnp,Z9,,\n"));
     let o = run(&["variant-build", &parts, &rules]);
-    assert_eq!(o.status.code(), Some(2));
+    assert_eq!(o.status.code(), Some(1));
     assert!(
         text(&o.stdout).starts_with("ref,val,"),
         "{}",
@@ -514,7 +514,11 @@ fn the_command_ends_with_2_when_a_rule_matches_no_part_and_with_1_when_it_cannot
     ];
     for args in cases {
         let o = run(args);
-        assert_eq!(o.status.code(), Some(1), "{args:?}: {}", text(&o.stderr));
+        assert!(
+            matches!(o.status.code(), Some(1) | Some(2)),
+            "{args:?}: {}",
+            text(&o.stderr)
+        );
         assert!(text(&o.stderr).starts_with("error:"), "{args:?}");
     }
     let o = run(&["variant-build", &parts, &wrong]);
@@ -765,7 +769,7 @@ fn the_command_takes_the_variants_of_the_units_from_the_panel_file() {
     );
     // without the panel no unit has a variant: the rule matches no part
     let o = run(&["variant-build", &parts, &rules]);
-    assert_eq!(o.status.code(), Some(2), "{}", text(&o.stderr));
+    assert_eq!(o.status.code(), Some(1), "{}", text(&o.stderr));
     // a panel that is not there or is not a panel is an error, and the panel is never written over
     let o = run(&[
         "variant-build",

@@ -368,7 +368,7 @@ fn the_command_checks_prints_and_writes_the_panel_file_but_never_over_a_file_or_
         out.to_str().unwrap(),
     ]);
     assert_eq!(code, 1, "{err}");
-    // a composition that does not fit ends with 2 and writes nothing
+    // a composition that does not fit ends with 1 and writes nothing
     let bad = dir.join("bad.json");
     std::fs::write(
         &bad,
@@ -381,7 +381,7 @@ fn the_command_checks_prints_and_writes_the_panel_file_but_never_over_a_file_or_
     .unwrap();
     let nothing = dir.join("nothing.json");
     let (code, stdout, err) = run(&[bad.to_str().unwrap(), "--out", nothing.to_str().unwrap()]);
-    assert_eq!(code, 2, "{stdout}{err}");
+    assert_eq!(code, 1, "{stdout}{err}");
     assert!(stdout.contains("PROBLEM: A and B overlap"), "{stdout}");
     assert!(!nothing.exists());
     // a least distance that is asked for on the line
@@ -396,9 +396,9 @@ fn the_command_checks_prints_and_writes_the_panel_file_but_never_over_a_file_or_
     )
     .unwrap();
     assert_eq!(run(&[apart.to_str().unwrap()]).0, 0);
-    assert_eq!(run(&[apart.to_str().unwrap(), "--clearance", "2"]).0, 2);
+    assert_eq!(run(&[apart.to_str().unwrap(), "--clearance", "2"]).0, 1);
     assert_eq!(run(&[apart.to_str().unwrap(), "--clearance", "99"]).0, 1);
-    assert_eq!(run(&[]).0, 1);
+    assert_eq!(run(&[]).0, 2);
     assert_eq!(run(&["no_such_file.json"]).0, 1);
     let _ = std::fs::remove_dir_all(&dir);
 }

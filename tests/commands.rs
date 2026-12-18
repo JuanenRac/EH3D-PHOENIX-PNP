@@ -148,7 +148,7 @@ fn preflight_prints_what_it_finds_and_fails_on_an_error() {
         "--config",
         &cfg,
     ]);
-    assert_eq!(bad.status.code(), Some(2));
+    assert_eq!(bad.status.code(), Some(1));
     assert!(out(&bad).contains("error: part "), "{}", out(&bad));
     assert!(err(&bad).contains("PHOENIX-PNP-028"), "{}", err(&bad));
     let _ = std::fs::remove_dir_all(&dir);
@@ -284,7 +284,7 @@ fn loadsheet_fails_when_a_kind_has_no_slot_wide_enough() {
         "--packages",
         &example("packages.csv"),
     ]);
-    assert_eq!(o.status.code(), Some(2));
+    assert_eq!(o.status.code(), Some(1));
     assert!(out(&o).contains("no slot for MCU / QFN-32"), "{}", out(&o));
     assert!(
         std::path::Path::new(&sheet).exists(),
@@ -306,7 +306,7 @@ fn config_check_says_ok_or_names_the_code_in_the_language_asked() {
     let bad = path(&dir, "bad.cfg");
     std::fs::write(&bad, "colour = red\n").unwrap();
     let en = run(&["config-check", &bad]);
-    assert_eq!(en.status.code(), Some(2));
+    assert_eq!(en.status.code(), Some(1));
     assert!(
         err(&en).contains("PHOENIX-PNP-004: The configuration has a key that is not known"),
         "{}",
@@ -368,10 +368,10 @@ fn the_new_commands_refuse_to_write_over_their_inputs_and_unknown_options() {
         "--oops",
         "1",
     ]);
-    assert_eq!(w.status.code(), Some(1));
+    assert_eq!(w.status.code(), Some(2));
     assert!(err(&w).contains("--oops"), "{}", err(&w));
     let extra = run(&["preflight", &example("board.pos"), &feeders, "extra"]);
-    assert_eq!(extra.status.code(), Some(1));
+    assert_eq!(extra.status.code(), Some(2));
     assert!(
         err(&extra).contains("unexpected argument"),
         "{}",
@@ -547,7 +547,7 @@ fn fiducials_need_a_panel_and_a_file_that_is_valid() {
         "--fiducials",
         &marks,
     ]);
-    assert_eq!(o.status.code(), Some(1));
+    assert_eq!(o.status.code(), Some(2));
     assert!(err(&o).contains("--panel"), "{}", err(&o));
     // a mark the panel does not have
     std::fs::write(
@@ -651,13 +651,13 @@ fn check_bottom_with_no_part_on_the_bottom_and_with_bad_arguments() {
         out(&o),
         "0 of 1 parts are on the bottom side; the rule in use is keep\n"
     );
-    assert_eq!(run(&["check-bottom"]).status.code(), Some(1));
-    assert_eq!(run(&["check-bottom", &top, "extra"]).status.code(), Some(1));
+    assert_eq!(run(&["check-bottom"]).status.code(), Some(2));
+    assert_eq!(run(&["check-bottom", &top, "extra"]).status.code(), Some(2));
     assert_eq!(
         run(&["check-bottom", &top, "--rule", "mirror"])
             .status
             .code(),
-        Some(1)
+        Some(2)
     );
     assert_eq!(
         run(&["check-bottom", "/no/such/file.csv"]).status.code(),

@@ -719,7 +719,7 @@ pub fn job_export(mut args: Vec<String>) -> Result<(), String> {
 
 /// `aside-sheet PARTS FEEDERS --state F [--pending] [--out F]`: the parts that a person has to place by hand after the job of a saved state (`simulate --state`): the ones that were put
 /// aside or left out and, with `--pending`, the ones the job did not get to, sorted by value and package. The sheet goes to the screen, or as a table to `--out` (never over a file that
-/// exists, and never over a file that was read). The exit code is 2 when there is any part on it.
+/// exists, and never over a file that was read). The exit code is 1 when there is any part on it.
 pub fn aside_sheet(mut args: Vec<String>) -> Result<(), String> {
     let state_path = flag(&mut args, "--state")?.ok_or("aside-sheet needs --state FILE")?;
     let pending = switch(&mut args, "--pending");
@@ -761,7 +761,7 @@ pub fn aside_sheet(mut args: Vec<String>) -> Result<(), String> {
 
 /// `feeder-slots PARTS FEEDERS [--max-plans N] [--out F]`: looks for the places of the feeders that make the plan of the board the fastest, by swapping the places of two feeders of the same
 /// kind while that saves time. The report goes to the screen, or the table of feeders with the new places to `--out` (never over a file that exists, and never over a file that was read).
-/// The exit code is 2 when a better way to stand the feeders exists.
+/// The exit code is 1 when a better way to stand the feeders exists.
 pub fn feeder_slots(mut args: Vec<String>) -> Result<(), String> {
     let max_plans = match flag(&mut args, "--max-plans")? {
         Some(v) => {
@@ -878,7 +878,7 @@ pub fn simulate_runs(mut args: Vec<String>) -> Result<(), String> {
 }
 
 /// `reel-runway PARTS FEEDERS [--boards N] [--out F]`: how many whole boards each reel of the feeders that are switched on lasts, with the parts that are left over after them, the reel that
-/// runs out first marked. The report goes to the screen, or the table to `--out` (never over a file that exists, and never over a file that was read). The exit code is 2 when a reel lasts
+/// runs out first marked. The report goes to the screen, or the table to `--out` (never over a file that exists, and never over a file that was read). The exit code is 1 when a reel lasts
 /// fewer boards than `--boards` (1 when it is not given).
 pub fn reel_runway(mut args: Vec<String>) -> Result<(), String> {
     let wanted = match flag(&mut args, "--boards")? {
@@ -936,7 +936,7 @@ pub fn reel_runway(mut args: Vec<String>) -> Result<(), String> {
 
 /// `nozzle-compare PARTS FEEDERS [--max N] [--out F]`: the board planned with one nozzle on the head, then two, up to `--max` (6 by default), side by side: the batches, the changes of tip, the
 /// travel and the seconds, the fastest marked and what each nozzle takes off the one before. The heads of the configuration are left out. The report goes to the screen, or the table to
-/// `--out` (never over a file that exists, and never over a file that was read). The exit code is 2 when no number of nozzles gives a plan.
+/// `--out` (never over a file that exists, and never over a file that was read). The exit code is 1 when no number of nozzles gives a plan.
 pub fn nozzle_compare(mut args: Vec<String>) -> Result<(), String> {
     let most = match flag(&mut args, "--max")? {
         Some(v) => {
@@ -986,7 +986,7 @@ pub fn nozzle_compare(mut args: Vec<String>) -> Result<(), String> {
 
 /// `simulate-hotspots PARTS FEEDERS [--runs N] [--seed S] [--out F]`: the job run `N` times on the simulated machine, each time from another seed, and for each feeder the picks that failed, the
 /// runs in which it was switched off and the parts of it that were put aside, the worst feeder first. `N` is `simulate_runs_count` of the settings when `--runs` is not given. `--out`
-/// writes a row for each feeder (never over a file that exists, and never over a file that was read). The exit code is 2 when a feeder gave trouble in some run.
+/// writes a row for each feeder (never over a file that exists, and never over a file that was read). The exit code is 1 when a feeder gave trouble in some run.
 pub fn simulate_hotspots(mut args: Vec<String>) -> Result<(), String> {
     let count = match flag(&mut args, "--runs")? {
         Some(v) => {
@@ -1445,7 +1445,7 @@ fn track_nozzle_life(job: &Job, phase: Phase, path: &str, lang: Lang) -> Result<
 
 /// `setup-sheet`: what the person who sets the machine up needs before a run of boards: the feeders to load (slot, kind, part, tape, tip), the parts that are missing for the run, the
 /// nozzle tips and how worn they are, and the calibrations the job depends on. The text is in the language of `--lang`; `--out` also writes the feeders as a CSV (never over a file that
-/// exists). The exit code is 2 when the feeders that are on do not hold enough for the run.
+/// exists). The exit code is 1 when the feeders that are on do not hold enough for the run.
 pub fn setup_sheet(mut args: Vec<String>) -> Result<(), String> {
     let out_path = flag(&mut args, "--out")?;
     let life_path = flag(&mut args, "--life")?;
@@ -1581,7 +1581,7 @@ fn read_recipe(path: &str, cfg: &MachineConfig, lang: Lang) -> Result<Recipe, St
     read_recipe_as(path, cfg, lang, false)
 }
 
-/// Reads a recipe; with `check` a recipe that is not valid is a check not passed (the exit code 2) and not a mistake of the arguments.
+/// Reads a recipe; with `check` a recipe that is not valid is a check not passed (the exit code 1) and not a mistake of the arguments.
 fn read_recipe_as(
     path: &str,
     cfg: &MachineConfig,
@@ -1707,7 +1707,7 @@ pub fn import_centroid(mut args: Vec<String>) -> Result<(), String> {
 }
 
 /// `tables-check`: reads each table that is named (`--parts`, `--packages`, `--catalog`, `--feeders`, `--slots`) and says whether it is valid; an error shows its stable code and the row.
-/// The exit code is 2 when any table is not valid, after all of them were read.
+/// The exit code is 1 when any table is not valid, after all of them were read.
 pub fn tables_check(mut args: Vec<String>) -> Result<(), String> {
     let lang = match flag(&mut args, "--lang")? {
         Some(l) => Lang::from_code(&l)
@@ -1786,7 +1786,7 @@ fn whole(text: &str, what: &str, lo: f64, hi: f64) -> Result<u64, String> {
 }
 
 /// `vision-test`: draws the picture of a part from the size, the turn, the offset and the noise that the options say, measures it with the pipeline of the vision settings
-/// (`--vision FILE`, else the defaults) and prints what was measured with its error against what was true. The exit code is 2 when the pipeline finds no part.
+/// (`--vision FILE`, else the defaults) and prints what was measured with its error against what was true. The exit code is 1 when the pipeline finds no part.
 pub fn vision_test(mut args: Vec<String>) -> Result<(), String> {
     let lang = match flag(&mut args, "--lang")? {
         Some(l) => Lang::from_code(&l)
@@ -1921,7 +1921,7 @@ pub fn check_bottom(mut args: Vec<String>) -> Result<(), String> {
 /// `tape-steps PARTS FEEDERS [--out F] [OPTIONS] [--partial]`: the tapes of the feeders checked at every step of the plan: for each pick, which part of the reel it is, the parts left after it,
 /// the pick place, how far it is from the place of the pick before on the same feeder (a strip must advance by its pitch, within `tape_pitch_tol_mm`) and what the step comes to: `ok`, `low`
 /// (the first step under the warning of the feeder), `last`, `empty` (the reel had no part left), `pitch`, `reach` (outside the area the machine reaches) or `nofeeder`. The report goes to the
-/// screen, or the table of all the steps to `--out` (never over a file that exists, and never over a file that was read). The exit code is 2 when a step is a fault.
+/// screen, or the table of all the steps to `--out` (never over a file that exists, and never over a file that was read). The exit code is 1 when a step is a fault.
 pub fn tape_steps(mut args: Vec<String>) -> Result<(), String> {
     let out = flag(&mut args, "--out")?;
     let partial = switch(&mut args, "--partial");
@@ -1974,7 +1974,7 @@ pub fn tape_steps(mut args: Vec<String>) -> Result<(), String> {
 /// shift on the simulated machine: availability (the shift less the changes of reels that the boards need), performance (the ideal time of the plan against the mean time of the runs that went to
 /// the end) and quality (the share of the runs that placed every part), the boards that fit in the shift and how many are expected to be good. The runs are the ones of `simulate-runs` (the
 /// `simulate_runs_count` of the settings and the `sim_seed` when not given), the shift is `shift_minutes` and a change of reel `reel_change_s`. `--out` writes the figures as a table, never
-/// over a file that exists or over a file that was read. The exit code is 2 when the effectiveness is under `--min-oee` (0 by default: never).
+/// over a file that exists or over a file that was read. The exit code is 1 when the effectiveness is under `--min-oee` (0 by default: never).
 pub fn shift_oee(mut args: Vec<String>) -> Result<(), String> {
     let count = match flag(&mut args, "--runs")? {
         Some(v) => {

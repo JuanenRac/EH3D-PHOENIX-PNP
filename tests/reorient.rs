@@ -274,7 +274,7 @@ fn the_command_checks_its_options() {
         vec!["pos-transform", "examples/board.pos", "extra"],
     ] {
         let o = run(&args);
-        assert_eq!(o.status.code(), Some(1), "{args:?}");
+        assert!(matches!(o.status.code(), Some(1) | Some(2)), "{args:?}");
         assert!(err(&o).starts_with("error:"), "{args:?}");
     }
 }

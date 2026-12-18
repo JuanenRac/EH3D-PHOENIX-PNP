@@ -236,14 +236,14 @@ fn the_command_says_how_much_the_board_bends_and_how_much_each_height_changes() 
 }
 
 #[test]
-fn the_command_ends_with_2_when_the_board_bends_too_much_or_a_part_is_outside() {
+fn the_command_ends_with_1_when_the_board_bends_too_much_or_a_part_is_outside() {
     let dir = std::env::temp_dir().join(format!("phoenix_pnp_hm_{}", std::process::id()));
     std::fs::create_dir_all(&dir).unwrap();
     let cfg = dir.join("machine.cfg");
     std::fs::write(&cfg, "heightmap_max_warp_mm = 0.2\n").unwrap();
     let c = cfg.to_str().unwrap();
     let o = run(&["height-map", "examples/height_grid.csv", "--config", c]);
-    assert_eq!(o.status.code(), Some(2), "{}", out(&o));
+    assert_eq!(o.status.code(), Some(1), "{}", out(&o));
     assert!(String::from_utf8_lossy(&o.stderr).contains("heightmap_max_warp_mm"));
     // a part far outside the grid
     let far = dir.join("far.pos");
@@ -258,7 +258,7 @@ fn the_command_ends_with_2_when_the_board_bends_too_much_or_a_part_is_outside() 
         "--parts",
         far.to_str().unwrap(),
     ]);
-    assert_eq!(o.status.code(), Some(2), "{}", out(&o));
+    assert_eq!(o.status.code(), Some(1), "{}", out(&o));
     assert!(String::from_utf8_lossy(&o.stderr).contains("outside the measured grid"));
     // --out needs the parts, a file that is not a grid is an error of the command
     assert_eq!(

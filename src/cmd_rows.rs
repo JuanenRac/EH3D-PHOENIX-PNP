@@ -91,7 +91,7 @@ pub fn gerber_paste(mut args: Vec<String>) -> Result<(), String> {
     Ok(())
 }
 
-/// `reel-code FILE [--expect PART]`: the fields of the code of a reel, from the text a decoder gave, saved in a file. With `--expect` the exit code is 2 when the code does not name the part.
+/// `reel-code FILE [--expect PART]`: the fields of the code of a reel, from the text a decoder gave, saved in a file. With `--expect` the exit code is 1 when the code does not name the part.
 pub fn reel_code(mut args: Vec<String>) -> Result<(), String> {
     let (lang, cfg) = language_and_config(&mut args)?;
     let expect = flag(&mut args, "--expect")?;

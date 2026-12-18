@@ -3,7 +3,7 @@
 // Copyright (C) 2026 JuanenRac (Electro Hobby 3D) <electrohobby3d@gmail.com>
 // GPL-3.0-or-later - see LICENSE
 // =============================================================================
-//! The wiring sheet: the pin of an actuator read from its lines, the table and the drawing of the pneumatics from a driver profile, the problems that make the command end with 2, and the
+//! The wiring sheet: the pin of an actuator read from its lines, the table and the drawing of the pneumatics from a driver profile, the problems that make the command end with 1, and the
 //! files it writes.
 
 use eh3d_phoenix_pnp::gcodedriver::DriverProfile;
@@ -112,7 +112,7 @@ fn run(args: &[&str]) -> (i32, String) {
 }
 
 #[test]
-fn the_command_prints_writes_never_over_a_file_and_ends_with_2_for_a_problem() {
+fn the_command_prints_writes_never_over_a_file_and_ends_with_1_for_a_problem() {
     let dir = std::env::temp_dir().join(format!("phoenix_pnp_wiring_{}", std::process::id()));
     let _ = std::fs::remove_dir_all(&dir);
     std::fs::create_dir_all(&dir).unwrap();
@@ -147,7 +147,7 @@ fn the_command_prints_writes_never_over_a_file_and_ends_with_2_for_a_problem() {
     let p = dir.join("no_pump.cfg");
     std::fs::write(&p, no_pump).unwrap();
     let (code, out) = run(&["wiring-sheet", p.to_str().unwrap()]);
-    assert_eq!(code, 2, "{out}");
+    assert_eq!(code, 1, "{out}");
     assert!(
         out.contains("problem: the profile names no blow-off valve"),
         "{out}"

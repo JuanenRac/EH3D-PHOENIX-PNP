@@ -140,10 +140,10 @@ fn out(o: &Output) -> String {
 }
 
 #[test]
-fn the_command_compares_two_klipper_files_notes_the_saved_block_and_ends_with_2() {
+fn the_command_compares_two_klipper_files_notes_the_saved_block_and_ends_with_1() {
     let (a, b) = ("examples/klipper_old.cfg", "examples/klipper_new.cfg");
     let o = run(&["fw-config-diff", a, b]);
-    assert_eq!(o.status.code(), Some(2), "{}", out(&o));
+    assert_eq!(o.status.code(), Some(1), "{}", out(&o));
     let text = out(&o);
     assert!(text.contains("stepper_x microsteps: 16 -> 32"), "{text}");
     assert!(

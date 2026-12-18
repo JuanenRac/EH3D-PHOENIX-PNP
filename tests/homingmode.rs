@@ -239,7 +239,7 @@ fn homing_repeat_tells_the_sensitivities_and_judges_the_spread_from_a_fixed_seed
         "4",
     ];
     let (a, b) = (run(&args), run(&args));
-    assert_eq!(a.status.code(), Some(2), "{}", err(&a));
+    assert_eq!(a.status.code(), Some(1), "{}", err(&a));
     assert!(err(&a).contains("is over"));
     assert_eq!(out(&a), out(&b));
     let o = run(&["homing-repeat", f, "--lang", "es", "--seed", "4"]);
@@ -258,7 +258,7 @@ fn homing_repeat_tells_the_sensitivities_and_judges_the_spread_from_a_fixed_seed
 fn driver_check_refuses_homing_without_switches_that_has_no_sensitivity() {
     let file = profile_file("check", &with("homing_mode = sensorless"));
     let o = run(&["driver-check", file.to_str().unwrap()]);
-    assert_eq!(o.status.code(), Some(2));
+    assert_eq!(o.status.code(), Some(1));
     assert!(err(&o).contains("sensitivity"), "{}", err(&o));
     let _ = std::fs::remove_dir_all(file.parent().unwrap());
 }

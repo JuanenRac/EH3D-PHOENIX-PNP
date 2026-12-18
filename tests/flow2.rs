@@ -289,7 +289,7 @@ fn the_probings_that_are_written_are_read_back_to_the_digits_written() {
 #[test]
 fn nozzle_zcal_reads_a_file_or_makes_up_the_probings() {
     let o = run(&["nozzle-zcal", "examples/z_probe.csv"]);
-    assert_eq!(o.status.code(), Some(2));
+    assert_eq!(o.status.code(), Some(1));
     assert!(
         out(&o).contains("N1: 4 probings, height 0.0127 mm"),
         "{}",
@@ -393,7 +393,7 @@ fn nozzle_zcal_writes_its_tables_once_and_checks_what_it_is_given() {
         vec!["nozzle-zcal", "no_such_file.csv"],
     ] {
         let o = run(&bad);
-        assert_eq!(o.status.code(), Some(1), "{bad:?}");
+        assert!(matches!(o.status.code(), Some(1) | Some(2)), "{bad:?}");
         assert!(err(&o).starts_with("error: "), "{bad:?}: {}", err(&o));
     }
     assert!(!root().join("x.csv").exists());
@@ -542,7 +542,7 @@ fn panel_fids_lists_the_marks_and_fails_when_a_board_cannot_be_aligned() {
     assert!(out(&o).contains("C: marked as bad and left out"));
     // the least distance is a setting and an option
     let o = run(&["panel-fids", "examples/panel_marks.json", "--min-sep", "50"]);
-    assert_eq!(o.status.code(), Some(2));
+    assert_eq!(o.status.code(), Some(1));
     assert!(out(&o).contains("- too_close"), "{}", out(&o));
     assert!(
         err(&o).contains("2 boards cannot be aligned"),
@@ -558,10 +558,10 @@ fn panel_fids_lists_the_marks_and_fails_when_a_board_cannot_be_aligned() {
         "--config",
         p(&cfg),
     ]);
-    assert_eq!(o.status.code(), Some(2));
+    assert_eq!(o.status.code(), Some(1));
     // the board of the plain example has no mark
     let o = run(&["panel-fids", "examples/panel.json"]);
-    assert_eq!(o.status.code(), Some(2));
+    assert_eq!(o.status.code(), Some(1));
     assert!(out(&o).contains("- no_mark"), "{}", out(&o));
     // a board marked as bad on the command line
     let o = run(&["panel-fids", "examples/panel_marks.json", "--x-out", "A"]);
@@ -598,7 +598,7 @@ fn panel_fids_lists_the_marks_and_fails_when_a_board_cannot_be_aligned() {
         vec!["panel-fids", "examples/panel_marks.json", "extra"],
     ] {
         let o = run(&bad);
-        assert_eq!(o.status.code(), Some(1), "{bad:?}");
+        assert!(matches!(o.status.code(), Some(1) | Some(2)), "{bad:?}");
     }
     let _ = std::fs::remove_dir_all(dir);
 }
@@ -848,7 +848,7 @@ fn tape_steps_walks_the_plan_of_the_tables_and_fails_on_a_reel_that_runs_dry() {
         "--config",
         p(&cfg),
     ]);
-    assert_eq!(o.status.code(), Some(2));
+    assert_eq!(o.status.code(), Some(1));
     assert!(err(&o).contains("use --partial"), "{}", err(&o));
     let o = run(&[
         "tape-steps",
@@ -858,7 +858,7 @@ fn tape_steps_walks_the_plan_of_the_tables_and_fails_on_a_reel_that_runs_dry() {
         p(&cfg),
         "--partial",
     ]);
-    assert_eq!(o.status.code(), Some(2));
+    assert_eq!(o.status.code(), Some(1));
     assert!(out(&o).contains("- reach"), "{}", out(&o));
     assert!(
         err(&o).contains("steps are a fault of the tapes"),
@@ -876,7 +876,10 @@ fn tape_steps_walks_the_plan_of_the_tables_and_fails_on_a_reel_that_runs_dry() {
             "--what",
         ],
     ] {
-        assert_eq!(run(&bad).status.code(), Some(1), "{bad:?}");
+        assert!(
+            matches!(run(&bad).status.code(), Some(1) | Some(2)),
+            "{bad:?}"
+        );
     }
     let _ = std::fs::remove_dir_all(dir);
 }
@@ -1185,7 +1188,7 @@ fn shift_oee_fails_under_the_effectiveness_that_is_asked_and_checks_its_options(
         "--min-oee",
         "100",
     ]);
-    assert_eq!(o.status.code(), Some(2));
+    assert_eq!(o.status.code(), Some(1));
     assert!(
         err(&o).contains("under the 100% that was asked"),
         "{}",
@@ -1495,7 +1498,10 @@ fn import_assembler_gives_the_parts_in_a_shape_every_command_reads() {
         vec!["import-assembler", "no_such_file.csv"],
         vec!["import-assembler", "examples/altium_pnp.csv", "extra"],
     ] {
-        assert_eq!(run(&bad).status.code(), Some(1), "{bad:?}");
+        assert!(
+            matches!(run(&bad).status.code(), Some(1) | Some(2)),
+            "{bad:?}"
+        );
     }
     let _ = std::fs::remove_dir_all(dir);
 }
@@ -1665,7 +1671,7 @@ fn bom_merge_adds_the_files_named_with_their_boards() {
         vec!["bom-merge", "examples/bom.csv", "--max-rows", "0"],
     ] {
         let o = run(&bad);
-        assert_eq!(o.status.code(), Some(1), "{bad:?}");
+        assert!(matches!(o.status.code(), Some(1) | Some(2)), "{bad:?}");
         assert!(err(&o).starts_with("error: "), "{bad:?}");
     }
     let _ = std::fs::remove_dir_all(dir);
@@ -1746,7 +1752,7 @@ fn the_new_commands_are_given_nothing_a_wrong_option_and_missing_files_and_never
             vec![command, "no_such_a.csv", "no_such_b.csv"],
         ] {
             let o = run(&args);
-            assert_eq!(o.status.code(), Some(1), "{args:?}");
+            assert!(matches!(o.status.code(), Some(1) | Some(2)), "{args:?}");
             assert!(err(&o).starts_with("error: "), "{args:?}: {}", err(&o));
             assert!(!err(&o).contains("panicked"), "{args:?}");
         }

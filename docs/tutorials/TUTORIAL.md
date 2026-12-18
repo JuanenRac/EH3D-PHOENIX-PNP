@@ -80,7 +80,7 @@ Build the setup sheet of the example board for ten boards and read it from top t
 cargo run --release -- setup-sheet examples/board.pos examples/feeders.csv --packages examples/packages.csv --config examples/machine.cfg --boards 10
 ```
 
-It says which feeder goes in which slot, what is missing, which nozzle tips are needed, which calibrations are set, and ends with the mechanical checks to do before a calibration is blamed. The command ends with 2 when parts or settings are missing.
+It says which feeder goes in which slot, what is missing, which nozzle tips are needed, which calibrations are set, and ends with the mechanical checks to do before a calibration is blamed. The command ends with 1 when parts or settings are missing.
 
 ## Lesson 5. Stopping
 
@@ -104,4 +104,4 @@ cargo run --release -- driver-run examples/board.pos examples/feeders.csv exampl
 cargo run --release -- driver-run examples/board.pos examples/feeders.csv examples/driver_klipper.cfg --packages examples/packages.csv
 ```
 
-`driver-check` says what a profile holds. In the third command the controller halts at the fifth line: the driver does not guess, it stops, says so and the command ends with 2. Nothing here reaches a real machine.
+`driver-check` says what a profile holds. In the third command the controller halts at the fifth line: the driver does not guess, it stops, says so and the command ends with 1. Nothing here reaches a real machine.

@@ -6,7 +6,7 @@
 // EH3D-PHOENIX-PNP - the commands of the banks of feeders, of the composition of a panel and of the link to the nodes: slot-bank, panel-compose and node-sim.
 // Copyright (C) 2026 JuanenRac (Electro Hobby 3D). GPL-3.0-or-later.
 //
-// Each one reads its files, calls the library and prints; none of them moves a machine, and a file named by --out that exists is never written over. They end with the exit code 2 when a
+// Each one reads its files, calls the library and prints; none of them moves a machine, and a file named by --out that exists is never written over. They end with the exit code 1 when a
 // check of theirs is not passed (a bank that is not ready, a panel that does not fit, a link that was held), and with 1 when the arguments or the files are wrong.
 
 use crate::cli_args::{finish, flag, num, switch};
@@ -28,20 +28,29 @@ use std::time::{Duration, Instant};
 
 static CHECK_FAILED: AtomicBool = AtomicBool::new(false);
 
-/// The error of a check that was not passed: the message, and the exit code of the program becomes 2.
+/// The error of a check that was not passed: the message, and the exit code of the program is 1 (the code of a check that is not passed, whatever the check).
 pub fn not_passed(message: impl Into<String>) -> String {
     CHECK_FAILED.store(true, Ordering::SeqCst);
     message.into()
 }
 
-/// The result of a command whose check was not passed: an error with the message, and the exit code of the program becomes 2.
+/// The result of a command whose check was not passed: an error with the message, and the exit code of the program is 1.
 pub fn fail<T>(message: String) -> Result<T, String> {
     Err(not_passed(message))
 }
 
-/// The exit code for an error: 2 when a check was not passed, else 1.
-pub fn exit_code() -> u8 {
-    if CHECK_FAILED.load(Ordering::SeqCst) {
+/// The exit code of the convention of the suite for a run that ended badly: 1 when a check was not passed or the work itself failed (a file that is not there or cannot be read),
+/// and 2 when the command line was used wrongly (an unknown command or option, an option without its value, an argument too many or one that is missing). Which check failed is
+/// said in the message, not in the code.
+pub fn exit_code(message: &str) -> u8 {
+    const USAGE: [&str; 5] = [
+        "unknown command",
+        "unknown option",
+        " needs ",
+        "(usage:",
+        "(see help)",
+    ];
+    if !CHECK_FAILED.load(Ordering::SeqCst) && USAGE.iter().any(|m| message.contains(m)) {
         2
     } else {
         1
@@ -76,7 +85,7 @@ pub fn table_revision(mut args: Vec<String>) -> Result<(), String> {
 }
 
 /// `slot-bank TABLE [--tape MM] [--out F]`: the banks of feeders as the table `id,bank,first_slot,tape_mm,state,chain` puts them: a picture of each bank, the slots each feeder takes, and
-/// where a tape of `--tape` millimetres would fit. The sizes of the slots are the `slot_*` settings. The exit code is 2 when a feeder is depleted or jammed.
+/// where a tape of `--tape` millimetres would fit. The sizes of the slots are the `slot_*` settings. The exit code is 1 when a feeder is depleted or jammed.
 pub fn slot_bank(mut args: Vec<String>) -> Result<(), String> {
     let (lang, cfg) = language_and_config(&mut args)?;
     let tape = flag(&mut args, "--tape")?
@@ -154,7 +163,7 @@ pub fn slot_bank(mut args: Vec<String>) -> Result<(), String> {
 
 /// `panel-compose SPEC [--clearance MM] [--out F]`: checks the composition of a panel (the sheet, its rails, the outlines of the boards and where each unit goes and how it is turned) and
 /// writes the panel file that the other commands read to `--out`. Nothing is written when a unit goes out of the area between the rails, two units overlap or two are closer than
-/// `--clearance` (`panel_clearance_mm`). The exit code is 2 then.
+/// `--clearance` (`panel_clearance_mm`). The exit code is 1 then.
 pub fn panel_compose(mut args: Vec<String>) -> Result<(), String> {
     let (lang, mut cfg) = language_and_config(&mut args)?;
     if let Some(v) = flag(&mut args, "--clearance")? {
@@ -226,10 +235,10 @@ impl NodeLink for StepLink {
 /// `node-sim [--steps N] [--seed S] [--silence PM] [--unauthorized PM] [--interlock PM] [--pause-ms N] [--second-link] [--order-ms N] [--watch-ms N] [--stop-at-step N]`: a job on a head node and a feeder node that are made up, with faults drawn from the
 /// seed (per thousand requests). `--pause-ms` is the time that passes between two steps: longer than the watch of a node, the node is safe when it is asked again. The last line says the
 /// watches the nodes gave. Each step asks the head whether the machine may move, asks for the permission to move, advances a feeder, picks and places with a nozzle, and lets the permission go. It says
-/// what the link saw. The same seed gives the same text. The exit code is 2 when the link was held. `--order-ms` makes the advance of a feeder take that long (real time) and `--watch-ms` sets the
+/// what the link saw. The same seed gives the same text. The exit code is 1 when the link was held. `--order-ms` makes the advance of a feeder take that long (real time) and `--watch-ms` sets the
 /// watch of both nodes; `--second-link` gives each node a second link on which it is asked while an order is waited for (and says how many times it was asked); `--stop-at-step` asks, in the
 /// middle of the advance of that step, for the stop of both nodes: with the second link it arrives at once and the advance ends, without it as soon as the advance is over; the nodes end held and
-/// the exit code is 2.
+/// the exit code is 1.
 pub fn node_sim(mut args: Vec<String>) -> Result<(), String> {
     let (lang, cfg) = language_and_config(&mut args)?;
     let steps = flag(&mut args, "--steps")?

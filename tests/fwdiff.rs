@@ -4,7 +4,7 @@
 // GPL-3.0-or-later - see LICENSE
 // =============================================================================
 //! What two dumps of the configuration of a firmware give differently: the lines of G-code are read as values by letter, `80` and `80.00` are the same, the part a line is for is in the key, and
-//! a change of firmware brings the warning to reset the EEPROM. Garbage from a fixed seed never breaks the reader, and the command ends with 2 when the values differ.
+//! a change of firmware brings the warning to reset the EEPROM. Garbage from a fixed seed never breaks the reader, and the command ends with 1 when the values differ.
 
 use eh3d_phoenix_pnp::fwdiff::{diff, parse, MAX_DUMP_BYTES};
 use std::path::{Path, PathBuf};
@@ -204,9 +204,9 @@ const A: &str = "examples/firmware_old.txt";
 const B: &str = "examples/firmware_new.txt";
 
 #[test]
-fn the_command_lists_the_differences_warns_of_the_eeprom_and_ends_with_2() {
+fn the_command_lists_the_differences_warns_of_the_eeprom_and_ends_with_1() {
     let o = run(&["fw-config-diff", A, B]);
-    assert_eq!(o.status.code(), Some(2), "{}{}", out(&o), err(&o));
+    assert_eq!(o.status.code(), Some(1), "{}{}", out(&o), err(&o));
     let text = out(&o);
     assert!(text.contains("M203 X: 300.00 -> 350.00"), "{text}");
     assert!(text.contains("M913 X: - -> 100"), "{text}");
@@ -265,7 +265,7 @@ fn a_file_that_is_not_a_dump_or_a_wrong_argument_is_an_error_of_the_command() {
     let o = run(&["fw-config-diff", A, p(&junk)]);
     assert_eq!(o.status.code(), Some(1));
     assert!(err(&o).contains("no line of G-code"), "{}", err(&o));
-    assert_eq!(run(&["fw-config-diff", A]).status.code(), Some(1));
+    assert_eq!(run(&["fw-config-diff", A]).status.code(), Some(2));
     assert_eq!(
         run(&["fw-config-diff", A, "no_such.txt"]).status.code(),
         Some(1)
@@ -274,6 +274,6 @@ fn a_file_that_is_not_a_dump_or_a_wrong_argument_is_an_error_of_the_command() {
         run(&["fw-config-diff", A, B, "--lang", "xx"]).status.code(),
         Some(1)
     );
-    assert_eq!(run(&["fw-config-diff", A, B, "--x"]).status.code(), Some(1));
+    assert_eq!(run(&["fw-config-diff", A, B, "--x"]).status.code(), Some(2));
     let _ = std::fs::remove_dir_all(&dir);
 }
