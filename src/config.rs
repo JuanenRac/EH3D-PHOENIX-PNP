@@ -26,7 +26,7 @@ pub const MAX_CONFIG_BYTES: usize = 262_144;
 const MAX_LINE_CHARS: usize = 4096;
 
 /// Every key that the file knows, in the order of the example `examples/machine.cfg`.
-pub const KEYS: [&str; 298] = [
+pub const KEYS: [&str; 299] = [
     "schema_version",
     "language",
     "max_file_bytes",
@@ -325,6 +325,7 @@ pub const KEYS: [&str; 298] = [
     "plan_height_map",
     "plan_height_zero",
     "plan_drag_positions",
+    "camera_source",
 ];
 
 /// The order in which the places are visited.
@@ -1002,6 +1003,9 @@ pub struct MachineConfig {
     /// The plan takes the picks of a strip from the stroke of a drag feeder (`drag-plan`): the pockets of one stroke in turn, and the tape drags again for the next ones (`no` by default: the strip
     /// is taken as a tape that moves one pitch at each pick).
     pub plan_drag_positions: bool,
+    /// Where the pictures of the camera come from: `simulator` (the default), `system:N` or `stream:ADDRESS` (see `camera::CameraSource`). A camera that is not the simulator is only named
+    /// here: the capture of a real camera is not written in this program and opening one says so.
+    pub camera_source: String,
 }
 
 /// The most retries of the link to the server.
@@ -1300,6 +1304,7 @@ impl Default for MachineConfig {
             plan_height_map: String::new(),
             plan_height_zero: String::new(),
             plan_drag_positions: false,
+            camera_source: "simulator".to_string(),
         }
     }
 }
@@ -2122,6 +2127,11 @@ impl MachineConfig {
             "plan_height_map" => self.plan_height_map = server_text(line, key, v, 260)?,
             "plan_height_zero" => self.plan_height_zero = server_text(line, key, v, 40)?,
             "plan_drag_positions" => self.plan_drag_positions = flag(line, key, v)?,
+            "camera_source" => {
+                crate::camera::CameraSource::parse(v)
+                    .map_err(|why| bad(line, key, v, &format!("a camera ({why})")))?;
+                self.camera_source = v.trim().to_string();
+            }
             "backlash_x_mm" => self.backlash_x_mm = n(0.0, 2.0)?,
             "backlash_y_mm" => self.backlash_y_mm = n(0.0, 2.0)?,
             "backlash_mode" => {

@@ -586,3 +586,41 @@ fn the_camera_is_chosen_by_its_name() {
     assert!(live.is_live());
     assert!(live.open().unwrap_err().contains("system:1"));
 }
+
+// ---- the source of the camera is a setting
+
+#[test]
+fn the_source_of_the_camera_is_a_setting_that_names_the_simulator_by_default() {
+    use eh3d_phoenix_pnp::camera::CameraSource;
+    let d = MachineConfig::default();
+    assert_eq!(d.camera_source, "simulator");
+    assert_eq!(
+        CameraSource::parse(&d.camera_source).unwrap(),
+        CameraSource::Simulator
+    );
+    assert!(KEYS.contains(&"camera_source"));
+    assert_eq!(
+        MachineConfig::parse(EXAMPLE).unwrap().camera_source,
+        "simulator"
+    );
+    // a camera of the system or a stream is only named: the setting keeps it, the camera does not open
+    let c = MachineConfig::parse("camera_source = system:2\n").unwrap();
+    assert_eq!(c.camera_source, "system:2");
+    let live = CameraSource::parse(&c.camera_source).unwrap();
+    assert!(live.is_live() && live.open().is_err());
+    let s = MachineConfig::parse("camera_source = stream:rtsp://cam.local/live\n").unwrap();
+    assert_eq!(s.camera_source, "stream:rtsp://cam.local/live");
+    // what is not a camera, a number out of range and an address with a password are refused, with the line and the code of a bad value
+    for bad in [
+        "camera_source = webcam",
+        "camera_source = system:64",
+        "camera_source = system:x",
+        "camera_source = stream:ftp://x/y",
+        "camera_source = stream:rtsp://user:pw@cam/live",
+        "camera_source =",
+    ] {
+        let e = MachineConfig::parse(&format!("\n{bad}\n")).unwrap_err();
+        assert_eq!(e.code, Code::ConfigBadValue, "{bad}");
+        assert!(e.to_string().contains("line 2"), "{e}");
+    }
+}
