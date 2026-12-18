@@ -656,3 +656,38 @@ fn the_gcode_moves_each_place_by_the_opposite_of_the_runout_at_its_angle() {
     assert_eq!(std::fs::read_to_string(&same).unwrap(), a);
     let _ = std::fs::remove_dir_all(&dir);
 }
+
+// ---- the machine homes against a mark seen by the camera (simulated sightings)
+
+#[test]
+fn the_head_homes_against_a_mark_seen_by_the_camera() {
+    use eh3d_phoenix_pnp::calibrate::{home_against_mark, MAX_HOME_MARK_MM, MAX_HOME_SIGHTINGS};
+    // the mark is known at (10, 20) and is seen 0.2 mm to the right and 0.1 below, three times, with a little noise around that
+    let seen = [(10.2, 19.9), (10.21, 19.91), (10.19, 19.89)];
+    let h = home_against_mark((10.0, 20.0), &seen, 1.0, 0.1).unwrap();
+    assert!(
+        near(h.dx_mm, -0.2, 1e-9) && near(h.dy_mm, 0.1, 1e-9),
+        "{h:?}"
+    );
+    assert!(near(h.distance_mm, 0.2f64.hypot(0.1), 1e-9));
+    assert_eq!(h.sightings, 3);
+    assert!(h.spread_mm < 0.02);
+    assert!(h.summary().contains("3 sightings"));
+    // a mark seen where it should be gives no correction
+    let none = home_against_mark((1.0, 2.0), &[(1.0, 2.0)], 1.0, 0.1).unwrap();
+    assert_eq!((none.dx_mm, none.dy_mm, none.distance_mm), (0.0, 0.0, 0.0));
+    // applying the correction puts the mean of the sightings on the expected place
+    let fixed = (10.2 + h.dx_mm, 19.9 + h.dy_mm);
+    assert!(near(fixed.0, 10.0, 0.02) && near(fixed.1, 20.0, 0.02));
+    // refused: no sighting, too many, a number that is not one, limits out of range, sightings that disagree and a correction that is too long
+    assert!(home_against_mark((0.0, 0.0), &[], 1.0, 0.1).is_err());
+    let many = vec![(0.0, 0.0); MAX_HOME_SIGHTINGS + 1];
+    assert!(home_against_mark((0.0, 0.0), &many, 1.0, 0.1).is_err());
+    assert!(home_against_mark((f64::NAN, 0.0), &[(0.0, 0.0)], 1.0, 0.1).is_err());
+    assert!(home_against_mark((0.0, 0.0), &[(f64::INFINITY, 0.0)], 1.0, 0.1).is_err());
+    assert!(home_against_mark((0.0, 0.0), &[(0.0, 0.0)], MAX_HOME_MARK_MM + 1.0, 0.1).is_err());
+    assert!(home_against_mark((0.0, 0.0), &[(0.0, 0.0)], 1.0, -0.1).is_err());
+    let apart = [(0.0, 0.0), (0.6, 0.0)];
+    assert!(home_against_mark((0.0, 0.0), &apart, 1.0, 0.1).is_err());
+    assert!(home_against_mark((0.0, 0.0), &[(2.0, 0.0)], 1.0, 0.1).is_err());
+}

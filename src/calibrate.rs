@@ -628,3 +628,89 @@ pub fn taught_csv(rows: &[(String, Taught)]) -> String {
     }
     out
 }
+
+/// The most the origin of the machine may be moved by a sighting of a mark on the table, in millimetres. A larger gap is a wrong mark or a lost machine, never a correction.
+pub const MAX_HOME_MARK_MM: f64 = 5.0;
+/// The most sightings of one mark that are averaged.
+pub const MAX_HOME_SIGHTINGS: usize = 50;
+
+/// What the head found out about the origin of the machine by looking at a mark on the table (simulated: the sightings are given, nothing here moves a machine or reads a real camera).
+#[derive(Debug, Clone, PartialEq)]
+pub struct MarkHoming {
+    /// What is added to a place of the machine so that the mark is seen where it should be.
+    pub dx_mm: f64,
+    pub dy_mm: f64,
+    /// The length of the correction.
+    pub distance_mm: f64,
+    /// The most that a sighting is away from the mean of all of them.
+    pub spread_mm: f64,
+    pub sightings: usize,
+}
+
+impl MarkHoming {
+    /// One line that says it.
+    pub fn summary(&self) -> String {
+        format!(
+            "origin moved by {:.3} {:.3} mm ({:.3} mm) from {} sightings that agree within {:.3} mm",
+            self.dx_mm, self.dy_mm, self.distance_mm, self.sightings, self.spread_mm
+        )
+    }
+}
+
+/// Homes the machine against a mark on the table seen by the camera: `expected` is where the mark is known to be, `seen` the places where the camera found it (already put in the frame of
+/// the machine, the head standing still). The mean of the sightings is taken; the correction is `expected` less that mean. It is refused when there is no sighting or more than
+/// `MAX_HOME_SIGHTINGS`, a number is not finite, the sightings disagree among themselves by more than `max_spread_mm` (a mark that moves or a camera that does not hold still) or the
+/// correction is longer than `max_mm` (at most `MAX_HOME_MARK_MM`). Nothing is changed in any file.
+pub fn home_against_mark(
+    expected: (f64, f64),
+    seen: &[(f64, f64)],
+    max_mm: f64,
+    max_spread_mm: f64,
+) -> Result<MarkHoming, PnpError> {
+    if seen.is_empty() || seen.len() > MAX_HOME_SIGHTINGS {
+        return Err(bad(format!(
+            "between 1 and {MAX_HOME_SIGHTINGS} sightings of the mark are needed"
+        )));
+    }
+    let numbers = [expected.0, expected.1, max_mm, max_spread_mm];
+    if numbers.iter().any(|n| !n.is_finite())
+        || seen.iter().any(|p| !p.0.is_finite() || !p.1.is_finite())
+    {
+        return Err(bad("a place or a limit of the mark is not a number"));
+    }
+    if !(0.0..=MAX_HOME_MARK_MM).contains(&max_mm)
+        || !(0.0..=MAX_HOME_MARK_MM).contains(&max_spread_mm)
+    {
+        return Err(bad(format!(
+            "the limits of the correction and of the spread go from 0 to {MAX_HOME_MARK_MM} mm"
+        )));
+    }
+    let n = seen.len() as f64;
+    let mean = (
+        seen.iter().map(|p| p.0).sum::<f64>() / n,
+        seen.iter().map(|p| p.1).sum::<f64>() / n,
+    );
+    let spread = seen
+        .iter()
+        .map(|p| (p.0 - mean.0).hypot(p.1 - mean.1))
+        .fold(0.0, f64::max);
+    if spread > max_spread_mm {
+        return Err(bad(format!(
+            "the sightings of the mark are {spread:.3} mm apart, more than the {max_spread_mm:.3} mm allowed"
+        )));
+    }
+    let (dx, dy) = (expected.0 - mean.0, expected.1 - mean.1);
+    let distance = dx.hypot(dy);
+    if distance > max_mm {
+        return Err(bad(format!(
+            "the mark is seen {distance:.3} mm from its place, more than the {max_mm:.3} mm that may be corrected"
+        )));
+    }
+    Ok(MarkHoming {
+        dx_mm: dx,
+        dy_mm: dy,
+        distance_mm: distance,
+        spread_mm: spread,
+        sightings: seen.len(),
+    })
+}
