@@ -12,6 +12,10 @@ All notable changes to this project are documented here.
 
 - **The button of the ribbon is the shared one of `eh3d-dock` (`ribbon_button`):** the copy of its drawing in `src/gui/ribbonui.rs` is removed, so the programs of the suite draw the same button. The sibling `EH3D-COMMON` is now taken at `v0.4.8` in the workflows (and in the workflow that takes the pictures of the window). What the user sees changes only where this copy differed from the others: a button that is turned off is drawn faint (it was not), the ground of a button that is lit, in use or the main one is the accent colour in the same strengths as the other programs, and the drawing of the main button keeps its colour family (it took the colour of the words). Layout, sizes, words and what each button does are the same.
 
+- The workflows build against the current EH3D-COMMON and EH3D-CORE-LIBS, and the third-party notices list the crates the build now uses.
+
+- The workflows build against the current EH3D-COMMON and EH3D-CORE-LIBS; the older pinned versions no longer had every crate the code needs.
+
 - **The link of the README files to the CNC program works (fix):** they pointed to a repository that does not exist; they point to EH3D-PHOENIX-CNC.
 
 ## [0.2.2] - Paste from Gerber, jog keys, pads, copy and paste of packages and authorising a job from the window
