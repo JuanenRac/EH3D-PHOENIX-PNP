@@ -1511,3 +1511,63 @@ fn a_stop_that_gets_no_answer_after_a_silent_order_holds_the_head_and_is_sent_ag
     assert_eq!(head.guard().held(), Some(Hold::Stopped));
     assert_eq!(head.pick(1), Err(LinkError::Held(Hold::Stopped)));
 }
+
+#[test]
+fn the_paste_dispenser_of_the_head_is_asked_pulsed_and_stopped() {
+    let sim = SimHead::new(1, "t");
+    let mut head = Head::new(over_http(&sim, "t"), 3);
+    // with no actuator named there is no dispenser
+    assert!(!head.dispenser().unwrap().configured);
+    assert_eq!(
+        refused(head.dispenser_pulse().unwrap_err()),
+        (409, Some("not_configured".into()))
+    );
+    sim.set_dispenser(100, 0);
+    let s = head.dispenser_pulse().unwrap();
+    assert_eq!((s.phase.as_str(), s.busy, s.pulses), ("pulsing", true, 1));
+    // a pulse never starts while one runs, and a priming of 0 ms is none
+    assert_eq!(
+        refused(head.dispenser_pulse().unwrap_err()),
+        (409, Some("busy".into()))
+    );
+    sim.elapse(100);
+    assert!(!head.dispenser().unwrap().busy);
+    assert_eq!(
+        refused(head.dispenser_prime().unwrap_err()),
+        (409, Some("no_priming".into()))
+    );
+    sim.set_dispenser(100, 500);
+    assert_eq!(head.dispenser_prime().unwrap().phase, "priming");
+    assert_eq!(head.dispenser_stop().unwrap().phase, "idle");
+    // a safe head starts nothing
+    sim.set_safe(true);
+    assert_eq!(
+        refused(head.dispenser_pulse().unwrap_err()),
+        (409, Some("safe_state".into()))
+    );
+    assert_eq!(head.dispenser().unwrap().pulses, 1);
+}
+
+#[test]
+fn a_held_head_is_not_asked_for_paste() {
+    let sim = SimHead::new(1, "t");
+    sim.set_dispenser(100, 0);
+    let mut head = Head::new(over_http(&sim, "t"), 3);
+    head.stop().unwrap();
+    sim.set_safe(true);
+    assert!(head.refresh().unwrap().safe);
+    let asked = sim.requests();
+    assert!(matches!(head.dispenser_pulse(), Err(LinkError::Held(_))));
+    assert_eq!(sim.requests(), asked);
+}
+
+#[test]
+fn node_sim_with_dispense_gives_a_pulse_at_each_step_that_moves() {
+    let out = Command::new(BIN)
+        .args(["node-sim", "--steps", "3", "--dispense"])
+        .output()
+        .unwrap();
+    assert_eq!(out.status.code(), Some(0));
+    let said = String::from_utf8_lossy(&out.stdout);
+    assert_eq!(said.matches("paste pulse true").count(), 3, "{said}");
+}

@@ -827,6 +827,32 @@ impl HeadStatus {
     }
 }
 
+/// What the head says of its paste dispenser.
+#[derive(Debug, Clone, PartialEq)]
+pub struct DispenserState {
+    /// An actuator of the head is named as the dispenser.
+    pub configured: bool,
+    /// `idle`, `pulsing`, `retracting` or `priming`.
+    pub phase: String,
+    pub busy: bool,
+    /// The pulses started since the head was switched on.
+    pub pulses: u64,
+}
+
+impl DispenserState {
+    /// The state from the answer of `GET /api/dispenser`, or from the `dispenser` of the answer of an order.
+    pub fn from_body(body: &str) -> Result<DispenserState, LinkError> {
+        let whole_body = parse(body)?;
+        let j = whole_body.get("dispenser").unwrap_or(&whole_body);
+        Ok(DispenserState {
+            configured: flag(j, "configured")?,
+            phase: text(j, "phase")?,
+            busy: flag(j, "busy")?,
+            pulses: whole(j, "pulses")?,
+        })
+    }
+}
+
 /// The head node.
 pub struct Head<L: NodeLink> {
     link: L,
@@ -951,6 +977,31 @@ impl<L: NodeLink> Head<L> {
             self.guard.stopped();
         }
         result
+    }
+
+    /// Asks the head for the state of its paste dispenser.
+    pub fn dispenser(&mut self) -> Result<DispenserState, LinkError> {
+        self.send_pending_stop();
+        let body = self.ask("GET", "/api/dispenser", true)?;
+        DispenserState::from_body(&body)
+    }
+
+    /// One pulse of paste, of the width and the pressure that the settings of the head name. A head that is held, safe, busy or with no dispenser refuses it.
+    pub fn dispenser_pulse(&mut self) -> Result<DispenserState, LinkError> {
+        let body = self.order("/api/dispenser/pulse")?;
+        DispenserState::from_body(&body)
+    }
+
+    /// The priming of the dispenser, as long as the settings of the head say.
+    pub fn dispenser_prime(&mut self) -> Result<DispenserState, LinkError> {
+        let body = self.order("/api/dispenser/prime")?;
+        DispenserState::from_body(&body)
+    }
+
+    /// Ends whatever the dispenser runs. It is asked even while the node is held.
+    pub fn dispenser_stop(&mut self) -> Result<DispenserState, LinkError> {
+        let body = self.ask("POST", "/api/dispenser/stop", true)?;
+        DispenserState::from_body(&body)
     }
 
     /// Stops every move of the head where it is (the vacuum stays as it is). It is asked even while the node is held.

@@ -4801,6 +4801,40 @@ mod tests {
         texts
     }
 
+    /// A floating panel that a saved layout left far outside the window (a smaller window than the one it was saved in) is drawn inside it, and the layout takes the new place.
+    #[test]
+    fn a_floating_panel_saved_outside_the_window_is_brought_back() {
+        let size = Vec2::new(1280.0, 800.0);
+        for (x, y) in [(5000.0, 4000.0), (-3000.0, -2000.0), (1270.0, 790.0)] {
+            let mut dock = Dock::new(docking::panel_defs(), docking::workspaces());
+            let id = docking::panel_defs()[0].id.clone();
+            dock.core_mut()
+                .layout_mut()
+                .float(
+                    &id,
+                    Some(eh3d_dock::geom::Rect {
+                        x,
+                        y,
+                        w: 300.0,
+                        h: 200.0,
+                    }),
+                )
+                .unwrap();
+            dock.register(&id, |ui| {
+                ui.label("floating");
+            });
+            painted(size, |ui| dock.show(ui));
+            let at = dock.core().layout().floating[0].rect;
+            assert!(
+                at.x >= -1.0
+                    && at.y >= -1.0
+                    && at.x + at.w <= size.x + 1.0
+                    && at.y + at.h <= size.y + 1.0,
+                "from ({x}, {y}): {at:?}"
+            );
+        }
+    }
+
     /// The window of the files cuts none of its buttons, narrow or wide, in any language.
     #[test]
     fn the_window_of_the_files_cuts_no_button_at_any_width() {

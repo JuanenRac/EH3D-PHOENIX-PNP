@@ -425,6 +425,8 @@ pub struct Session<L: Link> {
     state: State,
     /// The feed word the controller was last given by a move (`feed_only_when_changed`); forgotten when the session connects and when the machine is homed.
     last_feed: Option<String>,
+    /// The acceleration line the controller was last given; forgotten with the feed word.
+    last_accel: Option<String>,
 }
 
 /// The most signals a session keeps.
@@ -450,6 +452,7 @@ impl<L: Link> Session<L> {
             unconfirmed: Vec::new(),
             state: State::New,
             last_feed: None,
+            last_accel: None,
         }
     }
 
@@ -647,6 +650,7 @@ impl<L: Link> Session<L> {
             return Err(Failure::new(Kind::Halted, Why::Stopped));
         }
         self.last_feed = None;
+        self.last_accel = None;
         let t = self.profile.connect_timeout_s;
         for l in self.profile.connect.clone() {
             self.send(&l, t, true)?;
@@ -685,6 +689,7 @@ impl<L: Link> Session<L> {
             return Err(Failure::new(Kind::Held, Why::Held(self.governor.level())));
         }
         self.last_feed = None;
+        self.last_accel = None;
         let t = self.profile.move_timeout_s;
         for l in self.profile.home_lines() {
             self.send(&l, t, false)?;
@@ -752,6 +757,13 @@ impl<L: Link> Session<L> {
             line
         };
         let tc = self.profile.command_timeout_s;
+        // the acceleration goes before the first move and again only when the controller may no longer have it
+        if let Some(accel) = self.profile.acceleration_line() {
+            if self.last_accel.as_deref() != Some(accel.as_str()) {
+                self.send(&accel, tc, true)?;
+                self.last_accel = Some(accel);
+            }
+        }
         self.send(&line, tc, false)?;
         let wait = self.profile.wait.clone();
         let tm = self.profile.move_timeout_s;

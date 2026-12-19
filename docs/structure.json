@@ -1939,6 +1939,19 @@
           }
         },
         {
+          "name": "reelimage.rs",
+          "desc": {
+            "en": "the code in a picture of a reel label or a board (feature reel-image)",
+            "es": "el código en la imagen de una etiqueta o de una placa (característica reel-image)",
+            "de": "der Code im Bild eines Etiketts oder einer Platine (Feature reel-image)",
+            "fr": "le code dans l'image d'une étiquette ou d'une carte (fonction reel-image)",
+            "it": "il codice nell'immagine di un'etichetta o di una scheda (funzione reel-image)",
+            "ja": "ラベルや基板の画像にあるコード（reel-image 機能）",
+            "zh": "标签或电路板图片中的代码（reel-image 功能）",
+            "pt": "o código na imagem de uma etiqueta ou de uma placa (funcionalidade reel-image)"
+          }
+        },
+        {
           "name": "refill.rs",
           "desc": {
             "en": "the table of feeders after reels are changed: the new count and the first place of a strip",
@@ -3763,6 +3776,19 @@
             "ja": "ペースト、リールのコード、ジョグ、貼り付け、承認のテスト",
             "zh": "锡膏、料盘代码、点动、粘贴与授权的测试",
             "pt": "testes da pasta, do código de bobina, do jog, da colagem e da autorização"
+          }
+        },
+        {
+          "name": "reelimage.rs",
+          "desc": {
+            "en": "tests of the codes read from made-up pictures",
+            "es": "pruebas de los códigos leídos de imágenes inventadas",
+            "de": "Tests der aus erfundenen Bildern gelesenen Codes",
+            "fr": "tests des codes lus dans des images fabriquées",
+            "it": "test dei codici letti da immagini inventate",
+            "ja": "作り物の画像から読むコードのテスト",
+            "zh": "从模拟图片读取代码的测试",
+            "pt": "testes dos códigos lidos de imagens inventadas"
           }
         },
         {

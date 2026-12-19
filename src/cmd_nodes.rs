@@ -209,6 +209,8 @@ struct StepLink {
 impl NodeLink for StepLink {
     fn call(&mut self, method: &str, path: &str, auth: bool) -> Result<String, LinkError> {
         if method == "POST" && path.starts_with("/api/feeder/advance") {
+            // counted before the stop is pressed: the second link can deliver it before this thread runs again
+            let before = (self.stops)();
             if let Some((armed, handles)) = &self.press {
                 if armed.swap(false, Ordering::SeqCst) {
                     for handle in handles {
@@ -216,7 +218,6 @@ impl NodeLink for StepLink {
                     }
                 }
             }
-            let before = (self.stops)();
             let start = Instant::now();
             while start.elapsed() < Duration::from_millis(self.order_ms) {
                 if (self.stops)() > before {
@@ -232,13 +233,13 @@ impl NodeLink for StepLink {
     }
 }
 
-/// `node-sim [--steps N] [--seed S] [--silence PM] [--unauthorized PM] [--interlock PM] [--pause-ms N] [--second-link] [--order-ms N] [--watch-ms N] [--stop-at-step N]`: a job on a head node and a feeder node that are made up, with faults drawn from the
+/// `node-sim [--steps N] [--seed S] [--silence PM] [--unauthorized PM] [--interlock PM] [--pause-ms N] [--second-link] [--order-ms N] [--watch-ms N] [--stop-at-step N] [--dispense]`: a job on a head node and a feeder node that are made up, with faults drawn from the
 /// seed (per thousand requests). `--pause-ms` is the time that passes between two steps: longer than the watch of a node, the node is safe when it is asked again. The last line says the
 /// watches the nodes gave. Each step asks the head whether the machine may move, asks for the permission to move, advances a feeder, picks and places with a nozzle, and lets the permission go. It says
 /// what the link saw. The same seed gives the same text. The exit code is 1 when the link was held. `--order-ms` makes the advance of a feeder take that long (real time) and `--watch-ms` sets the
 /// watch of both nodes; `--second-link` gives each node a second link on which it is asked while an order is waited for (and says how many times it was asked); `--stop-at-step` asks, in the
 /// middle of the advance of that step, for the stop of both nodes: with the second link it arrives at once and the advance ends, without it as soon as the advance is over; the nodes end held and
-/// the exit code is 1.
+/// the exit code is 1. `--dispense` names a paste dispenser on the made-up head and asks one pulse at each step that moves.
 pub fn node_sim(mut args: Vec<String>) -> Result<(), String> {
     let (lang, cfg) = language_and_config(&mut args)?;
     let steps = flag(&mut args, "--steps")?
@@ -265,6 +266,7 @@ pub fn node_sim(mut args: Vec<String>) -> Result<(), String> {
         .transpose()?
         .unwrap_or(0) as u32;
     let second_link = switch(&mut args, "--second-link");
+    let dispense = switch(&mut args, "--dispense");
     let order_ms = flag(&mut args, "--order-ms")?
         .map(|v| crate::cmd_flow::whole(&v, "--order-ms", 0.0, 60_000.0))
         .transpose()?
@@ -284,6 +286,10 @@ pub fn node_sim(mut args: Vec<String>) -> Result<(), String> {
     if let Some(ms) = watch_ms {
         head_sim.set_link_lost_ms(ms as u32);
         feed_sim.set_server_lost_ms(ms as u32);
+    }
+    if dispense {
+        // the pulse and the priming of the settings of the head are 100 ms and none
+        head_sim.set_dispenser(100, 0);
     }
     head_sim.set_injection(Injection::seeded(seed, silence, unauthorized, interlock));
     feed_sim.set_injection(Injection::seeded(seed ^ 0x9E37, silence, unauthorized, 0));
@@ -376,6 +382,28 @@ pub fn node_sim(mut args: Vec<String>) -> Result<(), String> {
                         )
                     );
                     continue;
+                }
+                if dispense {
+                    head_sim.elapse(100);
+                    let row: [&str; 8] = [
+                        "step {step}: paste pulse {ok}",
+                        "paso {step}: pulso de pasta {ok}",
+                        "Schritt {step}: Pastenimpuls {ok}",
+                        "étape {step} : impulsion de pâte {ok}",
+                        "passo {step}: impulso di pasta {ok}",
+                        "手順 {step}：ペーストのパルス {ok}",
+                        "第 {step} 步：焊膏脉冲 {ok}",
+                        "passo {step}: impulso de pasta {ok}",
+                    ];
+                    let ok = head.dispenser_pulse().is_ok();
+                    println!(
+                        "{}",
+                        say(
+                            lang,
+                            &row,
+                            &[("step", step.to_string()), ("ok", ok.to_string())]
+                        )
+                    );
                 }
                 let picked = head.pick(1);
                 let placed = head.place(1);

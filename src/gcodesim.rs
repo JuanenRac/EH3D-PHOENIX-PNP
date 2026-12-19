@@ -340,6 +340,9 @@ impl GcodeSim {
                 (self.done(vec![]), 0.0)
             }
             "M400" => (self.done(vec![]), (self.motion_end_s - self.now_s).max(0.0)),
+            // the acceleration is taken and remembered in the log only: the time of a move here does not use it
+            "M204" if !self.klipper => (self.done(vec![]), 0.0),
+            "SET_VELOCITY_LIMIT" if self.klipper => (self.done(vec![]), 0.0),
             "M114" => {
                 let o = self.faults.report_offset;
                 let p = self.pos;

@@ -109,6 +109,8 @@ pub mod queue;
 pub mod queuestock;
 pub mod recipe;
 pub mod reelcode;
+#[cfg(feature = "reel-image")]
+pub mod reelimage;
 pub mod refill;
 pub mod rejects;
 pub mod reorient;

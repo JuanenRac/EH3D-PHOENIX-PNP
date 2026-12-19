@@ -28,7 +28,7 @@ pub const MAX_LINE: usize = 200;
 pub const MAX_PROFILE_BYTES: usize = 65_536;
 
 /// Every key of a profile file, in the order of the examples.
-pub const KEYS: [&str; 68] = [
+pub const KEYS: [&str; 70] = [
     "schema_version",
     "dialect",
     "transport",
@@ -97,6 +97,8 @@ pub const KEYS: [&str; 68] = [
     "park_x_mm",
     "park_y_mm",
     "feed_only_when_changed",
+    "acceleration_mm_s2",
+    "acceleration_line",
 ];
 
 /// The keys that may be written more than once.
@@ -441,6 +443,10 @@ pub struct DriverProfile {
     pub park_y: Option<f64>,
     /// With `yes` a move line carries its feed word only when the feed is not the one the controller already has; with `no` (the default) every move says its feed.
     pub feed_only_when_changed: bool,
+    /// The acceleration (mm/s2) the controller is told before a move when it does not have it yet; none (the default) writes no line and the controller keeps its own.
+    pub acceleration: Option<f64>,
+    /// The line that tells the controller the acceleration, with `{value}`.
+    pub acceleration_template: String,
 }
 
 /// Why a step cannot be written by a profile.
@@ -728,6 +734,8 @@ impl Default for DriverProfile {
             park_x: None,
             park_y: None,
             feed_only_when_changed: false,
+            acceleration: None,
+            acceleration_template: "M204 S{value}".into(),
         }
     }
 }
@@ -1130,6 +1138,14 @@ impl DriverProfile {
                 self.feed_only_when_changed =
                     yes_no(v).ok_or_else(|| err(Fault::BadValue("yes or no".into())))?
             }
+            "acceleration_mm_s2" => self.acceleration = Some(number(1.0, 200_000.0)?),
+            "acceleration_line" => {
+                let g = gcode()?;
+                if !g.contains("{value}") {
+                    return Err(err(Fault::BadValue("a line with {value}".into())));
+                }
+                self.acceleration_template = g;
+            }
             _ => return Err(err(Fault::UnknownKey)),
         }
         Ok(())
@@ -1362,6 +1378,12 @@ impl DriverProfile {
         }
         out.push_str(&format!(" F{}", num(feed)));
         Ok(out)
+    }
+
+    /// The line that tells the controller the acceleration of the profile; none when the profile names no acceleration.
+    pub fn acceleration_line(&self) -> Option<String> {
+        self.acceleration
+            .map(|a| self.acceleration_template.replace("{value}", &num(a)))
     }
 
     /// The line that switches an actuator.

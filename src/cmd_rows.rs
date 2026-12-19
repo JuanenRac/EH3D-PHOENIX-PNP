@@ -13,6 +13,7 @@ use crate::cmd_flow::deliver;
 use crate::cmd_nodes::fail;
 use crate::cmd_tools::language_and_config;
 use crate::commands::read_text;
+use eh3d_phoenix_pnp::error::Lang;
 use eh3d_phoenix_pnp::msg8::say;
 use eh3d_phoenix_pnp::{dispenser, gerberpaste, reelcode, stencil};
 
@@ -91,7 +92,56 @@ pub fn gerber_paste(mut args: Vec<String>) -> Result<(), String> {
     Ok(())
 }
 
-/// `reel-code FILE [--expect PART]`: the fields of the code of a reel, from the text a decoder gave, saved in a file. With `--expect` the exit code is 1 when the code does not name the part.
+/// Whether the bytes of a file are a picture: a PNG or a binary PGM.
+fn is_picture(bytes: &[u8]) -> bool {
+    bytes.starts_with(b"\x89PNG\r\n\x1a\n") || bytes.starts_with(b"P5")
+}
+
+/// The text of the code in a picture. Without the feature `reel-image` the program says that this build cannot read it.
+#[cfg(feature = "reel-image")]
+fn text_of_picture(bytes: &[u8], lang: Lang) -> Result<String, String> {
+    eh3d_phoenix_pnp::reelimage::read(bytes).or_else(|e| fail(e.localized(lang)))
+}
+
+#[cfg(not(feature = "reel-image"))]
+fn text_of_picture(_bytes: &[u8], lang: Lang) -> Result<String, String> {
+    let no: [&str; 8] = [
+        "this build cannot read a code from a picture (it is built without the feature reel-image)",
+        "esta compilación no puede leer un código de una imagen (está compilada sin la característica reel-image)",
+        "diese Version kann keinen Code aus einem Bild lesen (sie ist ohne das Feature reel-image gebaut)",
+        "cette version ne peut pas lire un code dans une image (elle est compilée sans la fonction reel-image)",
+        "questa versione non può leggere un codice da un'immagine (è compilata senza la funzione reel-image)",
+        "このビルドは画像からコードを読み取れません（reel-image 機能なしでビルドされています）",
+        "此版本无法从图片读取代码（编译时未启用 reel-image 功能）",
+        "esta compilação não consegue ler um código de uma imagem (está compilada sem a funcionalidade reel-image)",
+    ];
+    fail(say(lang, &no, &[]))
+}
+
+/// The most bytes of a picture that are read.
+const MAX_PICTURE_BYTES: u64 = 8 * 1024 * 1024;
+
+/// The text of the code of `path`: the text of the file itself, or, when the file is a picture, the text of the code in it.
+fn code_text(path: &str, max_text_bytes: u64, lang: Lang) -> Result<String, String> {
+    use std::io::Read as _;
+    let mut head = Vec::new();
+    std::fs::File::open(path)
+        .and_then(|f| f.take(8).read_to_end(&mut head))
+        .map_err(|e| format!("{path}: {e}"))?;
+    if !is_picture(&head) {
+        return read_text(path, max_text_bytes);
+    }
+    let mut bytes = Vec::new();
+    std::fs::File::open(path)
+        .and_then(|f| f.take(MAX_PICTURE_BYTES + 1).read_to_end(&mut bytes))
+        .map_err(|e| format!("{path}: {e}"))?;
+    if bytes.len() as u64 > MAX_PICTURE_BYTES {
+        return Err(format!("{path}: larger than {MAX_PICTURE_BYTES} bytes"));
+    }
+    text_of_picture(&bytes, lang)
+}
+
+/// `reel-code FILE [--expect PART]`: the fields of the code of a reel, from the text a decoder gave, saved in a file, or from a picture of the code (PNG or PGM, with the feature `reel-image`). With `--expect` the exit code is 1 when the code does not name the part.
 pub fn reel_code(mut args: Vec<String>) -> Result<(), String> {
     let (lang, cfg) = language_and_config(&mut args)?;
     let expect = flag(&mut args, "--expect")?;
@@ -99,7 +149,7 @@ pub fn reel_code(mut args: Vec<String>) -> Result<(), String> {
     let path = args
         .first()
         .ok_or("reel-code needs a file with the text of the code")?;
-    let code = reelcode::parse(&read_text(path, cfg.max_file_bytes)?)?;
+    let code = reelcode::parse(&code_text(path, cfg.max_file_bytes, lang)?)?;
     let fields: [(&str, Option<String>); 7] = [
         ("maker_part", code.maker_part.clone()),
         ("customer_part", code.customer_part.clone()),

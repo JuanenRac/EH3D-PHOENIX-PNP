@@ -245,9 +245,37 @@ struct HeadState {
     stops: u32,
     busy: bool,
     delay: Duration,
+    dispenser: SimDispenser,
 }
 
 impl HeadState {
+    /// A pulse or a priming of the dispenser; refused with nothing started as the node refuses it.
+    fn run_dispenser(&mut self, priming: bool) -> Out {
+        let ms = if priming {
+            self.dispenser.prime_ms
+        } else {
+            self.dispenser.pulse_ms
+        };
+        if self.dispenser.pulse_ms == 0 {
+            return refuse(409, "not_configured");
+        }
+        if self.safe {
+            return refuse(409, "safe_state");
+        }
+        if self.dispenser.until_ms > 0 {
+            return refuse(409, "busy");
+        }
+        if ms == 0 {
+            return refuse(409, "no_priming");
+        }
+        self.dispenser.until_ms = ms;
+        self.dispenser.priming = priming;
+        if !priming {
+            self.dispenser.pulses += 1;
+        }
+        json_ok(self.dispenser.answer())
+    }
+
     fn raised(&self, n: usize) -> bool {
         self.nozzles[n].z >= self.z_safe - self.tolerance
     }
@@ -329,8 +357,17 @@ impl HeadState {
             }
             ("POST", "/api/stop") => {
                 self.stops += 1;
+                // a dispenser that runs is stopped by a stop too
+                self.dispenser.until_ms = 0;
                 json_ok("{\"ok\":true,\"why\":\"ok\"}".into())
             }
+            ("GET", "/api/dispenser") => json_ok(self.dispenser.json()),
+            ("POST", "/api/dispenser/stop") => {
+                self.dispenser.until_ms = 0;
+                json_ok(self.dispenser.answer())
+            }
+            ("POST", "/api/dispenser/pulse") => self.run_dispenser(false),
+            ("POST", "/api/dispenser/prime") => self.run_dispenser(true),
             ("POST", "/api/xy") => match call.get("moving") {
                 Some("1") => {
                     if self.safe {
@@ -406,6 +443,39 @@ impl HeadState {
     }
 }
 
+/// The paste dispenser of a head on a computer: the width of a pulse, the time of the priming and how much of the one that runs is left. None is configured unless one is named.
+#[derive(Debug, Clone, Copy, Default)]
+struct SimDispenser {
+    pulse_ms: u32,
+    prime_ms: u32,
+    until_ms: u32,
+    priming: bool,
+    pulses: u32,
+}
+
+impl SimDispenser {
+    fn json(&self) -> String {
+        let busy = self.until_ms > 0;
+        let phase = match (busy, self.priming) {
+            (false, _) => "idle",
+            (true, false) => "pulsing",
+            (true, true) => "priming",
+        };
+        format!(
+            "{{\"configured\":{},\"phase\":\"{phase}\",\"busy\":{busy},\"pulses\":{}}}",
+            self.pulse_ms > 0,
+            self.pulses
+        )
+    }
+
+    fn answer(&self) -> String {
+        format!(
+            "{{\"ok\":true,\"why\":\"ok\",\"dispenser\":{}}}",
+            self.json()
+        )
+    }
+}
+
 /// A head on a computer.
 #[derive(Clone)]
 pub struct SimHead(Arc<Mutex<HeadState>>);
@@ -435,8 +505,16 @@ impl SimHead {
             watch: Watch::new(SIM_LINK_LOST_MS),
             stops: 0,
             busy: false,
+            dispenser: SimDispenser::default(),
             delay: Duration::ZERO,
         })))
+    }
+
+    /// Names a paste dispenser on the head, with the width of a pulse and the time of the priming in milliseconds (0 of priming is none).
+    pub fn set_dispenser(&self, pulse_ms: u32, prime_ms: u32) {
+        let mut s = self.state();
+        s.dispenser.pulse_ms = pulse_ms;
+        s.dispenser.prime_ms = prime_ms;
     }
 
     /// The stops the head was asked for.
@@ -457,8 +535,10 @@ impl SimHead {
     /// Time passes: a head that has heard a question with the token and then none for longer than its watch is safe.
     pub fn elapse(&self, ms: u32) {
         let mut s = self.state();
+        s.dispenser.until_ms = s.dispenser.until_ms.saturating_sub(ms);
         if s.watch.elapse(ms) {
             s.safe = true;
+            s.dispenser.until_ms = 0;
         }
     }
 

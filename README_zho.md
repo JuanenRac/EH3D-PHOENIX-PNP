@@ -18,7 +18,7 @@
 
 ---
 
-**诚实检查 - 当前真正能运行的内容：** 一个 Rust 库和一个命令行程序（`phoenix-pnp`），有 2258 个可在计算机上运行的测试：读取电路板的位置文件，为每个元件分配供料器（支持优先级、托盘和料带），从文件读取机器设置，为最多六个吸嘴的贴装头规划贴装顺序（等级、吸嘴头、角度限制、移动时间、拼板），写出上料表，并在模拟机器上逐步执行计划，可注入故障。它还有一个窗口（用 `--features gui` 构建），其逻辑在没有屏幕的情况下经过测试；绘制本身不在测试范围内；程序会拍摄自己窗口的图片（`--shot`），但没有人在屏幕上检查过绘制。它不控制任何机器：没有在机器上试过，也没有用真实文件集合检查过。
+**诚实检查 - 当前真正能运行的内容：** 一个 Rust 库和一个命令行程序（`phoenix-pnp`），有 2266 个可在计算机上运行的测试：读取电路板的位置文件，为每个元件分配供料器（支持优先级、托盘和料带），从文件读取机器设置，为最多六个吸嘴的贴装头规划贴装顺序（等级、吸嘴头、角度限制、移动时间、拼板），写出上料表，并在模拟机器上逐步执行计划，可注入故障。它还有一个窗口（用 `--features gui` 构建），其逻辑在没有屏幕的情况下经过测试；绘制本身不在测试范围内；程序会拍摄自己窗口的图片（`--shot`），但没有人在屏幕上检查过绘制。它不控制任何机器：没有在机器上试过，也没有用真实文件集合检查过。
 
 ---
 
@@ -31,7 +31,7 @@
 |---|---|
 | 版本 | `0.2.3` |
 | 成熟度 | 脚手架 |
-| 测试 | 2258 |
+| 测试 | 2266 |
 | 技术栈 | Rust |
 | 真实硬件 | 未试过：这里的任何内容都没有在机器上运行过 |
 
@@ -47,7 +47,7 @@
 |---|---|---|
 | 核心 | 🟡 | 读取电路板的位置文件，为每个元件分配供料器（优先级、托盘、料带），为最多六个吸嘴的贴装头规划贴装顺序（等级、吸嘴头、角度限制和移动时间），规划拼板并写出上料表；已在计算机上用正常和损坏的输入测试，但没有用真实文件集合测试。 |
 | 命令行 | 🟡 | `phoenix-pnp` 运行与库相同的函数（`parts`、`check`、`plan`、`schedule`、`preflight`、`simulate`、`loadsheet`、`config-check`, `check-bottom`, `tables-check`, `recipe-check`, `import-centroid`, `vision-test`）并打印结果；每个错误都以带 `PHOENIX-PNP-NNN` 代码的消息和非零退出码返回。 |
-| 测试 | 🟡 | 2258 个测试通过（`cargo test`），包括正常情况、边界情况、损坏的输入和小型生成的用例。 |
+| 测试 | 🟡 | 2266 个测试通过（`cargo test`），包括正常情况、边界情况、损坏的输入和小型生成的用例。 |
 | 机器配置 | 🟡 | 带版本号的 `键 = 值` 文件、会指出行号的校验器以及安全限制（Z 行程、X 和 Y 的限位、重试次数、吸嘴角度）；这些值没有与真实机器比对过。 |
 | 模拟器与作业 | 🟡 | 虚拟时钟、按概率（带种子）或在选定位置注入的故障、重试、警报与搁置两种策略、反复故障后停用的供料器、暂停、单步执行以及可用于恢复的已保存状态；只是模拟，没有驱动过任何机器。 |
 | 安全 | 🟡 | 纯安全 Rust（`forbid(unsafe_code)`）：处理收到的文件时不会 panic，错误的值会返回带原因的错误；没有独立审查。 |
@@ -135,6 +135,7 @@
 * **表单的值是设置** (`src/toolvalues.rs`, `src/config.rs`, `examples/machine.cfg`)：`parts-diff` 的容差（`parts_diff_tol_mm`，0 到 100，以及 `parts_diff_rot_tol_deg`，0 到 180）、`board-stats` 的距离和对数（`board_stats_near_mm`，0.01 到 50，为 0 时不查找，以及 `board_stats_limit`，1 到 1000）、`feeder-slots` 的最大计划数（`feeder_slots_max_plans`，1 到 1000000）、`simulate-runs` 和 `simulate-hotspots` 的运行次数（`simulate_runs_count`，1 到 10000）以及日志面板的步数（`journal_steps`，0 到 1000000，为 0 时运行到作业结束）都是 `machine.cfg` 的键，各有其范围（超出范围的值会以 `PHOENIX-PNP-006` 拒绝），默认值就是程序以前使用的值。命令在未给出选项时使用它们，选项优先；工具页的面板以它们为起点，并有一个按钮，把输入的内容保存到最后加载的文件中：只有这些键的行会改变（没有则追加在末尾），注释、其他行和换行符保持原样，文件先写到旁边再移动到位，文件会拒绝的值则让它保持原样。
 * **EH3D 服务器** (`src/server.rs`, `src/cmd_server.rs`, `examples/machine.cfg`)：在设置中写入 `mode = server` 以及 `server_address`、`server_token`、`server_machine`（`server_timeout_s` 0.5 到 120，`server_poll_ms` 50 到 60000，`server_attempts` 1 到 10；`mode` 默认为 `local`，此时不与任何服务器通信），`phoenix-pnp server-send PARTS FEEDERS` 就会把供料器表和贴装作为其队列中的作业发送到 EH3D 服务器的 `pnp` 机器；`--start` 启动作业，`--follow` 一直跟踪到结束。`server-status` 显示机器及其供料器，`server-job ID --pause|--resume|--cancel` 暂停、继续或停止作业，`server-request` 把两个请求写成 JSON 文件供其他程序使用。`--sim` 针对遵守插件规则的内存服务器执行，令牌从不打印（`config-diff` 显示 `(set)`）。只在该服务器和测试里的小服务器上试过，没有用真实机器：机器、供料器和机头都属于服务器。服务器上的作业用服务器自己为它生成的哈希授权：`server-status JOB` 显示 `toolpath_sha256` 以及是否已授权，`server-job JOB --authorize HASH` 会重新读取作业，仅当它仍是同一个时才授权（否则为 `stale_authorization`），`server-job JOB --start --hash HASH` 在启动时指明该哈希。当服务器开启 `work_require_authorization` 时，未授权的启动会被拒绝（`authorization_required`），提示信息给出要用的命令，装载供料器和校准也一样。令牌需要 `jobs:authorize` 权限，`phoenix` 模板的程序令牌永远没有该权限。当 `server_window_authorize = yes` 时窗口也可授权；以上均未在真实服务器上试过。
 * **从 Gerber 取锡膏、料盘代码、拍照时间、点动键、封装与授权**（`src/cmd_rows.rs`、`src/dispenser.rs`、`src/gui/jog.rs`、`src/gui/authorize.rs`）：`gerber-paste` 列出锡膏层的开口；当 `paste_dispenser = yes`（默认关闭）时，还按 `paste_dispenser_pressure_kpa`、`paste_dispenser_time_ms` 和 `paste_dispenser_ms_per_mm2` 列出通用点胶机的脉冲（占位数值，仅模拟，不向任何机器发送内容）；`reel-code` 读取料盘代码文本；`camera-shots` 列出照明与拍照时间（`camera_settle_ms`、`camera_light_warmup_ms`、`camera_light_stays_on`）。窗口中的点动键（`jog_steps_mm`）只移动模拟机器，封装面板可复制、粘贴封装并绘制封装图形的焊盘；当 `server_window_authorize = yes`（默认关闭）时，在用户勾选已阅读作业及其哈希后授权服务器作业，但绝不启动。以上均未在机器上试过。
+* **图片中的代码、加速度与机头的焊膏**（`src/reelimage.rs`、`src/gcodedriver.rs`、`src/nodelink.rs`）：使用 `--features reel-image` 编译时（默认关闭，发布包中不含），`reel-code` 也能读取 PNG 或 PGM 图片中的代码；驱动配置中的 `acceleration_mm_s2`（默认未设置）仅在控制器可能没有该值时下发；`node-sim --dispense` 向模拟机头请求一个焊膏脉冲。仅在模拟图片和模拟器上试验过。
 * **通过公共客户端使用 EH3D 服务器** (`src/server.rs`, `src/cmd_server.rs`, `Cargo.toml`)：连接使用 EH3D-COMMON 的 `eh3d-serverclient`（编译时需要旁边的文件夹）：网络上失败的请求会以递增的间隔重试（`server_retries`，0 到 5，默认 2；`POST` 绝不发送两次），服务器的拒绝按其代码用命令的语言说明，`server_mdns`（关闭）是该连接在网络上查找服务器的唯一途径。`phoenix-pnp server-feeders [list | set SLOT PART COUNT | clear SLOT] [--sim] [--out F]` 不经作业就读取并更改服务器机器的供料器，`server-calibrate feeder|nozzle|camera TARGET [--offset X,Y]` 创建校准作业（每轴最多 5 mm；服务器的机器目前不测量任何东西），`server-send --dry-run` 请服务器空跑一遍作业，不从供料器取走零件。工具页的“服务器机器”面板做同样的事，每件事一行（`list`、`set`、`clear`、`calibrate`、`load`、`dry-run`）。已针对内存中的服务器和测试里搭的小服务器试过，没有针对真实机器。 本工位密钥（`server_station_key`，只写，在“服务器”部分）随登录一起发送，服务器据此将登录视为在车间完成；`https://` 地址只有在服务器证书按指纹固定时才会连接（`server_tls_pin`；`server_tls_pinning = off` 接受任何证书，仅用于测试台）。 服务器令牌保存在系统钥匙串中（Windows 凭据管理器、macOS 钥匙串或 Secret Service），而不是设置文件中；首次运行时会把文件中的令牌迁移过去。没有钥匙串时令牌留在文件中，仅所有者可读，并给出警告（`server_token_keychain = off` 让令牌留在文件中）。
 * **导出的表格与电子表格软件** (`src/parts.rs`, `tests/csvguard.rs`)：在程序写出的 CSV 表格中，以 `=`、`+`、`-`、`@`、制表符或回车开头的文本前面会加一个单引号，使电子表格软件只显示而不执行；数字（包括负数）保持不变。程序再次读取表格时会去掉该引号，因此文本原样返回。其他程序读取这种表格时，会把引号看作文本的一部分。
 * **在虚构相机上试验的相机标定** (`src/calibsim.rs`, `src/cmd_flow.rs`)：`phoenix-pnp camera-selftest [--points N] [--noise PX] [--field PX] [--seed S] [--tol MM] [--out F]` 虚构出设置里的相机（`camera_*` 键），按种子在随机选取的位置观测一个标记，加入读数噪声，按 `camera-calibrate` 的方法拟合相机，并在画面的网格上说明所得相机与虚构相机相差多远。这样在机器出现之前就知道标定需要多少次观测、能承受多大噪声；`--out` 写出供 `camera-calibrate` 使用的观测。误差超过 `--tol`（默认 0.05 毫米）时退出码为 1。它测试的是对模拟相机的拟合，而不是真实相机。
@@ -487,7 +488,7 @@ cargo run --release --features gui
 
 ## 🧪 测试
 
-测试套件共有 2258 个测试（`cargo test`，在 CI 中于 Windows 和 Linux 上运行）。它们检查正常情况、边界情况和损坏的输入：空文件、乱码和被截断的文件绝不会引发 panic。由固定种子生成的小型用例（每次运行得到相同的数字）检查：计划不依赖文件顺序，路径绝不会变长，在任意位置保存并恢复的作业与从未停止的作业结果相同，长度和角度可来回换算。CI 还会运行 `cargo fmt --check`、把警告当作错误的 `cargo clippy` 以及 `python -I tools/ci_validate.py`。
+测试套件共有 2266 个测试（`cargo test`，在 CI 中于 Windows 和 Linux 上运行）。它们检查正常情况、边界情况和损坏的输入：空文件、乱码和被截断的文件绝不会引发 panic。由固定种子生成的小型用例（每次运行得到相同的数字）检查：计划不依赖文件顺序，路径绝不会变长，在任意位置保存并恢复的作业与从未停止的作业结果相同，长度和角度可来回换算。CI 还会运行 `cargo fmt --check`、把警告当作错误的 `cargo clippy` 以及 `python -I tools/ci_validate.py`。
 
 ## 🏗️ 构建与发布
 
@@ -652,6 +653,7 @@ EH3D-PHOENIX-PNP/
 │   ├── queuestock.rs                            供料器够不够做完队列中的作业，料盘在哪里用完
 │   ├── recipe.rs                                作业配方：其文件、步骤以及按封装、供料器和吸嘴的参数
 │   ├── reelcode.rs                              把卷盘标签上的代码读成字段
+│   ├── reelimage.rs                             标签或电路板图片中的代码（reel-image 功能）
 │   ├── refill.rs                                更换料盘后的供料器表：新的数量和料带的第一个位置
 │   ├── rejects.rs                               按原因、封装、供料器和位号统计一批的不良元件，按帕累托顺序
 │   ├── reorient.rs                              整体旋转、翻转或平移的元件表，距离保持不变
@@ -793,6 +795,7 @@ EH3D-PHOENIX-PNP/
 │   ├── recipe.rs                                配方的测试：文件、限制、步骤、作业中的规则和已保存的状态
 │   ├── refill.rs                                更换料盘后供料器表的测试：数量、料带、托盘、各类拒绝、命令
 │   ├── rows.rs                                  锡膏、料盘代码、点动、粘贴与授权的测试
+│   ├── reelimage.rs                             从模拟图片读取代码的测试
 │   ├── reorient.rs                              整体移动表格的测试：旋转、翻转、平移、距离保持、命令
 │   ├── report.rs                                报告测试：阶段、拾取、直方图、分组、决定、格式
 │   ├── reqs.rs                                  需求登记表的测试：每项都指明存在的测试和一致的状态

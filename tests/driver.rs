@@ -105,6 +105,7 @@ fn every_key_is_documented_in_the_examples_and_is_a_name_in_lower_case_once() {
                     || (k.starts_with("homing_sensitivity_x")
                         || k.starts_with("homing_sensitivity_y")
                         || k.starts_with("park_")
+                        || k.starts_with("acceleration_")
                         || k.starts_with("nozzle_"))
                         && l.starts_with(&format!("# {k} ="))
             })
@@ -1756,6 +1757,55 @@ fn a_feed_that_did_not_change_is_not_sent_again() {
     assert!(!moves[1].contains(" F"), "{moves:?}");
     assert!(moves[2].ends_with(" F3000"), "{moves:?}");
     assert!(moves[3].ends_with(" F3000"), "{moves:?}");
+}
+
+#[test]
+fn the_acceleration_is_told_before_the_first_move_and_again_only_when_it_may_be_lost() {
+    let to = |x: f64| Target {
+        x: Some(x),
+        y: Some(20.0),
+        z: None,
+        rot: None,
+    };
+    let told = |s: &Session<SimLink>| {
+        s.link
+            .sim
+            .log
+            .iter()
+            .filter(|l| l.starts_with("M204") || l.starts_with("SET_VELOCITY_LIMIT"))
+            .cloned()
+            .collect::<Vec<_>>()
+    };
+    // not named: nothing is written
+    let off = marlin();
+    assert_eq!(off.acceleration, None);
+    let mut s = ready(&off, Faults::default());
+    s.move_to(&to(10.0), 6000.0).unwrap();
+    assert!(told(&s).is_empty());
+    let on = DriverProfile::parse(
+        &MARLIN.replace("# acceleration_mm_s2 = 1500", "acceleration_mm_s2 = 1500"),
+    )
+    .unwrap();
+    let mut s = ready(&on, Faults::default());
+    s.move_to(&to(10.0), 6000.0).unwrap();
+    s.move_to(&to(30.0), 6000.0).unwrap();
+    assert_eq!(told(&s), ["M204 S1500"]);
+    s.home().unwrap();
+    s.move_to(&to(40.0), 6000.0).unwrap();
+    s.connect().unwrap();
+    s.move_to(&to(50.0), 6000.0).unwrap();
+    assert_eq!(told(&s).len(), 3, "{:?}", told(&s));
+    // the line of the other dialect is taken by its simulated controller
+    let k = DriverProfile::parse(
+        &KLIPPER.replace("# acceleration_mm_s2 = 1500", "acceleration_mm_s2 = 1500"),
+    )
+    .unwrap();
+    let mut s = ready(&k, Faults::default());
+    s.move_to(&to(10.0), 6000.0).unwrap();
+    assert_eq!(told(&s), ["SET_VELOCITY_LIMIT ACCEL=1500"]);
+    // a line with no place for the number is refused
+    let e = error_of("acceleration_line = M204");
+    assert_eq!(e.key, "acceleration_line");
 }
 
 #[test]
