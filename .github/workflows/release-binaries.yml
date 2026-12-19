@@ -138,7 +138,7 @@ jobs:
         env:
           MATRIX_TARGET: ${{ matrix.target }}
       - name: Build
-        run: cargo build --release --features gui --target ${MATRIX_TARGET}
+        run: cargo build --release --features gui,reel-image --target ${MATRIX_TARGET}
         working-directory: EH3D-PHOENIX-PNP
         shell: bash
         env:
