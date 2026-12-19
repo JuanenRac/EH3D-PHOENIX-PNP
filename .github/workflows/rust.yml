@@ -86,6 +86,7 @@ jobs:
         working-directory: EH3D-PHOENIX-PNP
       - name: Lints with the reading of codes from pictures
         run: cargo clippy --all-targets --features reel-image -- -D warnings
+        working-directory: EH3D-PHOENIX-PNP
       # the combination of the released packages (release-binaries.yml)
       - name: Clippy of the released packages
         run: cargo clippy --all-targets --features gui,reel-image -- -D warnings
