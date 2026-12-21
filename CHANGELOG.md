@@ -4,6 +4,10 @@ All notable changes to this project are documented here.
 
 ## [Unreleased]
 
+### Changed
+
+- The README now starts with the name and e-mail of the author.
+
 - **The released packages read the code of a picture:** they are built with the feature `reel-image` (a plain `cargo build` still leaves it out). Its crates and licences are listed in `docs/THIRD_PARTY_NOTICES`. CI tests the combination of the packages (`gui,reel-image`) on Linux and Windows. Tried on made-up pictures only.
 
 - **The code of a reel or of a board is read from a picture (feature `reel-image`):** `reel-code FILE` also takes a PNG or a binary PGM and reads the Data Matrix, QR, Code 128 or Code 39 in it (`src/reelimage.rs`, with the rxing crate, Apache-2.0, pinned at 0.9.4), then cuts the text into its fields as before; a picture with no code ends with 1, and a build without the feature says that it cannot read pictures. Tried on made-up pictures only: no camera and no printed label. The crate and the ones it needs are in `docs/THIRD_PARTY_NOTICES`, which was made again from the dependency tree.
