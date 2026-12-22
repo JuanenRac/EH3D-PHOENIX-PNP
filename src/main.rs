@@ -27,7 +27,7 @@ mod commands;
 use cli_args::{finish, flag, num, switch};
 use eh3d_phoenix_pnp::config::MachineConfig;
 use eh3d_phoenix_pnp::feeders::{assign, assign_side, from_csv as feeders_csv};
-use eh3d_phoenix_pnp::parts::{parse, Side};
+use eh3d_phoenix_pnp::parts::{parse_all, Part, Profile, Side};
 use eh3d_phoenix_pnp::plan::{plan, Settings};
 use std::env;
 use std::fs;
@@ -196,6 +196,16 @@ fn read(path: &str) -> Result<String, String> {
     commands::read_text(path, MachineConfig::default().max_file_bytes)
 }
 
+/// The parts to mount of a position file. The ones a column of mounting leaves out are named on the error output, so that nobody looks for them in vain.
+fn read_parts(path: &str) -> Result<Vec<Part>, String> {
+    let parsed = parse_all(&read(path)?, &Profile::default())?;
+    if !parsed.dnp.is_empty() {
+        let names: Vec<&str> = parsed.dnp.iter().map(|p| p.reference.as_str()).collect();
+        eprintln!("not to be mounted, left out: {}", names.join(", "));
+    }
+    Ok(parsed.parts)
+}
+
 /// Opens the window with the files named. Without the window in this build, no command shows the help and `gui` says why it cannot open.
 #[cfg(feature = "gui")]
 fn open_window(files: &[String]) -> Result<(), String> {
@@ -238,7 +248,7 @@ fn run(mut args: Vec<String>) -> Result<(), String> {
                 Some(other) => return Err(format!("--side '{other}' is not top or bottom")),
             };
             finish(&args, 1)?;
-            for p in parse(&read(args.first().ok_or("parts needs a file")?)?)? {
+            for p in read_parts(args.first().ok_or("parts needs a file")?)? {
                 if side.is_some_and(|s| s != p.side) {
                     continue;
                 }
@@ -279,7 +289,7 @@ fn run(mut args: Vec<String>) -> Result<(), String> {
                 return Err(format!("{cmd} needs the parts and the feeders"));
             }
             finish(&args, if cmd == "check" { 2 } else { 3 })?;
-            let parts = parse(&read(&args[0])?)?;
+            let parts = read_parts(&args[0])?;
             let feeders = feeders_csv(&read(&args[1])?)?;
             // a plan is for one side: the other side's parts neither need feeders nor use them up
             let a = if cmd == "plan" {

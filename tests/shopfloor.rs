@@ -44,3 +44,16 @@ fn the_parts_of_one_side_are_listed() {
     assert!(!wrong.status.success());
     let _ = std::fs::remove_dir_all(dir);
 }
+
+#[test]
+fn the_parts_that_are_not_to_be_mounted_are_named() {
+    let (dir, parts) = file(
+        "dnp.csv",
+        "ref,val,package,x,y,rot,side,dnp\nR1,10k,0603,1,2,0,top,\nR2,10k,0603,1,3,0,top,yes\n",
+    );
+    let out = run(&["parts", &parts]);
+    assert!(out.status.success());
+    assert!(!text(&out.stdout).contains("R2"));
+    assert!(text(&out.stderr).contains("left out: R2"), "{}", text(&out.stderr));
+    let _ = std::fs::remove_dir_all(dir);
+}

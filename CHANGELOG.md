@@ -20,6 +20,8 @@ All notable changes to this project are documented here.
 
 ### Added
 
+- **`parts` and `check` name the parts they leave out as not to be mounted:** a part with a yes in the `dnp` column (or a no in `fitted`) was missing from the list without a word; the references are now written on the error output, so the list on the output is as before. One test.
+
 - **`parts --side top|bottom` lists one side of a board:** the list of parts was the whole board only. One test.
 
 - **The places of the feeders may say their unit:** `1000mil`, `1in` or `12.5mm` in the columns `x` and `y` of a table of feeders, as the position table already took them; a number with no unit is in millimetres as before. One test.
