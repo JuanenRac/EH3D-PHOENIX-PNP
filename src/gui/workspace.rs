@@ -173,7 +173,11 @@ pub fn classify(name: &str, text: &str) -> Option<FileKind> {
         _ => {}
     }
     let text = text.trim_start_matches('\u{feff}');
-    let first = text.lines().find(|l| !l.trim().is_empty())?.trim();
+    // the hint of its delimiter that a spreadsheet writes first says nothing of what the table is
+    let first = text
+        .lines()
+        .find(|l| !l.trim().is_empty() && !l.to_ascii_lowercase().starts_with("sep="))?
+        .trim();
     if first.starts_with("###") {
         return Some(FileKind::Parts);
     }

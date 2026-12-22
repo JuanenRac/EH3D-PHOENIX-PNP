@@ -86,7 +86,10 @@ pub fn stats(parts: &[Part], not_mounted: usize) -> Stats {
         let package = p.package.trim();
         let value = p.value.trim();
         written
-            .entry((package.to_ascii_lowercase(), crate::bom::normalize_value(value)))
+            .entry((
+                package.to_ascii_lowercase(),
+                crate::bom::normalize_value(value),
+            ))
             .or_insert_with(|| (package.to_string(), BTreeMap::new()))
             .1
             .entry(value.to_ascii_lowercase())

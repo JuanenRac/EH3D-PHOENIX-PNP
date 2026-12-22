@@ -5,7 +5,9 @@
 // =============================================================================
 //! The feeders of the machine: each holds one kind of part at a known place, and runs out.
 
-use crate::parts::{decimal_points, length_with, detect_delimiter, read_records_numbered, Part, Side};
+use crate::parts::{
+    decimal_points, detect_delimiter, length_with, read_records_numbered, Part, Side,
+};
 
 #[derive(Debug, Clone, PartialEq)]
 pub struct Feeder {
@@ -62,9 +64,8 @@ pub fn from_csv(text: &str) -> Result<Vec<Feeder>, String> {
         if f.len() != 6 {
             return Err(row(format!("{} fields, not 6", f.len())));
         }
-        let num = |s: &str| {
-            length_with(s, 1.0).map_err(|_| row(format!("'{s}' is not a position")))
-        };
+        let num =
+            |s: &str| length_with(s, 1.0).map_err(|_| row(format!("'{s}' is not a position")));
         let feeder = Feeder {
             id: f[0].to_string(),
             value: f[1].to_string(),

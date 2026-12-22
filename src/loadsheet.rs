@@ -10,8 +10,8 @@
 use crate::catalog::Catalog;
 use crate::config::MachineConfig;
 use crate::error::{Code, PnpError};
-use crate::parts::{detect_delimiter, read_records_numbered, Part, Side};
 use crate::parts::decimal_points;
+use crate::parts::{detect_delimiter, read_records_numbered, Part, Side};
 use std::collections::BTreeMap;
 
 pub const MAX_SLOTS: usize = 10_000;

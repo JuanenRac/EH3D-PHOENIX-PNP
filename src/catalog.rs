@@ -9,8 +9,8 @@
 //! A part on a board whose kind is in neither table is not an error: it is listed as undefined, so a bill of materials with parts that are not described yet can be read and completed later.
 
 use crate::error::{Code, PnpError};
-use crate::parts::{csv_field, detect_delimiter, read_records_numbered, Part};
 use crate::parts::decimal_points;
+use crate::parts::{csv_field, detect_delimiter, read_records_numbered, Part};
 use std::collections::{BTreeMap, HashMap};
 
 pub const MAX_ROWS: usize = 100_000;

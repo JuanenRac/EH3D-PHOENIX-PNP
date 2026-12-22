@@ -632,11 +632,24 @@ const MAX_PREAMBLE_LINES: usize = 30;
 /// Where the header of the positions is when a program writes some lines above it (the title, the date, the variant, the units, a ruler): the number of lines to leave out and the
 /// millimetres of one unit of a bare number when a line says `Units used: mil`. A header in the first line, or none in the first lines, leaves nothing out.
 fn preamble(text: &str, profile: &Profile) -> (usize, Option<f64>) {
-    let mut reference = vec!["designator", "ref", "reference", "refdes", "ref des", "ref-des", "part ref"]
-        .into_iter()
-        .map(str::to_string)
-        .collect::<Vec<_>>();
-    reference.extend(profile.extra_reference.iter().map(|s| s.trim().to_ascii_lowercase()));
+    let mut reference = vec![
+        "designator",
+        "ref",
+        "reference",
+        "refdes",
+        "ref des",
+        "ref-des",
+        "part ref",
+    ]
+    .into_iter()
+    .map(str::to_string)
+    .collect::<Vec<_>>();
+    reference.extend(
+        profile
+            .extra_reference
+            .iter()
+            .map(|s| s.trim().to_ascii_lowercase()),
+    );
     let x = position_names('x', profile.position, &profile.extra_x);
     let mut unit = None;
     for (n, line) in text.lines().take(MAX_PREAMBLE_LINES).enumerate() {

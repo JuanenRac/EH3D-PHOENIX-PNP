@@ -231,7 +231,10 @@ fn engineering(text: &str) -> Option<String> {
     };
     let mut shown = format!("{value:.6}");
     if shown.contains('.') {
-        shown = shown.trim_end_matches('0').trim_end_matches('.').to_string();
+        shown = shown
+            .trim_end_matches('0')
+            .trim_end_matches('.')
+            .to_string();
     }
     Some(format!("{shown}{prefix}{unit}"))
 }

@@ -14,7 +14,10 @@ fn a_table_separated_by_tabs_is_read() {
     assert_eq!(parts.len(), 1);
     assert_eq!((parts[0].x, parts[0].rotation), (1.5, 90.0));
     let feeders = "id\tvalue\tpackage\tx\ty\tcount\nF1\t10k\t0603\t1\t2\t5\n";
-    assert_eq!(eh3d_phoenix_pnp::feeders::from_csv(feeders).unwrap().len(), 1);
+    assert_eq!(
+        eh3d_phoenix_pnp::feeders::from_csv(feeders).unwrap().len(),
+        1
+    );
 }
 
 #[test]
@@ -28,7 +31,10 @@ fn the_separator_hint_of_a_spreadsheet_is_not_a_row() {
     let text = "sep=;\r\nref;val;package;x;y;rot;side\r\nR1;10k;0603;1;2;0;top\r\n";
     assert_eq!(parse(text).unwrap()[0].reference, "R1");
     let feeders = "sep=,\nid,value,package,x,y,count\nF1,10k,0603,1,2,5\n";
-    assert_eq!(eh3d_phoenix_pnp::feeders::from_csv(feeders).unwrap()[0].id, "F1");
+    assert_eq!(
+        eh3d_phoenix_pnp::feeders::from_csv(feeders).unwrap()[0].id,
+        "F1"
+    );
 }
 
 #[test]
@@ -37,14 +43,22 @@ fn decimal_commas_are_read_when_the_comma_is_not_the_delimiter() {
     let part = &parse(text).unwrap()[0];
     assert_eq!((part.x, part.y, part.rotation), (12.5, -3.25, 90.0));
     let feeders = "id;value;package;x;y;count\nF1;10k;0603;1,5;2;5\n";
-    assert_eq!(eh3d_phoenix_pnp::feeders::from_csv(feeders).unwrap()[0].x, 1.5);
+    assert_eq!(
+        eh3d_phoenix_pnp::feeders::from_csv(feeders).unwrap()[0].x,
+        1.5
+    );
     let full = eh3d_phoenix_pnp::feeding::from_csv(feeders).unwrap();
     assert_eq!(full[0].base.x, 1.5);
     let mut catalog = eh3d_phoenix_pnp::catalog::Catalog::new();
-    catalog.add_packages("package;height_mm\n0603;0,45\n").unwrap();
+    catalog
+        .add_packages("package;height_mm\n0603;0,45\n")
+        .unwrap();
     assert_eq!(catalog.package("0603").unwrap().height_mm, Some(0.45));
     let slots = "id;x;y;max_width_mm\nS1;1,5;2;8\n";
-    assert_eq!(eh3d_phoenix_pnp::loadsheet::slots_from_csv(slots).unwrap()[0].x, 1.5);
+    assert_eq!(
+        eh3d_phoenix_pnp::loadsheet::slots_from_csv(slots).unwrap()[0].x,
+        1.5
+    );
 }
 
 #[test]
@@ -58,11 +72,18 @@ fn an_error_names_the_line_of_the_file_past_blank_lines_and_comments() {
     let text = "// exported\n\nref,val,package,x,y,rot,side\n// a note\nR1,10k,0603,1,2,0,top\n\nR2,10k,0603,oops,2,0,top\n";
     assert!(parse(text).unwrap_err().contains("row 7:"));
     let feeders = "id,value,package,x,y,count\n\n\nF1,10k,0603,1,2,many\n";
-    assert!(eh3d_phoenix_pnp::feeders::from_csv(feeders).unwrap_err().contains("row 4:"));
-    let full = eh3d_phoenix_pnp::feeding::from_csv(feeders).unwrap_err().to_string();
+    assert!(eh3d_phoenix_pnp::feeders::from_csv(feeders)
+        .unwrap_err()
+        .contains("row 4:"));
+    let full = eh3d_phoenix_pnp::feeding::from_csv(feeders)
+        .unwrap_err()
+        .to_string();
     assert!(full.contains("row 4:"), "{full}");
     let mut catalog = eh3d_phoenix_pnp::catalog::Catalog::new();
-    let e = catalog.add_packages("package,height_mm\n\n0603,tall\n").unwrap_err().to_string();
+    let e = catalog
+        .add_packages("package,height_mm\n\n0603,tall\n")
+        .unwrap_err()
+        .to_string();
     assert!(e.contains("row 3"), "{e}");
     let e = eh3d_phoenix_pnp::loadsheet::slots_from_csv("id,x,y,max_width_mm\n\nS1,a,2,8\n")
         .unwrap_err()
@@ -104,5 +125,15 @@ fn a_place_of_a_feeder_may_say_its_unit() {
     assert!((f.x - 25.4).abs() < 1e-9 && (f.y - 25.4).abs() < 1e-9);
     let f = &eh3d_phoenix_pnp::feeding::from_csv(text).unwrap()[0].base;
     assert!((f.x - 25.4).abs() < 1e-9 && (f.y - 25.4).abs() < 1e-9);
-    assert!(eh3d_phoenix_pnp::feeding::from_csv("id,value,package,x,y,count\nF1,a,b,9999in,0,1\n").is_err());
+    assert!(
+        eh3d_phoenix_pnp::feeding::from_csv("id,value,package,x,y,count\nF1,a,b,9999in,0,1\n")
+            .is_err()
+    );
+}
+
+#[test]
+fn the_window_tells_the_kind_of_a_table_that_starts_with_the_separator_hint() {
+    use eh3d_phoenix_pnp::gui::workspace::{classify, FileKind};
+    let text = "sep=;\nid;value;package;x;y;count\nF1;10k;0603;1;2;5\n";
+    assert_eq!(classify("feeders.csv", text), Some(FileKind::Feeders));
 }

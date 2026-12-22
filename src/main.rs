@@ -219,7 +219,9 @@ fn feeders_of(text: &str, parts: &[Part], planned: Option<Side>) -> Result<Vec<F
     if let Some(side) = planned {
         let moving = specs.iter().find(|f| {
             matches!(f.kind, FeederKind::Strip { .. } | FeederKind::Tray { .. })
-                && parts.iter().any(|p| p.side == side && p.key() == f.base.key())
+                && parts
+                    .iter()
+                    .any(|p| p.side == side && p.key() == f.base.key())
         });
         if let Some(f) = moving {
             return Err(format!(
