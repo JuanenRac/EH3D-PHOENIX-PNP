@@ -8,7 +8,7 @@
 
 use crate::error::{Code, PnpError};
 use crate::feeders::Feeder;
-use crate::parts::{csv_field, detect_delimiter, read_records, Part, Side};
+use crate::parts::{csv_field, detect_delimiter, read_records_numbered, Part, Side};
 use crate::parts::decimal_points;
 use crate::units::rotate_xy;
 use std::collections::HashMap;
@@ -278,12 +278,14 @@ pub fn from_csv_with(text: &str, default_fill: TrayFill) -> Result<Vec<FeederSpe
         .find(|l| !l.trim().is_empty())
         .ok_or_else(|| bad(1, "the file of feeders is empty".to_string()))?;
     let delim = detect_delimiter(head_line);
-    let mut records = read_records(text, delim)
+    let mut records = read_records_numbered(text, delim)
+        .map_err(|(_, e)| e)
         .map_err(|e| bad(1, e))?
         .into_iter();
     let header: Vec<String> = records
         .next()
         .ok_or_else(|| bad(1, "the file of feeders is empty".to_string()))?
+        .1
         .iter()
         .map(|h| h.to_ascii_lowercase())
         .collect();
@@ -303,8 +305,7 @@ pub fn from_csv_with(text: &str, default_fill: TrayFill) -> Result<Vec<FeederSpe
     let at = |name: &str| header.iter().position(|h| h == name);
     let mut out: Vec<FeederSpec> = Vec::new();
     let mut ids: std::collections::HashSet<String> = std::collections::HashSet::new();
-    for (i, mut f) in records.enumerate() {
-        let row = i + 2;
+    for (row, mut f) in records {
         decimal_points(
             &mut f,
             &header,

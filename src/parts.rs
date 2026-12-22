@@ -624,10 +624,11 @@ fn csv_rows(text: &str, profile: &Profile) -> Result<Parsed, String> {
         .ok_or("the file is empty")?;
     let delim = detect_delimiter(head_line);
     // a row whose first field starts with // is a comment
-    let mut records = read_records(text, delim)?
+    let mut records = read_records_numbered(text, delim)
+        .map_err(|(_, e)| e)?
         .into_iter()
-        .filter(|r| !r.first().is_some_and(|f| f.starts_with("//")));
-    let header = records.next().ok_or("the file is empty")?;
+        .filter(|(_, r)| !r.first().is_some_and(|f| f.starts_with("//")));
+    let (_, header) = records.next().ok_or("the file is empty")?;
     let find = |names: Vec<String>, what: &str| {
         column(&header, &names).ok_or_else(|| format!("the header has no column for the {what}"))
     };
@@ -700,7 +701,7 @@ fn csv_rows(text: &str, profile: &Profile) -> Result<Parsed, String> {
     let mut parts = Vec::new();
     let mut mounted: Vec<bool> = Vec::new();
     let clock = ReadClock::start();
-    for (i, f) in records.enumerate() {
+    for (line, f) in records {
         if parts.len() >= MAX_PARTS {
             return Err(format!("more than {MAX_PARTS} parts"));
         }
@@ -708,9 +709,9 @@ fn csv_rows(text: &str, profile: &Profile) -> Result<Parsed, String> {
         let at = |c: usize| {
             f.get(c)
                 .map(String::as_str)
-                .ok_or_else(|| format!("row {}: it has {} fields", i + 2, f.len()))
+                .ok_or_else(|| format!("row {line}: it has {} fields", f.len()))
         };
-        let row = |e: String| format!("row {}: {e}", i + 2);
+        let row = |e: String| format!("row {line}: {e}");
         let mut part = Part {
             reference: at(c_ref).map_err(row)?.to_string(),
             value: at(c_val).map_err(row)?.to_string(),
@@ -727,7 +728,7 @@ fn csv_rows(text: &str, profile: &Profile) -> Result<Parsed, String> {
             Some((c, fitted_column)) => {
                 let cell = at(c).map_err(row)?;
                 is_mounted(cell, fitted_column, profile).map_err(|e| {
-                    PnpError::new(Code::MountingBad, format!("row {}: {e}", i + 2)).to_string()
+                    PnpError::new(Code::MountingBad, format!("row {line}: {e}")).to_string()
                 })?
             }
             None => true,

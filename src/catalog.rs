@@ -9,7 +9,7 @@
 //! A part on a board whose kind is in neither table is not an error: it is listed as undefined, so a bill of materials with parts that are not described yet can be read and completed later.
 
 use crate::error::{Code, PnpError};
-use crate::parts::{csv_field, detect_delimiter, read_records, Part};
+use crate::parts::{csv_field, detect_delimiter, read_records_numbered, Part};
 use crate::parts::decimal_points;
 use std::collections::{BTreeMap, HashMap};
 
@@ -120,12 +120,14 @@ fn read_table(text: &str, key_cols: &[&str], what: &str) -> Result<Vec<Row>, Pnp
         .find(|l| !l.trim().is_empty())
         .ok_or_else(|| err(format!("the table of {what} is empty")))?;
     let delim = detect_delimiter(head_line);
-    let mut records = read_records(text, delim)
+    let mut records = read_records_numbered(text, delim)
+        .map_err(|(_, e)| e)
         .map_err(|e| err(format!("{what}: {e}")))?
         .into_iter();
     let header: Vec<String> = records
         .next()
         .ok_or_else(|| err(format!("the table of {what} is empty")))?
+        .1
         .iter()
         .map(|h| h.to_ascii_lowercase())
         .collect();
@@ -146,8 +148,7 @@ fn read_table(text: &str, key_cols: &[&str], what: &str) -> Result<Vec<Row>, Pnp
         key_at.push(at(k).ok_or_else(|| err(format!("{what}: the header has no column '{k}'")))?);
     }
     let mut out: Vec<Row> = Vec::new();
-    for (i, mut f) in records.enumerate() {
-        let row = i + 2;
+    for (row, mut f) in records {
         decimal_points(
             &mut f,
             &header,

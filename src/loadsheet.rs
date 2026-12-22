@@ -10,7 +10,7 @@
 use crate::catalog::Catalog;
 use crate::config::MachineConfig;
 use crate::error::{Code, PnpError};
-use crate::parts::{detect_delimiter, read_records, Part, Side};
+use crate::parts::{detect_delimiter, read_records_numbered, Part, Side};
 use crate::parts::decimal_points;
 use std::collections::BTreeMap;
 
@@ -36,12 +36,14 @@ pub fn slots_from_csv(text: &str) -> Result<Vec<Slot>, PnpError> {
         .find(|l| !l.trim().is_empty())
         .ok_or_else(|| bad("the file of slots is empty".to_string()))?;
     let delim = detect_delimiter(head_line);
-    let mut records = read_records(text, delim)
+    let mut records = read_records_numbered(text, delim)
+        .map_err(|(_, e)| e)
         .map_err(&bad)?
         .into_iter();
     let head: Vec<String> = records
         .next()
         .ok_or_else(|| bad("the file of slots is empty".to_string()))?
+        .1
         .iter()
         .map(|h| h.to_ascii_lowercase())
         .collect();
@@ -51,8 +53,7 @@ pub fn slots_from_csv(text: &str) -> Result<Vec<Slot>, PnpError> {
         ));
     }
     let mut out: Vec<Slot> = Vec::new();
-    for (i, mut f) in records.enumerate() {
-        let row = i + 2;
+    for (row, mut f) in records {
         decimal_points(&mut f, &head, &["x", "y", "max_width_mm"], delim);
         if out.len() >= MAX_SLOTS {
             return Err(bad(format!("more than {MAX_SLOTS} slots")));

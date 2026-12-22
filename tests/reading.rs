@@ -52,3 +52,20 @@ fn a_comma_in_a_comma_table_is_not_a_decimal_comma() {
     let text = "ref,val,package,x,y,rot,side\nR1,10k,0603,\"12,5\",1,0,top\n";
     assert!(parse(text).is_err());
 }
+
+#[test]
+fn an_error_names_the_line_of_the_file_past_blank_lines_and_comments() {
+    let text = "// exported\n\nref,val,package,x,y,rot,side\n// a note\nR1,10k,0603,1,2,0,top\n\nR2,10k,0603,oops,2,0,top\n";
+    assert!(parse(text).unwrap_err().contains("row 7:"));
+    let feeders = "id,value,package,x,y,count\n\n\nF1,10k,0603,1,2,many\n";
+    assert!(eh3d_phoenix_pnp::feeders::from_csv(feeders).unwrap_err().contains("row 4:"));
+    let full = eh3d_phoenix_pnp::feeding::from_csv(feeders).unwrap_err().to_string();
+    assert!(full.contains("row 4:"), "{full}");
+    let mut catalog = eh3d_phoenix_pnp::catalog::Catalog::new();
+    let e = catalog.add_packages("package,height_mm\n\n0603,tall\n").unwrap_err().to_string();
+    assert!(e.contains("row 3"), "{e}");
+    let e = eh3d_phoenix_pnp::loadsheet::slots_from_csv("id,x,y,max_width_mm\n\nS1,a,2,8\n")
+        .unwrap_err()
+        .to_string();
+    assert!(e.contains("row 3:"), "{e}");
+}
