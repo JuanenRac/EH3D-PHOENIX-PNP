@@ -4,6 +4,10 @@ All notable changes to this project are documented here.
 
 ## [Unreleased]
 
+### Added
+
+- **A threat model** (`docs/THREAT_MODEL.md`, linked from the README files in the eight languages and listed in the Repository Structure): what the program protects, what it does not trust, the entry points (the input files, the hooks, the link to the server, the queue, the nodes, the general stop key and the reading of reel codes), the controls that stand and what stays open, among it that nothing was tried on a real machine.
+
 ### Changed
 
 - The README now starts with the name and e-mail of the author.

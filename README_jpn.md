@@ -918,6 +918,7 @@ EH3D-PHOENIX-PNP/
 │   ├── REQUIREMENTS.md                          要件の一覧：それぞれの状態、証拠、テスト
 │   ├── SCOPE.md                                 目的、行わないこと、決して判断しないこと
 │   ├── STATUS.md                                存在するもの、足りないもの、未決のこと
+│   ├── THREAT_MODEL.md                          脅威モデル：守るものと信頼しないもの
 │   ├── TRAINING_PLAN.md                         ファイルからジョブまでの6レッスン
 │   ├── tutorials/                               最初のチュートリアル（8言語）
 │   ├── structure.json                           構成図のデータ
@@ -971,6 +972,7 @@ README とテキストは、英語、スペイン語、フランス語、イタ�
 * [スコープ](docs/SCOPE.md)： このプログラムの目的、行わないこと、決して判断しないこと。
 * [要件](docs/REQUIREMENTS.md)： 機能の一覧、それぞれの状態、それを示すテスト。
 * [状況](docs/STATUS.md)： 存在するもの、足りないもの、まだ未決のこと。
+* [脅威モデル](docs/THREAT_MODEL.md)： プログラムが守るもの、信頼しないもの、未解決の点。
 * [まだ対象外](docs/NOT_YET.md)： このバージョンに含めなかった良いアイデア。
 * [設計ガイド](docs/DESIGN_GUIDE.md)：部品実装機が必要とし、プリンターやフライス盤が必要としないもの。
 * [トレーニング計画](docs/TRAINING_PLAN.md)と[最初のチュートリアル](docs/tutorials/TUTORIAL_jpn.md)：6つのレッスン。最初の1つは8言語で書かれています。

@@ -918,6 +918,7 @@ EH3D-PHOENIX-PNP/
 │   ├── REQUIREMENTS.md                          需求登记表：每项的状态、证据和测试
 │   ├── SCOPE.md                                 用途、不做什么以及永远不由它决定的事
 │   ├── STATUS.md                                已有的、缺少的和仍未决定的
+│   ├── THREAT_MODEL.md                          威胁模型：保护什么、不信任什么
 │   ├── TRAINING_PLAN.md                         从文件到作业的六节课
 │   ├── tutorials/                               第一个教程（八种语言）
 │   ├── structure.json                           结构图数据
@@ -971,6 +972,7 @@ README 和文本提供英语、西班牙语、法语、意大利语、德语、�
 * [范围](docs/SCOPE.md)： 程序的用途、不做什么，以及永远不由它决定的事。
 * [需求](docs/REQUIREMENTS.md)： 功能登记表、每项的状态以及证明它的测试。
 * [状态](docs/STATUS.md)： 已有的、缺少的和仍未决定的。
+* [威胁模型](docs/THREAT_MODEL.md)： 程序保护什么、不信任什么以及仍未解决的问题。
 * [暂不包含](docs/NOT_YET.md)： 本版本暂不包含的好想法。
 * [设计指南](docs/DESIGN_GUIDE.md)：贴片机需要而打印机和铣床不需要的东西。
 * [培训计划](docs/TRAINING_PLAN.md)和[第一个教程](docs/tutorials/TUTORIAL_zho.md)：六节课；第一节有八种语言的版本。

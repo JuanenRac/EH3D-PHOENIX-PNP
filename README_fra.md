@@ -918,6 +918,7 @@ EH3D-PHOENIX-PNP/
 │   ├── REQUIREMENTS.md                          le registre des exigences : état, preuve et test de chacune
 │   ├── SCOPE.md                                 à quoi il sert, ce qu'il ne fera pas et ce qu'il ne décide jamais
 │   ├── STATUS.md                                ce qui existe, ce qui manque et ce qui reste ouvert
+│   ├── THREAT_MODEL.md                          le modèle de menaces : ce qui est protégé, ce dont on se méfie
 │   ├── TRAINING_PLAN.md                         six leçons, des fichiers au travail
 │   ├── tutorials/                               le premier tutoriel en huit langues
 │   ├── structure.json                           données de l'image de Structure
@@ -971,6 +972,7 @@ Le README et les textes existent en anglais, espagnol, français, italien, allem
 * [Périmètre](docs/SCOPE.md): à quoi sert le programme, ce qu'il ne fera pas et ce qu'il ne décide jamais.
 * [Exigences](docs/REQUIREMENTS.md): le registre des capacités, l'état de chacune et le test qui la montre.
 * [État](docs/STATUS.md): ce qui existe, ce qui manque et ce qui reste ouvert.
+* [Modèle de menaces](docs/THREAT_MODEL.md) : ce que le programme protège, ce dont il se méfie et ce qui reste ouvert.
 * [Pas encore](docs/NOT_YET.md): de bonnes idées laissées de côté dans cette version.
 * [Guide de conception](docs/DESIGN_GUIDE.md) : ce qu'une machine à placer des pièces demande et qu'une imprimante ou une fraiseuse ne demandent pas.
 * [Plan de formation](docs/TRAINING_PLAN.md) et [premier tutoriel](docs/tutorials/TUTORIAL_fra.md) : six leçons ; la première est écrite dans les huit langues.
