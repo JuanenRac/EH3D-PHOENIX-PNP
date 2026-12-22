@@ -35,6 +35,8 @@ pub struct Stats {
     pub values: usize,
     /// By number of parts, the most first; the same number by name.
     pub packages: Vec<PackageCount>,
+    /// The values of one package that are written in more than one way (`4k7` and `4.7k`): each needs its own feeder until the table says them alike.
+    pub written_apart: Vec<(String, Vec<String>)>,
     /// The corners of the box that holds the centres of the parts, `None` for an empty table.
     pub corners: Option<((f64, f64), (f64, f64))>,
 }
@@ -78,7 +80,25 @@ pub fn stats(parts: &[Part], not_mounted: usize) -> Stats {
             .cmp(&a.count)
             .then_with(|| a.package.to_lowercase().cmp(&b.package.to_lowercase()))
     });
+    let mut written: BTreeMap<(String, String), (String, BTreeMap<String, String>)> =
+        BTreeMap::new();
+    for p in parts {
+        let package = p.package.trim();
+        let value = p.value.trim();
+        written
+            .entry((package.to_ascii_lowercase(), crate::bom::normalize_value(value)))
+            .or_insert_with(|| (package.to_string(), BTreeMap::new()))
+            .1
+            .entry(value.to_ascii_lowercase())
+            .or_insert_with(|| value.to_string());
+    }
+    let written_apart = written
+        .into_values()
+        .filter(|(_, spellings)| spellings.len() > 1)
+        .map(|(package, spellings)| (package, spellings.into_values().collect()))
+        .collect();
     Stats {
+        written_apart,
         total: parts.len(),
         top,
         bottom,
@@ -111,6 +131,12 @@ impl Stats {
             out.push_str(&format!(
                 "package {}: {} parts, {} values\n",
                 p.package, p.count, p.values
+            ));
+        }
+        for (package, spellings) in &self.written_apart {
+            out.push_str(&format!(
+                "the same value written in more than one way in {package}: {}\n",
+                spellings.join(", ")
             ));
         }
         out

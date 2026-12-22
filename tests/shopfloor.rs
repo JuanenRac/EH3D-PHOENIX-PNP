@@ -125,3 +125,15 @@ fn a_feeder_with_the_value_written_another_way_is_pointed_at() {
     let _ = std::fs::remove_dir_all(dir);
     let _ = std::fs::remove_dir_all(other);
 }
+
+#[test]
+fn board_stats_lists_the_values_written_in_two_ways() {
+    let (dir, parts) = file(
+        "apart.csv",
+        "ref,val,package,x,y,rot,side\nR1,4k7,0603,1,2,0,top\nR2,4.7K,0603,5,2,0,top\nR3,10k,0603,9,2,0,top\n",
+    );
+    let out = text(&run(&["board-stats", &parts]).stdout);
+    assert!(out.contains("more than one way in 0603: 4.7K, 4k7"), "{out}");
+    assert!(!out.contains("10k,"), "{out}");
+    let _ = std::fs::remove_dir_all(dir);
+}

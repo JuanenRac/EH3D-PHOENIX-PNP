@@ -22,6 +22,8 @@ All notable changes to this project are documented here.
 
 ### Added
 
+- **`board-stats` lists the values written in more than one way:** `4k7` and `4.7K` of one package are two kinds for the feeders; each such group is now listed. One test.
+
 - **A feeder that holds the value written another way is pointed at:** when a part has no feeder and one of the same package holds `4.7k` for a part of `4k7`, `check` and `plan` name it, so the table is corrected instead of a second reel loaded. It is still not used until the two say the same. One test.
 
 - **A command written wrong is answered with the nearest one:** `preflght` says `did you mean preflight?`. A name that is near none gets the same error as before, and the exit code stays 2. One test.
