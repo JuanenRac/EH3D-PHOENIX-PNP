@@ -105,3 +105,13 @@ fn the_help_of_one_command_is_shown_alone() {
     assert!(shared.contains("OPTIONS of schedule"), "{shared}");
     assert_eq!(run(&["help", "nothing-like-it"]).status.code(), Some(2));
 }
+
+#[test]
+fn a_command_written_wrong_is_answered_with_the_nearest_one() {
+    for (typed, meant) in [("preflght", "preflight"), ("simulat", "simulate"), ("feeder-ref", "feeder-refill")] {
+        let out = run(&[typed]);
+        assert_eq!(out.status.code(), Some(2));
+        assert!(text(&out.stderr).contains(&format!("did you mean {meant}?")), "{}", text(&out.stderr));
+    }
+    assert!(!text(&run(&["zzzzzzzz"]).stderr).contains("did you mean"));
+}

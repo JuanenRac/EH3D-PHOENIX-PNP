@@ -22,6 +22,8 @@ All notable changes to this project are documented here.
 
 ### Added
 
+- **A command written wrong is answered with the nearest one:** `preflght` says `did you mean preflight?`. A name that is near none gets the same error as before, and the exit code stays 2. One test.
+
 - **The help of one command:** `phoenix-pnp help COMMAND` and `COMMAND --help` print the lines of that command (with the shared options when it takes them) instead of the whole help; `--help` after a command was answered with `unknown option`. One test.
 
 - **A part with no feeder is told with its value and package:** `check` and `plan` wrote `no feeder for U7` only; they now add `(LM358, SOIC-8)`, which is what has to be loaded. One test.

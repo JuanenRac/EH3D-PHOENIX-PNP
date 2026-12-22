@@ -279,8 +279,19 @@ fn help_of(name: &str) -> Result<(), String> {
     Ok(())
 }
 
+/// The error of a command that does not exist, with the nearest name when one is close: a letter or two away, or the start of it.
 fn unknown_command(name: &str) -> String {
-    format!("{name}: unknown command (see help)")
+    let near = command_names()
+        .filter_map(|known| {
+            let starts = name.len() >= 4 && known.starts_with(name);
+            let away = eh3d_phoenix_pnp::footcheck::distance(name, known);
+            (starts || away <= 2.min(name.len() / 3)).then_some((away, known))
+        })
+        .min();
+    match near {
+        Some((_, known)) => format!("{name}: unknown command (see help); did you mean {known}?"),
+        None => format!("{name}: unknown command (see help)"),
+    }
 }
 
 fn run(mut args: Vec<String>) -> Result<(), String> {
