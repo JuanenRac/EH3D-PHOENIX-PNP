@@ -27,6 +27,8 @@ pub struct StockLine {
     pub feeders: Vec<String>,
     /// The parts in those feeders.
     pub available: u64,
+    /// The feeders that hold this kind and are switched off, each with the parts it holds.
+    pub switched_off: Vec<(String, u64)>,
     /// The parts that the boards need.
     pub needed: u64,
     /// The parts that are missing (0 when there are enough).
@@ -70,6 +72,7 @@ pub fn stock_plan(
                 per_board: 0,
                 feeders: Vec::new(),
                 available: 0,
+                switched_off: Vec::new(),
                 needed: 0,
                 short: 0,
                 boards_covered: 0,
@@ -82,8 +85,15 @@ pub fn stock_plan(
             line.feeders.push(f.base.id.clone());
         }
     }
+    for f in feeders.iter().filter(|f| !f.enabled && f.base.count > 0) {
+        if let Some(line) = kinds.get_mut(&f.base.key()) {
+            line.switched_off
+                .push((f.base.id.clone(), u64::from(f.base.count)));
+        }
+    }
     let mut lines: Vec<StockLine> = kinds.into_values().collect();
     for l in &mut lines {
+        l.switched_off.sort();
         l.feeders.sort();
         l.needed = l.per_board as u64 * boards as u64;
         l.short = l.needed.saturating_sub(l.available);
@@ -129,8 +139,18 @@ impl StockPlan {
             } else {
                 format!("{} in {}", l.available, l.feeders.join(", "))
             };
+            let off: Vec<String> = l
+                .switched_off
+                .iter()
+                .map(|(id, n)| format!("{id} with {n}"))
+                .collect();
+            let off = if off.is_empty() {
+                String::new()
+            } else {
+                format!(" (switched off: {})", off.join(", "))
+            };
             out.push_str(&format!(
-                "{} / {}: {} needed ({} per board), {held}, {} short; the feeders serve {} boards\n",
+                "{} / {}: {} needed ({} per board), {held}, {} short; the feeders serve {} boards{off}\n",
                 l.value, l.package, l.needed, l.per_board, l.short, l.boards_covered
             ));
         }

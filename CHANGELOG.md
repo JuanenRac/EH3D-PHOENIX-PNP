@@ -22,6 +22,8 @@ All notable changes to this project are documented here.
 
 ### Added
 
+- **`stock` says when a part that falls short is in a feeder that is switched off:** the line of the kind names it with the parts it holds, instead of only saying that no feeder holds it. One test.
+
 - **`loadsheet --boards N` for a run of several boards:** the counts of the sheet and of the table of feeders it writes are those of N boards (1 by default), not always of one. One test.
 
 - **`board-stats` lists the values written in more than one way:** `4k7` and `4.7K` of one package are two kinds for the feeders; each such group is now listed. One test.

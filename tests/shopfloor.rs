@@ -152,3 +152,14 @@ fn the_load_sheet_counts_the_parts_of_several_boards() {
     let _ = std::fs::remove_dir_all(dir);
     let _ = std::fs::remove_dir_all(other);
 }
+
+#[test]
+fn stock_names_the_feeders_that_are_switched_off() {
+    let (dir, parts) = file("off.csv", "ref,val,package,x,y,rot,side\nR1,10k,0603,1,2,0,top\n");
+    let (other, feeders) = file("off_f.csv", "id,value,package,x,y,count,enabled\nF9,10k,0603,1,2,40,no\n");
+    let out = run(&["stock", &parts, &feeders]);
+    assert_eq!(out.status.code(), Some(1));
+    assert!(text(&out.stdout).contains("(switched off: F9 with 40)"), "{}", text(&out.stdout));
+    let _ = std::fs::remove_dir_all(dir);
+    let _ = std::fs::remove_dir_all(other);
+}
