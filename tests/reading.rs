@@ -96,3 +96,13 @@ fn a_header_after_the_preamble_of_a_program_is_found_and_its_unit_used() {
     assert!((parts[0].x - 25.4).abs() < 1e-9 && (parts[0].y - 2.54).abs() < 1e-9);
     assert_eq!(parts[1].x, 5.0);
 }
+
+#[test]
+fn a_place_of_a_feeder_may_say_its_unit() {
+    let text = "id,value,package,x,y,count\nF1,10k,0603,1000mil,1in,5\n";
+    let f = &eh3d_phoenix_pnp::feeders::from_csv(text).unwrap()[0];
+    assert!((f.x - 25.4).abs() < 1e-9 && (f.y - 25.4).abs() < 1e-9);
+    let f = &eh3d_phoenix_pnp::feeding::from_csv(text).unwrap()[0].base;
+    assert!((f.x - 25.4).abs() < 1e-9 && (f.y - 25.4).abs() < 1e-9);
+    assert!(eh3d_phoenix_pnp::feeding::from_csv("id,value,package,x,y,count\nF1,a,b,9999in,0,1\n").is_err());
+}

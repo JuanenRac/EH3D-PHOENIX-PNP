@@ -18,6 +18,8 @@ All notable changes to this project are documented here.
 
 ### Added
 
+- **The places of the feeders may say their unit:** `1000mil`, `1in` or `12.5mm` in the columns `x` and `y` of a table of feeders, as the position table already took them; a number with no unit is in millimetres as before. One test.
+
 - **The position file of a program that writes a title above the table is read as it is:** when the header is not the first line it is looked for in the first 30 (a title, the path, the variant, a ruler), and a line `Units used: mil` (or `mm`, `inch`) gives the unit of the columns that name none; the rows keep their line numbers. Tried with a file written by hand in the shape of the Altium report, not with a file from that program. One test.
 
 - **Decimal commas are read in tables separated by semicolons or tabs:** `12,5` and `-3,25mm`, as a spreadsheet of many countries saves them, are read in the places and angles of the position table and in the numbers of the feeders, the slots and the packages and parts tables. A table separated by commas is read as before (a quoted `"12,5"` there is still refused). Two tests.

@@ -9,7 +9,7 @@
 use crate::error::{Code, PnpError};
 use crate::feeders::Feeder;
 use crate::parts::{csv_field, detect_delimiter, read_records_numbered, Part, Side};
-use crate::parts::decimal_points;
+use crate::parts::{decimal_points, length_with};
 use crate::units::rotate_xy;
 use std::collections::HashMap;
 
@@ -250,6 +250,11 @@ fn bad(row: usize, message: String) -> PnpError {
     PnpError::new(Code::FeederBadRow, format!("feeder row {row}: {message}"))
 }
 
+/// A place in millimetres, or with its unit (`492mil`, `0.5in`, `12mm`).
+fn place(row: usize, name: &str, cell: &str) -> Result<f64, PnpError> {
+    length_with(cell, 1.0).map_err(|e| bad(row, format!("{name}: {e}")))
+}
+
 fn number(row: usize, name: &str, cell: &str, lo: f64, hi: f64) -> Result<f64, PnpError> {
     let v: f64 = cell
         .parse()
@@ -340,8 +345,8 @@ pub fn from_csv_with(text: &str, default_fill: TrayFill) -> Result<Vec<FeederSpe
             id: id.to_string(),
             value: cell("value").to_string(),
             package: cell("package").to_string(),
-            x: number(row, "x", cell("x"), -10_000.0, 10_000.0)?,
-            y: number(row, "y", cell("y"), -10_000.0, 10_000.0)?,
+            x: place(row, "x", cell("x"))?,
+            y: place(row, "y", cell("y"))?,
             count,
         };
         let priority = match cell("priority").to_ascii_lowercase().as_str() {
