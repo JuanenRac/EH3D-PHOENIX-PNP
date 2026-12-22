@@ -6,6 +6,8 @@ All notable changes to this project are documented here.
 
 ### Fixed
 
+- **The line `sep=;` of a spreadsheet is not taken for the header:** a CSV that starts with the hint of its delimiter (`sep=,`, `sep=;` or a tab) was refused because the header had no known columns; the line is now skipped by every table. One test.
+
 - **A hook that leaves a child behind no longer holds the job up (hooks are off by default):** after the time limit (or after a normal end) the job waited for the threads that read the output of the program until every process that had inherited the pipe closed it, so a batch file or a script that left a background process kept the step waiting after `hooks_timeout_s` had passed. The job now gives the readers 1.5 seconds, keeps what they had read and goes on; the program itself is still stopped at the limit (a process it started is not stopped). One new test.
 
 ### Added
