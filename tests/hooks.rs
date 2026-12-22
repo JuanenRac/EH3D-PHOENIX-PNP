@@ -427,6 +427,25 @@ fn a_program_that_takes_too_long_is_stopped() {
     let _ = std::fs::remove_dir_all(&dir);
 }
 
+#[cfg(unix)]
+#[test]
+fn a_program_that_leaves_a_child_with_its_pipe_does_not_hold_the_job_up() {
+    let dir = scratch("grandchild");
+    // the program ends at once and leaves a sleep that keeps the output open for half a minute
+    write_script(
+        &dir.join("leaver"),
+        "#!/bin/sh\necho said\nsleep 30 &\nexit 0\n",
+    );
+    let started = std::time::Instant::now();
+    let outcome = run_call(&dir, &call("leaver", &[]), 5.0);
+    assert!(started.elapsed().as_secs_f64() < 10.0, "{outcome:?}");
+    match outcome {
+        Outcome::Ran { code: 0, output } => assert!(output.contains("said"), "{output}"),
+        other => panic!("{other:?}"),
+    }
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
 // Linux does not start a program while its file is open for writing ("Text file busy"). The other tests of this file meet that by chance: the copy of one is still open in a child that
 // another started. Here the file is held open on purpose.
 #[cfg(target_os = "linux")]

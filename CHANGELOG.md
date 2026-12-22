@@ -4,6 +4,10 @@ All notable changes to this project are documented here.
 
 ## [Unreleased]
 
+### Fixed
+
+- **A hook that leaves a child behind no longer holds the job up (hooks are off by default):** after the time limit (or after a normal end) the job waited for the threads that read the output of the program until every process that had inherited the pipe closed it, so a batch file or a script that left a background process kept the step waiting after `hooks_timeout_s` had passed. The job now gives the readers 1.5 seconds, keeps what they had read and goes on; the program itself is still stopped at the limit (a process it started is not stopped). One new test.
+
 ### Added
 
 - **A threat model** (`docs/THREAT_MODEL.md`, linked from the README files in the eight languages and listed in the Repository Structure): what the program protects, what it does not trust, the entry points (the input files, the hooks, the link to the server, the queue, the nodes, the general stop key and the reading of reel codes), the controls that stand and what stays open, among it that nothing was tried on a real machine.

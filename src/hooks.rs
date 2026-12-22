@@ -480,6 +480,9 @@ pub fn run_call(folder: &Path, call: &Call, timeout_s: f64) -> Outcome {
     run_call_with(folder, call, timeout_s, None)
 }
 
+/// How long the job waits for the text of a program after the program ended or was stopped.
+const READER_GRACE: Duration = Duration::from_millis(1500);
+
 /// As `run_call`, and writes `payload` (cut to `MAX_PAYLOAD` bytes) and a line end to the standard input of the program, on a thread of its own, so that a program that never reads it does
 /// not hold the job up: the pipe is closed when the program ends or is stopped.
 pub fn run_call_with(folder: &Path, call: &Call, timeout_s: f64, payload: Option<&str>) -> Outcome {
@@ -517,23 +520,29 @@ pub fn run_call_with(folder: &Path, call: &Call, timeout_s: f64, payload: Option
         });
     }
     // what it prints is read on threads, so that a program that prints a lot cannot fill the pipe and wait for ever
-    let reader = |pipe: Option<Box<dyn std::io::Read + Send>>| {
-        std::thread::spawn(move || {
-            let mut kept: Vec<u8> = Vec::new();
-            if let Some(mut p) = pipe {
-                let mut buf = [0u8; 1024];
-                while let Ok(n) = p.read(&mut buf) {
-                    if n == 0 {
-                        break;
-                    }
-                    if kept.len() <= MAX_OUTPUT {
-                        kept.extend_from_slice(&buf[..n]);
+    // the text is kept where the job can read it even when the thread does not come back: a child of the program (a grandchild of the job) may keep the pipe open
+    type Kept = std::sync::Arc<std::sync::Mutex<Vec<u8>>>;
+    let reader =
+        |pipe: Option<Box<dyn std::io::Read + Send>>| -> (std::thread::JoinHandle<()>, Kept) {
+            let kept: Kept = Kept::default();
+            let mine = kept.clone();
+            let handle = std::thread::spawn(move || {
+                if let Some(mut p) = pipe {
+                    let mut buf = [0u8; 1024];
+                    while let Ok(n) = p.read(&mut buf) {
+                        if n == 0 {
+                            break;
+                        }
+                        if let Ok(mut k) = mine.lock() {
+                            if k.len() <= MAX_OUTPUT {
+                                k.extend_from_slice(&buf[..n]);
+                            }
+                        }
                     }
                 }
-            }
-            kept
-        })
-    };
+            });
+            (handle, kept)
+        };
     let out = reader(
         child
             .stdout
@@ -561,8 +570,13 @@ pub fn run_call_with(folder: &Path, call: &Call, timeout_s: f64, payload: Option
         }
         std::thread::sleep(Duration::from_millis(10));
     };
-    let mut printed = out.join().unwrap_or_default();
-    printed.extend(err.join().unwrap_or_default());
+    // the readers are given a moment to finish; a pipe that a grandchild keeps open is left behind and the job goes on with what was read
+    let grace = Instant::now();
+    while grace.elapsed() < READER_GRACE && !(out.0.is_finished() && err.0.is_finished()) {
+        std::thread::sleep(Duration::from_millis(5));
+    }
+    let mut printed = out.1.lock().map(|k| k.clone()).unwrap_or_default();
+    printed.extend(err.1.lock().map(|k| k.clone()).unwrap_or_default());
     match status {
         Some(s) => Outcome::Ran {
             code: s.code().unwrap_or(-1),
