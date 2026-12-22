@@ -6,6 +6,8 @@ All notable changes to this project are documented here.
 
 ### Fixed
 
+- **The bill of materials checks know that `4k7` and `4.7k` are one value, and that `1M` and `1m` are not:** `bom-check`, `bom-feeders`, `bom-merge`, `bom-cost`, `variant-build` and the assembly house files compared values as text: `4k7` and `4.7k`, `100R` and `100` or `0.1uF` and `100nF` were told apart, and `1M` (mega) and `1m` (milli) were taken for the same. A part number such as `1N4148` is left as it is. One test.
+
 - **Column names with underscores are understood:** `Ref_Des`, `pos_x`, `Center_X` or `Part_Value` were not found and the table was refused for a missing column; an underscore now counts as a space. One test.
 
 - **Angles with their unit and the layer words of some programs are read everywhere:** `90deg`, `-90°`, `top_layer` and `bottom_layer` were understood by `import-centroid` only; the position table that every other command and the window read takes them too. One test.

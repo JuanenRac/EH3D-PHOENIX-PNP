@@ -137,13 +137,103 @@ impl Bom {
     }
 }
 
-/// A value without the writing that does not change it: lower case, no spaces, `ohm` and the omega sign dropped, the micro sign written `u`.
+/// A value without the writing that does not change it: lower case, no spaces, `ohm` and the omega sign dropped, the micro sign written `u`. A value in engineering notation is
+/// written in one way, so that `4k7` and `4.7k`, `100R` and `100`, `0.1uF` and `100nF` are the same; a capital `M` is mega (`meg`) and a small `m` is milli (in hertz both are mega).
 pub fn normalize_value(text: &str) -> String {
-    text.to_lowercase()
-        .replace("ohms", "")
-        .replace("ohm", "")
+    let plain = text
         .replace(['ω', 'Ω', ' ', '\u{a0}'], "")
-        .replace(['µ', 'μ'], "u")
+        .replace(['µ', 'μ'], "u");
+    let mut bare = plain.clone();
+    for word in ["ohms", "ohm"] {
+        // the word in any case
+        while let Some(at) = bare.to_ascii_lowercase().find(word) {
+            bare.replace_range(at..at + word.len(), "");
+        }
+    }
+    engineering(&bare).unwrap_or_else(|| bare.to_lowercase())
+}
+
+/// The one writing of a value such as `4k7`, `0.1uF`, `1M5` or `100R`; `None` for anything else (a part number such as `1N4148` is left as it is).
+fn engineering(text: &str) -> Option<String> {
+    let digits = |s: &str| s.len() - s.trim_start_matches(|c: char| c.is_ascii_digit()).len();
+    let whole = digits(text);
+    if whole == 0 {
+        return None;
+    }
+    let mut end = whole;
+    if text[end..].starts_with('.') {
+        let after = digits(&text[end + 1..]);
+        if after == 0 {
+            return None;
+        }
+        end += 1 + after;
+    }
+    let had_point = end > whole;
+    let number = &text[..end];
+    let rest = &text[end..];
+    let lower = rest.to_ascii_lowercase();
+    let (letter, mut exponent, used) = if lower.starts_with("meg") {
+        ('M', 6, 3)
+    } else {
+        let first = rest.chars().next()?;
+        let exponent = match first {
+            'p' | 'P' => -12,
+            'n' | 'N' => -9,
+            'u' | 'U' => -6,
+            'm' => -3,
+            'r' | 'R' => 0,
+            'k' | 'K' => 3,
+            'M' => 6,
+            'g' | 'G' => 9,
+            _ => return None,
+        };
+        (first, exponent, 1)
+    };
+    let mut tail = &rest[used..];
+    // the letter in the place of the point: `4k7`, `4R7`, `1n5` (one or two digits, so that a part number is not taken for a value)
+    let after = digits(tail);
+    let mut value: f64 = if after > 0 {
+        if had_point || after > 2 {
+            return None;
+        }
+        format!("{number}.{}", &tail[..after]).parse().ok()?
+    } else {
+        number.parse().ok()?
+    };
+    tail = &tail[after..];
+    let unit = tail.to_ascii_lowercase();
+    if !matches!(unit.as_str(), "" | "f" | "h" | "v" | "a" | "w" | "hz") {
+        return None;
+    }
+    if letter == 'm' && unit == "hz" {
+        exponent = 6;
+    }
+    if value > 0.0 {
+        // the prefix that leaves from 1 up to 1000 in front
+        let mut scaled = exponent + (value.log10().floor() as i32).div_euclid(3) * 3;
+        scaled = scaled.clamp(-12, 9);
+        value *= 10f64.powi(exponent - scaled);
+        exponent = scaled;
+        if value >= 999.9999995 && exponent < 9 {
+            value /= 1000.0;
+            exponent += 3;
+        }
+    }
+    let prefix = match exponent {
+        -12 => "p",
+        -9 => "n",
+        -6 => "u",
+        -3 => "m",
+        3 => "k",
+        6 => "meg",
+        9 => "g",
+        _ => "",
+    };
+    let mut shown = format!("{value:.6}");
+    if shown.contains('.') {
+        shown = shown.trim_end_matches('0').trim_end_matches('.').to_string();
+    }
+    Some(format!("{shown}{prefix}{unit}"))
 }
 
 /// What the check found; every list is sorted.

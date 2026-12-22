@@ -149,6 +149,28 @@ fn the_value_is_normalized() {
 }
 
 #[test]
+fn a_value_in_engineering_notation_has_one_writing() {
+    for (a, b) in [
+        ("4k7", "4.7k"),
+        ("4R7", "4.7 Ohm"),
+        ("100R", "100"),
+        ("0.1uF", "100nF"),
+        ("1000n", "1u"),
+        ("1M5", "1.5Meg"),
+        ("2200 pF", "2.2nF"),
+        ("16MHz", "16mhz"),
+    ] {
+        assert_eq!(normalize_value(a), normalize_value(b), "{a} {b}");
+    }
+    assert_ne!(normalize_value("1M"), normalize_value("1m"));
+    assert_ne!(normalize_value("10k"), normalize_value("1k"));
+    // a part number is not a value
+    assert_eq!(normalize_value("1N4148"), "1n4148");
+    assert_eq!(normalize_value("2N7002"), "2n7002");
+    assert_eq!(normalize_value("0402"), "0402");
+}
+
+#[test]
 fn the_quantity_of_a_row_must_be_the_number_of_its_references() {
     let board = parsed(BOARD);
     let report = compare(
