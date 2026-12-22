@@ -6,6 +6,8 @@ All notable changes to this project are documented here.
 
 ### Fixed
 
+- **`check` and `plan` read the same table of feeders as the other commands:** they took only the six columns `id,value,package,x,y,count` in that order and refused the table that `feeder-refill`, `feeder-slots` or the window write. Every column is now read: a feeder that is switched off is left out, the higher priority is used first, and `plan`, which picks each feeder at one place, refuses a strip or a tray that holds a part and says to use `schedule`. One test.
+
 - **The bill of materials checks know that `4k7` and `4.7k` are one value, and that `1M` and `1m` are not:** `bom-check`, `bom-feeders`, `bom-merge`, `bom-cost`, `variant-build` and the assembly house files compared values as text: `4k7` and `4.7k`, `100R` and `100` or `0.1uF` and `100nF` were told apart, and `1M` (mega) and `1m` (milli) were taken for the same. A part number such as `1N4148` is left as it is. One test.
 
 - **Column names with underscores are understood:** `Ref_Des`, `pos_x`, `Center_X` or `Part_Value` were not found and the table was refused for a missing column; an underscore now counts as a space. One test.

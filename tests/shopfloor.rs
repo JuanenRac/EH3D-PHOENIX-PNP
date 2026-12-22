@@ -68,3 +68,26 @@ fn a_part_with_no_feeder_is_named_with_its_value_and_package() {
     let _ = std::fs::remove_dir_all(dir);
     let _ = std::fs::remove_dir_all(other);
 }
+
+#[test]
+fn check_and_plan_read_the_full_table_of_feeders() {
+    let (dir, parts) = file("full.csv", "ref,val,package,x,y,rot,side\nR1,10k,0603,1,2,0,top\n");
+    let head = "id,value,package,x,y,count,priority,kind,enabled,pitch\n";
+    let (other, feeders) = file(
+        "full_f.csv",
+        &format!("{head}OFF,10k,0603,1,2,5,high,tape,no,\nLOW,10k,0603,1,2,5,low,tape,yes,\nHIGH,10k,0603,3,4,5,high,tube,yes,\n"),
+    );
+    assert!(run(&["check", &parts, &feeders]).status.success());
+    let plan = dir.join("plan.json").to_string_lossy().into_owned();
+    let out = run(&["plan", &parts, &feeders, &plan]);
+    assert!(out.status.success(), "{}", text(&out.stderr));
+    let written = std::fs::read_to_string(&plan).unwrap();
+    assert!(written.contains("\"HIGH\""), "{written}");
+    let (strips, strip) = file("strip_f.csv", &format!("{head}S1,10k,0603,1,2,5,,strip,yes,4\n"));
+    assert!(run(&["check", &parts, &strip]).status.success());
+    let out = run(&["plan", &parts, &strip, &plan]);
+    assert!(text(&out.stderr).contains("use schedule"), "{}", text(&out.stderr));
+    for d in [dir, other, strips] {
+        let _ = std::fs::remove_dir_all(d);
+    }
+}

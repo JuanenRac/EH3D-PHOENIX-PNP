@@ -26,7 +26,8 @@ mod commands;
 
 use cli_args::{finish, flag, num, switch};
 use eh3d_phoenix_pnp::config::MachineConfig;
-use eh3d_phoenix_pnp::feeders::{assign, assign_side, from_csv as feeders_csv};
+use eh3d_phoenix_pnp::feeders::{assign, assign_side, Feeder};
+use eh3d_phoenix_pnp::feeding::{self, FeederKind};
 use eh3d_phoenix_pnp::parts::{parse_all, Part, Profile, Side};
 use eh3d_phoenix_pnp::plan::{plan, Settings};
 use std::env;
@@ -206,6 +207,28 @@ fn read_parts(path: &str) -> Result<Vec<Part>, String> {
     Ok(parsed.parts)
 }
 
+/// The feeders of `check` and `plan`, from a table with any of the columns the other commands write. A feeder that is switched off is left out and the ones of higher priority come
+/// first. `plan` picks each feeder at one place, so it refuses a strip or a tray that holds a part of the side it plans.
+fn feeders_of(text: &str, parts: &[Part], planned: Option<Side>) -> Result<Vec<Feeder>, String> {
+    let mut specs = feeding::from_csv(text).map_err(|e| e.to_string())?;
+    specs.retain(|f| f.enabled);
+    specs.sort_by_key(|f| -f.priority);
+    if let Some(side) = planned {
+        let moving = specs.iter().find(|f| {
+            matches!(f.kind, FeederKind::Strip { .. } | FeederKind::Tray { .. })
+                && parts.iter().any(|p| p.side == side && p.key() == f.base.key())
+        });
+        if let Some(f) = moving {
+            return Err(format!(
+                "the feeder {} is a {}, whose pick place moves: use schedule, which follows it",
+                f.base.id,
+                f.kind.name()
+            ));
+        }
+    }
+    Ok(specs.into_iter().map(|f| f.base).collect())
+}
+
 /// Opens the window with the files named. Without the window in this build, no command shows the help and `gui` says why it cannot open.
 #[cfg(feature = "gui")]
 fn open_window(files: &[String]) -> Result<(), String> {
@@ -290,7 +313,7 @@ fn run(mut args: Vec<String>) -> Result<(), String> {
             }
             finish(&args, if cmd == "check" { 2 } else { 3 })?;
             let parts = read_parts(&args[0])?;
-            let feeders = feeders_csv(&read(&args[1])?)?;
+            let feeders = feeders_of(&read(&args[1])?, &parts, (cmd == "plan").then_some(s.side))?;
             // a plan is for one side: the other side's parts neither need feeders nor use them up
             let a = if cmd == "plan" {
                 assign_side(&parts, &feeders, Some(s.side))
