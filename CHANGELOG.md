@@ -18,6 +18,8 @@ All notable changes to this project are documented here.
 
 ### Added
 
+- **The position file of a program that writes a title above the table is read as it is:** when the header is not the first line it is looked for in the first 30 (a title, the path, the variant, a ruler), and a line `Units used: mil` (or `mm`, `inch`) gives the unit of the columns that name none; the rows keep their line numbers. Tried with a file written by hand in the shape of the Altium report, not with a file from that program. One test.
+
 - **Decimal commas are read in tables separated by semicolons or tabs:** `12,5` and `-3,25mm`, as a spreadsheet of many countries saves them, are read in the places and angles of the position table and in the numbers of the feeders, the slots and the packages and parts tables. A table separated by commas is read as before (a quoted `"12,5"` there is still refused). Two tests.
 
 - **Tables separated by tabs are read:** the position table, the feeders, the packages, the parts and every other table tell a tab from a comma or a semicolon by their header row (as a spreadsheet saves a text file separated by tabs), and a delimiter inside a quoted name is no longer counted. Tests in `tests/reading.rs`.

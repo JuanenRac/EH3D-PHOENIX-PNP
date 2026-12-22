@@ -85,3 +85,14 @@ fn a_header_with_underscores_is_understood() {
     assert_eq!((part.reference.as_str(), part.x), ("R1", 1.0));
     assert!((part.y - 2.54).abs() < 1e-9);
 }
+
+#[test]
+fn a_header_after_the_preamble_of_a_program_is_found_and_its_unit_used() {
+    let text = "Altium Designer Pick and Place Locations\nC:\\boards\\demo.PcbDoc\n\n========\nUnits used: mil\n\n\"Designator\",\"Comment\",\"Layer\",\"Footprint\",\"Center-X\",\"Center-Y\",\"Rotation\"\n\"R1\",\"10k\",\"TopLayer\",\"0603\",\"1000\",\"100\",\"90\"\n\"R2\",\"10k\",\"BottomLayer\",\"0603\",\"bad\",\"100\",\"0\"\n";
+    let error = parse(text).unwrap_err();
+    assert!(error.contains("row 9:"), "{error}");
+    let good = text.replace("\"bad\"", "\"5mm\"");
+    let parts = parse(&good).unwrap();
+    assert!((parts[0].x - 25.4).abs() < 1e-9 && (parts[0].y - 2.54).abs() < 1e-9);
+    assert_eq!(parts[1].x, 5.0);
+}

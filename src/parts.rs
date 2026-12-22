@@ -626,8 +626,46 @@ fn csv_parsed(text: &str, profile: &Profile) -> Result<Parsed, String> {
     csv_rows(text, profile).map_err(coded)
 }
 
+/// The most lines a program may write above the header of its position file.
+const MAX_PREAMBLE_LINES: usize = 30;
+
+/// Where the header of the positions is when a program writes some lines above it (the title, the date, the variant, the units, a ruler): the number of lines to leave out and the
+/// millimetres of one unit of a bare number when a line says `Units used: mil`. A header in the first line, or none in the first lines, leaves nothing out.
+fn preamble(text: &str, profile: &Profile) -> (usize, Option<f64>) {
+    let mut reference = vec!["designator", "ref", "reference", "refdes", "ref des", "ref-des", "part ref"]
+        .into_iter()
+        .map(str::to_string)
+        .collect::<Vec<_>>();
+    reference.extend(profile.extra_reference.iter().map(|s| s.trim().to_ascii_lowercase()));
+    let x = position_names('x', profile.position, &profile.extra_x);
+    let mut unit = None;
+    for (n, line) in text.lines().take(MAX_PREAMBLE_LINES).enumerate() {
+        let lower = line.trim().to_ascii_lowercase();
+        if let Some(said) = lower.strip_prefix("units used:") {
+            unit = match said.trim() {
+                "mm" => Some(1.0),
+                "mil" | "mils" => Some(0.0254),
+                "in" | "inch" | "inches" => Some(25.4),
+                _ => unit,
+            };
+        }
+        let cells = read_records(line, detect_delimiter(line)).unwrap_or_default();
+        if let Some(header) = cells.first() {
+            if column(header, &reference).is_some() && column_unit(header, &x).is_some() {
+                return (n, unit);
+            }
+        }
+    }
+    (0, None)
+}
+
 fn csv_rows(text: &str, profile: &Profile) -> Result<Parsed, String> {
     let text = text.trim_start_matches('\u{feff}');
+    let (skip, said_unit) = preamble(text, profile);
+    let text = match skip {
+        0 => text,
+        n => text.splitn(n + 1, '\n').nth(n).unwrap_or(""),
+    };
     let head_line = text
         .lines()
         .find(|l| !l.trim().is_empty() && !l.trim_start().starts_with("//"))
@@ -637,6 +675,7 @@ fn csv_rows(text: &str, profile: &Profile) -> Result<Parsed, String> {
     let mut records = read_records_numbered(text, delim)
         .map_err(|(_, e)| e)?
         .into_iter()
+        .map(|(line, r)| (line + skip, r))
         .filter(|(_, r)| !r.first().is_some_and(|f| f.starts_with("//")));
     let (_, header) = records.next().ok_or("the file is empty")?;
     let find = |names: Vec<String>, what: &str| {
@@ -687,6 +726,15 @@ fn csv_rows(text: &str, profile: &Profile) -> Result<Parsed, String> {
             "y position",
         )?,
     );
+    // the unit of the preamble is that of the columns whose names give none
+    let unit_of = |column: usize, factor: f64| {
+        let named = header[column].to_ascii_lowercase();
+        match said_unit {
+            Some(said) if factor == 1.0 && !named.contains("mm") => said,
+            _ => factor,
+        }
+    };
+    let (ux, uy) = (unit_of(c_x, ux), unit_of(c_y, uy));
     let c_rot = find(
         names_of(
             &["rotation", "rot", "angle", "orientation"],
