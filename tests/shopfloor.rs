@@ -115,3 +115,13 @@ fn a_command_written_wrong_is_answered_with_the_nearest_one() {
     }
     assert!(!text(&run(&["zzzzzzzz"]).stderr).contains("did you mean"));
 }
+
+#[test]
+fn a_feeder_with_the_value_written_another_way_is_pointed_at() {
+    let (dir, parts) = file("notation.csv", "ref,val,package,x,y,rot,side\nR1,4k7,0603,1,2,0,top\n");
+    let (other, feeders) = file("notation_f.csv", "id,value,package,x,y,count\nF3,4.7k,0603,1,2,5\n");
+    let out = text(&run(&["check", &parts, &feeders]).stdout);
+    assert!(out.contains("feeder F3 holds 4.7k"), "{out}");
+    let _ = std::fs::remove_dir_all(dir);
+    let _ = std::fs::remove_dir_all(other);
+}

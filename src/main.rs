@@ -25,6 +25,7 @@ mod cmd_vis;
 mod commands;
 
 use cli_args::{finish, flag, num, switch};
+use eh3d_phoenix_pnp::bom::normalize_value;
 use eh3d_phoenix_pnp::config::MachineConfig;
 use eh3d_phoenix_pnp::feeders::{assign, assign_side, Feeder};
 use eh3d_phoenix_pnp::feeding::{self, FeederKind};
@@ -231,6 +232,23 @@ fn feeders_of(text: &str, parts: &[Part], planned: Option<Side>) -> Result<Vec<F
     Ok(specs.into_iter().map(|f| f.base).collect())
 }
 
+/// What to add when a feeder holds the value of a part written another way (`4.7k` for `4k7`): the feeder is not used, the table has to say the same.
+fn written_another_way(part: &Part, feeders: &[Feeder]) -> String {
+    let package = part.package.trim();
+    feeders
+        .iter()
+        .find(|f| {
+            f.package.trim().eq_ignore_ascii_case(package)
+                && normalize_value(&f.value) == normalize_value(&part.value)
+        })
+        .map_or(String::new(), |f| {
+            format!(
+                ": feeder {} holds {}, the same value written another way",
+                f.id, f.value
+            )
+        })
+}
+
 /// Opens the window with the files named. Without the window in this build, no command shows the help and `gui` says why it cannot open.
 #[cfg(feature = "gui")]
 fn open_window(files: &[String]) -> Result<(), String> {
@@ -377,7 +395,10 @@ fn run(mut args: Vec<String>) -> Result<(), String> {
             };
             for r in &a.without_feeder {
                 match parts.iter().find(|p| p.reference == *r) {
-                    Some(p) => println!("no feeder for {r} ({}, {})", p.value, p.package),
+                    Some(p) => {
+                        let hint = written_another_way(p, &feeders);
+                        println!("no feeder for {r} ({}, {}){hint}", p.value, p.package);
+                    }
                     None => println!("no feeder for {r}"),
                 }
             }
