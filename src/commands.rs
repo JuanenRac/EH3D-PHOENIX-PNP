@@ -1514,6 +1514,14 @@ pub fn setup_sheet(mut args: Vec<String>) -> Result<(), String> {
 /// `loadsheet`: which kind of part goes in which slot.
 pub fn run_loadsheet(mut args: Vec<String>) -> Result<(), String> {
     let feeders_out = flag(&mut args, "--feeders-out")?;
+    let boards = match flag(&mut args, "--boards")? {
+        None => 1,
+        Some(v) => v
+            .parse::<usize>()
+            .ok()
+            .filter(|n| (1..=1_000_000).contains(n))
+            .ok_or_else(|| format!("--boards '{v}' is not a whole number from 1 to 1000000"))?,
+    };
     let c = common(&mut args)?;
     let used = usize::from(c.panel.is_none());
     finish(&args, used + 2)?;
@@ -1524,7 +1532,10 @@ pub fn run_loadsheet(mut args: Vec<String>) -> Result<(), String> {
     let out = args.get(used + 1).ok_or("loadsheet needs an output file")?;
     let slots = loadsheet::slots_from_csv(&read_text(slots_path, c.cfg.max_file_bytes)?)
         .map_err(|e| e.localized(lang))?;
-    let (needs, middle) = loadsheet::needs(&parts, Some(c.opts.side), &c.catalog, &c.cfg);
+    let (mut needs, middle) = loadsheet::needs(&parts, Some(c.opts.side), &c.catalog, &c.cfg);
+    for n in &mut needs {
+        n.count = n.count.saturating_mul(boards).min(u32::MAX as usize);
+    }
     let sheet = loadsheet::assign_slots(&needs, &slots, middle);
     let mut inputs = c.inputs.clone();
     if c.panel.is_none() {

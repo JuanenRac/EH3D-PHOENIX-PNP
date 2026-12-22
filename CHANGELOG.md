@@ -22,6 +22,8 @@ All notable changes to this project are documented here.
 
 ### Added
 
+- **`loadsheet --boards N` for a run of several boards:** the counts of the sheet and of the table of feeders it writes are those of N boards (1 by default), not always of one. One test.
+
 - **`board-stats` lists the values written in more than one way:** `4k7` and `4.7K` of one package are two kinds for the feeders; each such group is now listed. One test.
 
 - **A feeder that holds the value written another way is pointed at:** when a part has no feeder and one of the same package holds `4.7k` for a part of `4k7`, `check` and `plan` name it, so the table is corrected instead of a second reel loaded. It is still not used until the two say the same. One test.

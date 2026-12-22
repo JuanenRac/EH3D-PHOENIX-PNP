@@ -137,3 +137,18 @@ fn board_stats_lists_the_values_written_in_two_ways() {
     assert!(!out.contains("10k,"), "{out}");
     let _ = std::fs::remove_dir_all(dir);
 }
+
+#[test]
+fn the_load_sheet_counts_the_parts_of_several_boards() {
+    let (dir, parts) = file("run.csv", "ref,val,package,x,y,rot,side\nR1,10k,0603,1,2,0,top\nR2,10k,0603,3,2,0,top\n");
+    let (other, slots) = file("slots.csv", "id,x,y,max_width_mm\nS1,0,0,8\n");
+    let sheet = dir.join("sheet.csv").to_string_lossy().into_owned();
+    let feeders = dir.join("feeders.csv").to_string_lossy().into_owned();
+    let out = run(&["loadsheet", &parts, &slots, &sheet, "--feeders-out", &feeders, "--boards", "50"]);
+    assert!(out.status.success(), "{}", text(&out.stderr));
+    assert!(std::fs::read_to_string(&sheet).unwrap().contains("S1,10k,0603,100,"));
+    assert!(std::fs::read_to_string(&feeders).unwrap().contains("S1,10k,0603,0,0,100"));
+    assert!(!run(&["loadsheet", &parts, &slots, &sheet, "--boards", "0"]).status.success());
+    let _ = std::fs::remove_dir_all(dir);
+    let _ = std::fs::remove_dir_all(other);
+}
