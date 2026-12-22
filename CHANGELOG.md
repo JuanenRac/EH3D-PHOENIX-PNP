@@ -10,6 +10,8 @@ All notable changes to this project are documented here.
 
 ### Added
 
+- **Tables separated by tabs are read:** the position table, the feeders, the packages, the parts and every other table tell a tab from a comma or a semicolon by their header row (as a spreadsheet saves a text file separated by tabs), and a delimiter inside a quoted name is no longer counted. Tests in `tests/reading.rs`.
+
 - **A threat model** (`docs/THREAT_MODEL.md`, linked from the README files in the eight languages and listed in the Repository Structure): what the program protects, what it does not trust, the entry points (the input files, the hooks, the link to the server, the queue, the nodes, the general stop key and the reading of reel codes), the controls that stand and what stays open, among it that nothing was tried on a real machine.
 
 ### Changed

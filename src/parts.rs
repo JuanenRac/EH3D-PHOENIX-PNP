@@ -318,9 +318,21 @@ pub fn decode_text_noted(bytes: Vec<u8>) -> Result<Decoded, PnpError> {
     }
 }
 
-/// The delimiter of a table, told by its header row: a semicolon when it has more semicolons than commas.
+/// The delimiter of a table, told by its header row: a tab or a semicolon when the row has more of them than of the others, else a comma. What is between quotes is not counted.
 pub fn detect_delimiter(head_line: &str) -> char {
-    if head_line.matches(';').count() > head_line.matches(',').count() {
+    let (mut commas, mut semis, mut tabs, mut quoted) = (0, 0, 0, false);
+    for c in head_line.chars() {
+        match c {
+            '"' => quoted = !quoted,
+            ',' if !quoted => commas += 1,
+            ';' if !quoted => semis += 1,
+            '\t' if !quoted => tabs += 1,
+            _ => {}
+        }
+    }
+    if tabs > commas && tabs > semis {
+        '\t'
+    } else if semis > commas {
         ';'
     } else {
         ','
@@ -330,6 +342,15 @@ pub fn detect_delimiter(head_line: &str) -> char {
 /// A field as it was read, ready to be kept.
 fn cell_of(raw: &str) -> String {
     formula_unguard(raw.trim()).to_string()
+}
+
+/// Whether a line is the `sep=X` hint of a spreadsheet (`X` a comma, a semicolon or a tab).
+fn is_separator_hint(line: &str) -> bool {
+    let line = line.strip_suffix('\r').unwrap_or(line);
+    matches!(
+        line.to_ascii_lowercase().as_str(),
+        "sep=," | "sep=;" | "sep=\t"
+    )
 }
 
 /// The records of a table, one reader for the parts and for the feeders: fields split by `delim`, a field in double quotes may hold the delimiter, a doubled quote and a line break,
@@ -350,7 +371,17 @@ pub fn read_records_numbered(text: &str, delim: char) -> Result<NumberedRecords,
     let mut record: Vec<String> = Vec::new();
     let (mut field, mut quoted) = (String::new(), false);
     let (mut line, mut start) = (1usize, 1usize);
-    let mut chars = text.chars().peekable();
+    // the line `sep=;` that a spreadsheet writes first, to say the delimiter, is not a row of the table
+    let text = text.strip_prefix('\u{feff}').unwrap_or(text);
+    let body = match text.split_once('\n') {
+        Some((first, rest)) if is_separator_hint(first) => {
+            (line, start) = (2, 2);
+            rest
+        }
+        None if is_separator_hint(text) => "",
+        _ => text,
+    };
+    let mut chars = body.chars().peekable();
     let clock = ReadClock::start();
     while let Some(c) = chars.next() {
         if c == '\n' {
