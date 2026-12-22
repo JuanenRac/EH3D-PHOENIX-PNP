@@ -6,6 +6,8 @@ All notable changes to this project are documented here.
 
 ### Fixed
 
+- **Column names with underscores are understood:** `Ref_Des`, `pos_x`, `Center_X` or `Part_Value` were not found and the table was refused for a missing column; an underscore now counts as a space. One test.
+
 - **Angles with their unit and the layer words of some programs are read everywhere:** `90deg`, `-90°`, `top_layer` and `bottom_layer` were understood by `import-centroid` only; the position table that every other command and the window read takes them too. One test.
 
 - **The row an error names is the line of the file:** in the position table, the feeders, the slots and the packages and parts tables the number of a bad row counted only the rows kept, so a blank line or a comment above it made the message point at another line. It now gives the line on which the row starts. One test.

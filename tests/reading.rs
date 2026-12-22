@@ -77,3 +77,11 @@ fn an_angle_with_its_unit_and_a_layer_word_are_read() {
     assert_eq!((parts[0].rotation, parts[0].side), (90.0, Side::Top));
     assert_eq!((parts[1].rotation, parts[1].side), (270.0, Side::Bottom));
 }
+
+#[test]
+fn a_header_with_underscores_is_understood() {
+    let text = "Ref_Des,Part_Value,Package,Center_X,Center_Y(mil),Rotation,Side\nR1,10k,0603,1,100,0,top\n";
+    let part = &parse(text).unwrap()[0];
+    assert_eq!((part.reference.as_str(), part.x), ("R1", 1.0));
+    assert!((part.y - 2.54).abs() < 1e-9);
+}

@@ -566,17 +566,20 @@ pub(crate) fn position_names(axis: char, mode: PositionColumns, extra: &[String]
 }
 
 pub(crate) fn column(header: &[String], names: &[String]) -> Option<usize> {
-    header.iter().position(|h| {
-        let lc = h.trim().to_ascii_lowercase();
-        names.contains(&lc)
-    })
+    header.iter().position(|h| names_it(names, h.trim()))
+}
+
+/// Whether a header cell is one of the names, without regard to case; an underscore in either counts as a space (`Ref_Des`, `pos_x`).
+fn names_it(names: &[String], cell: &str) -> bool {
+    let cell = cell.to_ascii_lowercase().replace('_', " ");
+    names.iter().any(|n| n.replace('_', " ") == cell)
 }
 
 /// Like `column`, for a position: a header may name its unit, `PosX(mil)`, `Center-X(in)` or `X [mm]`, and the unit (in millimetres per unit) is returned with the column.
 pub(crate) fn column_unit(header: &[String], names: &[String]) -> Option<(usize, f64)> {
     header.iter().enumerate().find_map(|(i, h)| {
         let lc = h.trim().to_ascii_lowercase();
-        if names.contains(&lc) {
+        if names_it(names, &lc) {
             return Some((i, 1.0));
         }
         let (open, close) = if lc.ends_with(')') {
@@ -595,7 +598,7 @@ pub(crate) fn column_unit(header: &[String], names: &[String]) -> Option<(usize,
             _ => return None,
         };
         let base = lc[..at].trim();
-        names.iter().any(|n| n == base).then_some((i, factor))
+        names_it(names, base).then_some((i, factor))
     })
 }
 
