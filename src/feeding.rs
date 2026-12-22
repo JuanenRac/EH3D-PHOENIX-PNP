@@ -9,6 +9,7 @@
 use crate::error::{Code, PnpError};
 use crate::feeders::Feeder;
 use crate::parts::{csv_field, detect_delimiter, read_records, Part, Side};
+use crate::parts::decimal_points;
 use crate::units::rotate_xy;
 use std::collections::HashMap;
 
@@ -276,7 +277,8 @@ pub fn from_csv_with(text: &str, default_fill: TrayFill) -> Result<Vec<FeederSpe
         .lines()
         .find(|l| !l.trim().is_empty())
         .ok_or_else(|| bad(1, "the file of feeders is empty".to_string()))?;
-    let mut records = read_records(text, detect_delimiter(head_line))
+    let delim = detect_delimiter(head_line);
+    let mut records = read_records(text, delim)
         .map_err(|e| bad(1, e))?
         .into_iter();
     let header: Vec<String> = records
@@ -301,8 +303,14 @@ pub fn from_csv_with(text: &str, default_fill: TrayFill) -> Result<Vec<FeederSpe
     let at = |name: &str| header.iter().position(|h| h == name);
     let mut out: Vec<FeederSpec> = Vec::new();
     let mut ids: std::collections::HashSet<String> = std::collections::HashSet::new();
-    for (i, f) in records.enumerate() {
+    for (i, mut f) in records.enumerate() {
         let row = i + 2;
+        decimal_points(
+            &mut f,
+            &header,
+            &["x", "y", "rotation", "pitch", "pitch_x", "pitch_y"],
+            delim,
+        );
         if out.len() >= MAX_FEEDERS {
             return Err(bad(row, format!("more than {MAX_FEEDERS} feeders")));
         }

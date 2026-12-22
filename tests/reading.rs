@@ -30,3 +30,25 @@ fn the_separator_hint_of_a_spreadsheet_is_not_a_row() {
     let feeders = "sep=,\nid,value,package,x,y,count\nF1,10k,0603,1,2,5\n";
     assert_eq!(eh3d_phoenix_pnp::feeders::from_csv(feeders).unwrap()[0].id, "F1");
 }
+
+#[test]
+fn decimal_commas_are_read_when_the_comma_is_not_the_delimiter() {
+    let text = "ref;val;package;x;y;rot;side\nR1;10k;0603;12,5;-3,25mm;90,0;top\n";
+    let part = &parse(text).unwrap()[0];
+    assert_eq!((part.x, part.y, part.rotation), (12.5, -3.25, 90.0));
+    let feeders = "id;value;package;x;y;count\nF1;10k;0603;1,5;2;5\n";
+    assert_eq!(eh3d_phoenix_pnp::feeders::from_csv(feeders).unwrap()[0].x, 1.5);
+    let full = eh3d_phoenix_pnp::feeding::from_csv(feeders).unwrap();
+    assert_eq!(full[0].base.x, 1.5);
+    let mut catalog = eh3d_phoenix_pnp::catalog::Catalog::new();
+    catalog.add_packages("package;height_mm\n0603;0,45\n").unwrap();
+    assert_eq!(catalog.package("0603").unwrap().height_mm, Some(0.45));
+    let slots = "id;x;y;max_width_mm\nS1;1,5;2;8\n";
+    assert_eq!(eh3d_phoenix_pnp::loadsheet::slots_from_csv(slots).unwrap()[0].x, 1.5);
+}
+
+#[test]
+fn a_comma_in_a_comma_table_is_not_a_decimal_comma() {
+    let text = "ref,val,package,x,y,rot,side\nR1,10k,0603,\"12,5\",1,0,top\n";
+    assert!(parse(text).is_err());
+}

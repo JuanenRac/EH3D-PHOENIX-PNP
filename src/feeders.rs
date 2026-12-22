@@ -5,7 +5,7 @@
 // =============================================================================
 //! The feeders of the machine: each holds one kind of part at a known place, and runs out.
 
-use crate::parts::{detect_delimiter, read_records, Part, Side};
+use crate::parts::{decimal_points, detect_delimiter, read_records, Part, Side};
 
 #[derive(Debug, Clone, PartialEq)]
 pub struct Feeder {
@@ -37,7 +37,8 @@ pub fn from_csv(text: &str) -> Result<Vec<Feeder>, String> {
         .find(|l| !l.trim().is_empty())
         .ok_or("the file of feeders is empty")?;
     // the same reader as the position file: a semicolon as delimiter, quoted fields with a delimiter or a line break
-    let mut records = read_records(text, detect_delimiter(head_line))?.into_iter();
+    let delim = detect_delimiter(head_line);
+    let mut records = read_records(text, delim)?.into_iter();
     let head: Vec<String> = records
         .next()
         .ok_or("the file of feeders is empty")?
@@ -51,7 +52,8 @@ pub fn from_csv(text: &str) -> Result<Vec<Feeder>, String> {
     }
     let mut out: Vec<Feeder> = Vec::new();
     let mut ids: std::collections::HashSet<String> = std::collections::HashSet::new();
-    for (i, record) in records.enumerate() {
+    for (i, mut record) in records.enumerate() {
+        decimal_points(&mut record, &head, &["x", "y"], delim);
         let f: Vec<&str> = record.iter().map(String::as_str).collect();
         let row = |e: String| format!("feeder row {}: {e}", i + 2);
         if f.len() != 6 {

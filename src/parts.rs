@@ -339,6 +339,32 @@ pub fn detect_delimiter(head_line: &str) -> char {
     }
 }
 
+/// A number written with a decimal comma (`12,5`, `12,5mm`), as spreadsheets of many countries save it, with a point instead. Only for a table whose delimiter is not the comma, and only
+/// when there is one comma between two digits and no point; anything else is left as it is.
+pub(crate) fn decimal_point(cell: &str, delim: char) -> Cow<'_, str> {
+    if delim != ',' && !cell.contains('.') && cell.matches(',').count() == 1 {
+        if let Some((left, right)) = cell.split_once(',') {
+            if left.ends_with(|c: char| c.is_ascii_digit())
+                && right.starts_with(|c: char| c.is_ascii_digit())
+            {
+                return Cow::Owned(format!("{left}.{right}"));
+            }
+        }
+    }
+    Cow::Borrowed(cell)
+}
+
+/// `decimal_point` applied to the cells of a row whose column is one of `names` (the header in lower case).
+pub(crate) fn decimal_points(row: &mut [String], header: &[String], names: &[&str], delim: char) {
+    for (cell, name) in row.iter_mut().zip(header) {
+        if names.contains(&name.as_str()) {
+            if let Cow::Owned(fixed) = decimal_point(cell, delim) {
+                *cell = fixed;
+            }
+        }
+    }
+}
+
 /// A field as it was read, ready to be kept.
 fn cell_of(raw: &str) -> String {
     formula_unguard(raw.trim()).to_string()
@@ -689,9 +715,9 @@ fn csv_rows(text: &str, profile: &Profile) -> Result<Parsed, String> {
             reference: at(c_ref).map_err(row)?.to_string(),
             value: at(c_val).map_err(row)?.to_string(),
             package: at(c_pkg).map_err(row)?.to_string(),
-            x: length_with(at(c_x).map_err(row)?, ux).map_err(row)?,
-            y: length_with(at(c_y).map_err(row)?, uy).map_err(row)?,
-            rotation: angle(at(c_rot).map_err(row)?).map_err(row)?,
+            x: length_with(&decimal_point(at(c_x).map_err(row)?, delim), ux).map_err(row)?,
+            y: length_with(&decimal_point(at(c_y).map_err(row)?, delim), uy).map_err(row)?,
+            rotation: angle(&decimal_point(at(c_rot).map_err(row)?, delim)).map_err(row)?,
             side: side_of(at(c_side).map_err(row)?).map_err(row)?,
         };
         if part.side == Side::Bottom {

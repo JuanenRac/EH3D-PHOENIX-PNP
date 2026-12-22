@@ -10,6 +10,7 @@
 
 use crate::error::{Code, PnpError};
 use crate::parts::{csv_field, detect_delimiter, read_records, Part};
+use crate::parts::decimal_points;
 use std::collections::{BTreeMap, HashMap};
 
 pub const MAX_ROWS: usize = 100_000;
@@ -118,7 +119,8 @@ fn read_table(text: &str, key_cols: &[&str], what: &str) -> Result<Vec<Row>, Pnp
         .lines()
         .find(|l| !l.trim().is_empty())
         .ok_or_else(|| err(format!("the table of {what} is empty")))?;
-    let mut records = read_records(text, detect_delimiter(head_line))
+    let delim = detect_delimiter(head_line);
+    let mut records = read_records(text, delim)
         .map_err(|e| err(format!("{what}: {e}")))?
         .into_iter();
     let header: Vec<String> = records
@@ -144,8 +146,22 @@ fn read_table(text: &str, key_cols: &[&str], what: &str) -> Result<Vec<Row>, Pnp
         key_at.push(at(k).ok_or_else(|| err(format!("{what}: the header has no column '{k}'")))?);
     }
     let mut out: Vec<Row> = Vec::new();
-    for (i, f) in records.enumerate() {
+    for (i, mut f) in records.enumerate() {
         let row = i + 2;
+        decimal_points(
+            &mut f,
+            &header,
+            &[
+                "height_mm",
+                "through_board_mm",
+                "origin_dx_mm",
+                "origin_dy_mm",
+                "tape_mm",
+                "body_long_mm",
+                "body_short_mm",
+            ],
+            delim,
+        );
         if out.len() >= MAX_ROWS {
             return Err(PnpError::new(
                 Code::CatalogBadRow,
