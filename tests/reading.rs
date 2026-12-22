@@ -69,3 +69,11 @@ fn an_error_names_the_line_of_the_file_past_blank_lines_and_comments() {
         .to_string();
     assert!(e.contains("row 3:"), "{e}");
 }
+
+#[test]
+fn an_angle_with_its_unit_and_a_layer_word_are_read() {
+    let text = "ref,val,package,x,y,rot,side\nR1,10k,0603,1,2,90deg,top_layer\nR2,10k,0603,1,3,-90\u{b0},bottom_layer\n";
+    let parts = parse(text).unwrap();
+    assert_eq!((parts[0].rotation, parts[0].side), (90.0, Side::Top));
+    assert_eq!((parts[1].rotation, parts[1].side), (270.0, Side::Bottom));
+}

@@ -165,14 +165,21 @@ pub(crate) fn length_with(text: &str, bare: f64) -> Result<f64, String> {
 
 fn side_of(text: &str) -> Result<Side, String> {
     match text.trim().to_ascii_lowercase().as_str() {
-        "top" | "t" | "front" | "f" | "toplayer" | "top layer" => Ok(Side::Top),
-        "bottom" | "bot" | "b" | "back" | "bottomlayer" | "bottom layer" => Ok(Side::Bottom),
+        "top" | "t" | "front" | "f" | "toplayer" | "top layer" | "top_layer" => Ok(Side::Top),
+        "bottom" | "bot" | "b" | "back" | "bottomlayer" | "bottom layer" | "bottom_layer" => {
+            Ok(Side::Bottom)
+        }
         other => Err(format!("'{other}' is not a side (top or bottom)")),
     }
 }
 
 fn angle(text: &str) -> Result<f64, String> {
-    let v: f64 = text
+    let t = text.trim().to_ascii_lowercase();
+    let t = t
+        .strip_suffix("deg")
+        .or_else(|| t.strip_suffix('°'))
+        .unwrap_or(&t);
+    let v: f64 = t
         .trim()
         .parse()
         .map_err(|_| format!("'{text}' is not an angle"))?;
