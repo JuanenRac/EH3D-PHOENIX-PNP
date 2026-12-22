@@ -91,3 +91,17 @@ fn check_and_plan_read_the_full_table_of_feeders() {
         let _ = std::fs::remove_dir_all(d);
     }
 }
+
+#[test]
+fn the_help_of_one_command_is_shown_alone() {
+    for args in [["help", "feeder-refill"], ["feeder-refill", "--help"]] {
+        let out = run(&args);
+        assert!(out.status.success(), "{args:?}: {}", text(&out.stderr));
+        let shown = text(&out.stdout);
+        assert!(shown.starts_with("phoenix-pnp feeder-refill"), "{shown}");
+        assert!(!shown.contains("driver-run"), "{shown}");
+    }
+    let shared = text(&run(&["help", "simulate"]).stdout);
+    assert!(shared.contains("OPTIONS of schedule"), "{shared}");
+    assert_eq!(run(&["help", "nothing-like-it"]).status.code(), Some(2));
+}

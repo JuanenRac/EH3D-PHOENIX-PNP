@@ -176,6 +176,8 @@ import-centroid reads a centroid CSV (--map FILE names its columns, see examples
 FEEDERS is a CSV with the header id,value,package,x,y,count. plan refuses to write when a part has no feeder or a feeder runs out, unless --partial is given
 (then only the parts that can be placed are in the plan). The bottom side needs --board-width to be mirrored, about the middle of a board that starts at X 0 (--origin-x MM says where its left edge is).
 
+`phoenix-pnp help COMMAND` (or `COMMAND --help`) shows the lines of one command.
+
 Examples (each one is run by a test, from the folder of the repository):
   example: phoenix-pnp parts examples/board.pos
   example: phoenix-pnp check examples/board.pos examples/feeders.csv
@@ -246,15 +248,57 @@ fn open_window(files: &[String]) -> Result<(), String> {
     Err("this build has no window; build it with --features gui".into())
 }
 
+/// The names of the commands, as the help lists them.
+fn command_names() -> impl Iterator<Item = &'static str> {
+    HELP.lines()
+        .filter_map(|l| l.strip_prefix("  phoenix-pnp "))
+        .filter_map(|l| l.split_whitespace().next())
+        .filter(|n| !n.starts_with('['))
+}
+
+/// The lines of the help of one command, with the lines of options that are shared when it takes them.
+fn help_of(name: &str) -> Result<(), String> {
+    let lines: Vec<&str> = HELP
+        .lines()
+        .filter(|l| {
+            l.strip_prefix("  phoenix-pnp ")
+                .is_some_and(|rest| rest.split_whitespace().next() == Some(name))
+        })
+        .collect();
+    if lines.is_empty() {
+        return Err(unknown_command(name));
+    }
+    for l in &lines {
+        println!("{}", l.trim_start());
+    }
+    if lines.iter().any(|l| l.contains("[OPTIONS]")) {
+        for l in HELP.lines().filter(|l| l.starts_with("OPTIONS of ")) {
+            println!("\n{l}");
+        }
+    }
+    Ok(())
+}
+
+fn unknown_command(name: &str) -> String {
+    format!("{name}: unknown command (see help)")
+}
+
 fn run(mut args: Vec<String>) -> Result<(), String> {
     if args.is_empty() {
         return open_window(&[]);
     }
-    if matches!(args[0].as_str(), "help" | "--help" | "-h") {
+    if args.len() == 1 && matches!(args[0].as_str(), "help" | "--help" | "-h") {
         println!("{HELP}");
         return Ok(());
     }
     let cmd = args.remove(0);
+    // `help NAME` and `NAME --help` show the lines of that command only
+    if matches!(cmd.as_str(), "help" | "--help" | "-h") {
+        return help_of(&args[0]);
+    }
+    if args.iter().any(|a| a == "--help" || a == "-h") {
+        return help_of(&cmd);
+    }
     match cmd.as_str() {
         "gui" => {
             if cfg!(feature = "gui") {
@@ -495,7 +539,7 @@ fn run(mut args: Vec<String>) -> Result<(), String> {
         "panel-compose" => cmd_nodes::panel_compose(args),
         "node-sim" => cmd_nodes::node_sim(args),
         "project" => cmd_project::project(args),
-        other => Err(format!("{other}: unknown command (see help)")),
+        other => Err(unknown_command(other)),
     }
 }
 

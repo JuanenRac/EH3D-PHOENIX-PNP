@@ -22,6 +22,8 @@ All notable changes to this project are documented here.
 
 ### Added
 
+- **The help of one command:** `phoenix-pnp help COMMAND` and `COMMAND --help` print the lines of that command (with the shared options when it takes them) instead of the whole help; `--help` after a command was answered with `unknown option`. One test.
+
 - **A part with no feeder is told with its value and package:** `check` and `plan` wrote `no feeder for U7` only; they now add `(LM358, SOIC-8)`, which is what has to be loaded. One test.
 
 - **`parts` and `check` name the parts they leave out as not to be mounted:** a part with a yes in the `dnp` column (or a no in `fitted`) was missing from the list without a word; the references are now written on the error output, so the list on the output is as before. One test.
