@@ -20,6 +20,8 @@ All notable changes to this project are documented here.
 
 ### Added
 
+- **`parts --side top|bottom` lists one side of a board:** the list of parts was the whole board only. One test.
+
 - **The places of the feeders may say their unit:** `1000mil`, `1in` or `12.5mm` in the columns `x` and `y` of a table of feeders, as the position table already took them; a number with no unit is in millimetres as before. One test.
 
 - **The position file of a program that writes a title above the table is read as it is:** when the header is not the first line it is looked for in the first 30 (a title, the path, the variant, a ruler), and a line `Units used: mil` (or `mm`, `inch`) gives the unit of the columns that name none; the rows keep their line numbers. Tried with a file written by hand in the shape of the Altium report, not with a file from that program. One test.

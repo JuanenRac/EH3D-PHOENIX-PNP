@@ -38,7 +38,7 @@ const HELP: &str = "phoenix-pnp: pick and place assembly
   phoenix-pnp [gui [FILES...]]                 the window, with the files loaded (built with --features gui; run with no command it opens too)
   phoenix-pnp gui [FILES...] --shot OUT.png [--size WxH] [--theme phoenix|light|contrast] [--wait N] [--lang CODE] [--window TAB] [--steps N] [--open FILE] [--replace]   a picture of the window with the files loaded, on the tab TAB (job, parts, packages, feeders, panels, boards, loadsheet, machine, problems or log) after N steps of the simulated job (built with --features gui)
   phoenix-pnp project list|save|import|open|take|extract FILE.eh3d ...   the work kept in the branch pnp of an .eh3d project: save [--parts F] [--bom F] [--feeders F] [--config F]; import SOURCE --kind parts|bom|feeders [--format F] [--map M]; take BRANCH NAME [--kind K]; list [--json]; open [--into DIR]; extract BRANCH DIR; exits with 1 when something is out of date or wrong
-  phoenix-pnp parts PARTS                      the parts of a position file (KiCad .pos or CSV) in millimetres
+  phoenix-pnp parts PARTS [--side top|bottom]  the parts of a position file (KiCad .pos or CSV) in millimetres
   phoenix-pnp check PARTS FEEDERS              which parts have no feeder and which feeders will run out
   phoenix-pnp plan PARTS FEEDERS OUT.json [--nozzles 2] [--side top|bottom] [--board-width MM] [--origin-x MM] [--speed MM_S] [--partial]
 
@@ -231,8 +231,17 @@ fn run(mut args: Vec<String>) -> Result<(), String> {
             }
         }
         "parts" => {
+            let side = match flag(&mut args, "--side")?.as_deref() {
+                None => None,
+                Some("top") => Some(Side::Top),
+                Some("bottom") => Some(Side::Bottom),
+                Some(other) => return Err(format!("--side '{other}' is not top or bottom")),
+            };
             finish(&args, 1)?;
             for p in parse(&read(args.first().ok_or("parts needs a file")?)?)? {
+                if side.is_some_and(|s| s != p.side) {
+                    continue;
+                }
                 println!(
                     "{:<8} {:<14} {:<16} {:>9.3} {:>9.3} {:>6.1}  {:?}",
                     p.reference, p.value, p.package, p.x, p.y, p.rotation, p.side
