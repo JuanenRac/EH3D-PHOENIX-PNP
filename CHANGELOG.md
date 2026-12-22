@@ -20,6 +20,8 @@ All notable changes to this project are documented here.
 
 ### Added
 
+- **A part with no feeder is told with its value and package:** `check` and `plan` wrote `no feeder for U7` only; they now add `(LM358, SOIC-8)`, which is what has to be loaded. One test.
+
 - **`parts` and `check` name the parts they leave out as not to be mounted:** a part with a yes in the `dnp` column (or a no in `fitted`) was missing from the list without a word; the references are now written on the error output, so the list on the output is as before. One test.
 
 - **`parts --side top|bottom` lists one side of a board:** the list of parts was the whole board only. One test.

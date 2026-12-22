@@ -298,7 +298,10 @@ fn run(mut args: Vec<String>) -> Result<(), String> {
                 assign(&parts, &feeders)
             };
             for r in &a.without_feeder {
-                println!("no feeder for {r}");
+                match parts.iter().find(|p| p.reference == *r) {
+                    Some(p) => println!("no feeder for {r} ({}, {})", p.value, p.package),
+                    None => println!("no feeder for {r}"),
+                }
             }
             for (id, n) in &a.short {
                 println!("feeder {id} is short of {n} parts");

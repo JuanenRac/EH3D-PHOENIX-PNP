@@ -57,3 +57,14 @@ fn the_parts_that_are_not_to_be_mounted_are_named() {
     assert!(text(&out.stderr).contains("left out: R2"), "{}", text(&out.stderr));
     let _ = std::fs::remove_dir_all(dir);
 }
+
+#[test]
+fn a_part_with_no_feeder_is_named_with_its_value_and_package() {
+    let (dir, parts) = file("why.csv", "ref,val,package,x,y,rot,side\nU7,LM358,SOIC-8,1,2,0,top\n");
+    let (other, feeders) = file("why_f.csv", "id,value,package,x,y,count\nF1,10k,0603,1,2,5\n");
+    let out = run(&["check", &parts, &feeders]);
+    assert_eq!(out.status.code(), Some(1));
+    assert!(text(&out.stdout).contains("no feeder for U7 (LM358, SOIC-8)"), "{}", text(&out.stdout));
+    let _ = std::fs::remove_dir_all(dir);
+    let _ = std::fs::remove_dir_all(other);
+}
