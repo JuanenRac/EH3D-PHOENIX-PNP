@@ -122,13 +122,10 @@ fn values_and_packages_are_compared_without_the_way_they_are_written() {
         &board.parts,
         &board.dnp,
     );
-    // 10 kΩ and 10k are the same value; 22k is not; 0.1u is not written as 100n
+    // 10 kΩ and 10k are the same value, as are 0.1u and 100n; 22k is not
     assert_eq!(
         report.value_differs,
-        [
-            ("C1".to_string(), "0.1u".to_string(), "100n".to_string()),
-            ("R3".to_string(), "22k".to_string(), "10k".to_string())
-        ]
+        [("R3".to_string(), "22k".to_string(), "10k".to_string())]
     );
     assert_eq!(
         report.package_differs,
