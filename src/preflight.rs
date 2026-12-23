@@ -104,6 +104,29 @@ pub fn preflight(
             format!("{n} parts of this kind are not described in the tables of parts or packages"),
         );
     }
+    // a plan that follows the heights of a bent board says what it follows, and what a job of it would still refuse
+    let rises: Vec<f64> = plan
+        .map(|p| p.details.iter().filter_map(|d| d.dz_mm).collect())
+        .unwrap_or_default();
+    if !rises.is_empty() {
+        let low = rises.iter().copied().fold(f64::MAX, f64::min);
+        let high = rises.iter().copied().fold(f64::MIN, f64::max);
+        add(
+            Severity::Info,
+            Source::Board,
+            format!(
+                "the plan follows the heights of the board at {} places, from {low:+.3} to {high:+.3} mm from the zero",
+                rises.len()
+            ),
+        );
+        if !cfg.z_place_per_part {
+            add(
+                Severity::Warning,
+                Source::Setting("z_place_per_part".to_string()),
+                "a job of this plan is refused until z_place_per_part = yes, so that each part is put down at its own height".to_string(),
+            );
+        }
+    }
     // the heights: the nozzle must reach into the board and the part must fit under the top of the travel
     let defaults = cfg.part_defaults();
     let mut kinds: BTreeSet<String> = BTreeSet::new();

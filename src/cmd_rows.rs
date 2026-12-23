@@ -8,30 +8,52 @@
 //
 // Each one reads its file, calls the library and prints; neither moves a machine nor opens a valve, and a file named by --out that exists is never written over.
 
-use crate::cli_args::{finish, flag};
+use crate::cli_args::{finish, flag, switch};
 use crate::cmd_flow::deliver;
 use crate::cmd_nodes::fail;
 use crate::cmd_tools::language_and_config;
 use crate::commands::read_text;
+use eh3d_phoenix_pnp::config::MachineConfig;
 use eh3d_phoenix_pnp::error::Lang;
-use eh3d_phoenix_pnp::msg8::say;
-use eh3d_phoenix_pnp::{dispenser, gerberpaste, reelcode, stencil};
+use eh3d_phoenix_pnp::msg8::{num, say};
+use eh3d_phoenix_pnp::parts::parse_all;
+use eh3d_phoenix_pnp::{dispenser, gerberpaste, pasteplan, reelcode, stencil};
 
-/// `gerber-paste LAYER [--out F]`: the openings of the paste layer of a Gerber file and, with `paste_dispenser = yes`, the pulses of the generic dispenser for them (simulated: nothing is
-/// sent to a machine). `--out` writes the pulses when the dispenser is on and the openings when it is off.
+/// `gerber-paste LAYER [--mirror] [--offset X,Y] [--order layer|nearest] [--parts FILE] [--svg FILE] [--out F]`: the openings of the paste layer of a Gerber file and, with
+/// `paste_dispenser = yes`, the pulses of the generic dispenser for them (simulated: nothing is sent to a machine). `--out` writes the pulses when the dispenser is on and the openings
+/// when it is off.
 pub fn gerber_paste(mut args: Vec<String>) -> Result<(), String> {
     let (lang, cfg) = language_and_config(&mut args)?;
     let out = flag(&mut args, "--out")?;
+    let svg = flag(&mut args, "--svg")?;
+    let parts = flag(&mut args, "--parts")?;
+    let offset = flag(&mut args, "--offset")?;
+    let order = flag(&mut args, "--order")?;
+    let mirror = switch(&mut args, "--mirror");
     finish(&args, 1)?;
     let path = args
         .first()
         .ok_or("gerber-paste needs the paste layer of a Gerber file")?
         .clone();
-    let found = gerberpaste::parse(
+    let mut to = pasteplan::Placement {
+        mirror,
+        ..Default::default()
+    };
+    if let Some(t) = &offset {
+        to.offset = pasteplan::parse_offset(t)
+            .ok_or_else(|| format!("--offset '{t}' needs X,Y in millimetres (see help)"))?;
+    }
+    let nearest = match order.as_deref() {
+        None | Some("layer") => false,
+        Some("nearest") => true,
+        Some(o) => return Err(format!("--order '{o}' needs layer or nearest (see help)")),
+    };
+    let mut found = gerberpaste::parse(
         &read_text(&path, cfg.max_file_bytes)?,
         cfg.stencil_thickness_mm,
     )
     .map_err(|e| e.localized(lang))?;
+    pasteplan::place(&mut found, &to);
     let head: [&str; 8] = [
         "{n} openings read; {s} flashes of a polygon or a macro left out",
         "{n} aperturas leídas; {s} destellos de polígono o macro omitidos",
@@ -53,8 +75,38 @@ pub fn gerber_paste(mut args: Vec<String>) -> Result<(), String> {
             ]
         )
     );
+    report_layer(&found, &cfg, lang);
+    if nearest {
+        let before = pasteplan::path_mm(&found);
+        if pasteplan::order_nearest(&mut found) {
+            let line: [&str; 8] = [
+                "order by the nearest opening: the path goes from {a} mm to {b} mm",
+                "orden por la apertura más cercana: el recorrido pasa de {a} mm a {b} mm",
+                "Reihenfolge nach der nächsten Öffnung: der Weg geht von {a} mm auf {b} mm",
+                "ordre par l'ouverture la plus proche : le trajet passe de {a} mm à {b} mm",
+                "ordine per l'apertura più vicina: il percorso passa da {a} mm a {b} mm",
+                "最も近い開口部の順: 経路は {a} mm から {b} mm になります",
+                "按最近开口排序：路径由 {a} mm 变为 {b} mm",
+                "ordem pela abertura mais próxima: o percurso passa de {a} mm para {b} mm",
+            ];
+            println!(
+                "{}",
+                say(
+                    lang,
+                    &line,
+                    &[("a", num(before)), ("b", num(pasteplan::path_mm(&found)))]
+                )
+            );
+        }
+    }
     let table = if cfg.paste_dispenser {
-        let pulses = dispenser::DispenserProfile::from_config(&cfg).pulses(&found.apertures);
+        let profile = dispenser::DispenserProfile::from_config(&cfg);
+        let pulses: Vec<dispenser::Pulse> = found
+            .apertures
+            .iter()
+            .zip(&found.shapes)
+            .map(|(a, s)| profile.pulse(a, s.area_mm2))
+            .collect();
         let line: [&str; 8] = [
             "simulated dispenser: {n} pulses at {p} kPa, {t} ms in all without the moves; nothing was sent to a machine",
             "dosificador simulado: {n} pulsos a {p} kPa, {t} ms en total sin los desplazamientos; no se envió nada a ninguna máquina",
@@ -80,16 +132,176 @@ pub fn gerber_paste(mut args: Vec<String>) -> Result<(), String> {
         dispenser::csv(&pulses)
     } else {
         stencil::Stencil {
-            apertures: found.apertures,
+            apertures: found.apertures.clone(),
             warnings: Vec::new(),
         }
         .csv()
     };
     print!("{table}");
+    let inputs: Vec<String> = std::iter::once(path.clone())
+        .chain(parts.iter().cloned())
+        .collect();
     if let Some(o) = &out {
-        deliver(&table, Some(o), std::slice::from_ref(&path), lang)?;
+        deliver(&table, Some(o), &inputs, lang)?;
     }
-    Ok(())
+    if let Some(o) = &svg {
+        deliver(&pasteplan::svg(&found), Some(o), &inputs, lang)?;
+    }
+    match &parts {
+        Some(p) => compare_parts(&found, p, &cfg, lang),
+        None => Ok(()),
+    }
+}
+
+/// What the layer holds besides its openings: what it says it is, what was left out, the shapes, the paste they take and the openings with a small area ratio.
+fn report_layer(found: &gerberpaste::GerberPaste, cfg: &MachineConfig, lang: Lang) {
+    if !found.function.is_empty() && !found.function.starts_with("Paste") {
+        let line: [&str; 8] = [
+            "warning: the file says it is '{f}', not a paste layer",
+            "aviso: el fichero dice ser '{f}', no una capa de pasta",
+            "Warnung: die Datei gibt sich als '{f}' aus, nicht als Pastenlage",
+            "attention : le fichier se dit '{f}', ce n'est pas une couche de pâte",
+            "attenzione: il file si dichiara '{f}', non è uno strato di pasta",
+            "警告: このファイルは '{f}' であり、ペースト層ではありません",
+            "警告：文件自称为 '{f}'，不是锡膏层",
+            "aviso: o ficheiro diz ser '{f}', não é uma camada de pasta",
+        ];
+        println!("{}", say(lang, &line, &[("f", found.function.clone())]));
+    }
+    if found.drawn + found.cleared + found.repeated > 0 {
+        let line: [&str; 8] = [
+            "left out: {d} drawn lines, {c} of clear polarity, {r} given twice",
+            "omitido: {d} líneas dibujadas, {c} de polaridad clara, {r} repetidas",
+            "ausgelassen: {d} gezeichnete Linien, {c} mit heller Polarität, {r} doppelt",
+            "laissé de côté : {d} lignes tracées, {c} de polarité claire, {r} en double",
+            "lasciati fuori: {d} linee disegnate, {c} di polarità chiara, {r} doppie",
+            "除外: 描画線 {d}、クリア極性 {c}、重複 {r}",
+            "已忽略：绘制线 {d}，清除极性 {c}，重复 {r}",
+            "deixado de fora: {d} linhas desenhadas, {c} de polaridade clara, {r} em duplicado",
+        ];
+        println!(
+            "{}",
+            say(
+                lang,
+                &line,
+                &[
+                    ("d", found.drawn.to_string()),
+                    ("c", found.cleared.to_string()),
+                    ("r", found.repeated.to_string()),
+                ]
+            )
+        );
+    }
+    let stats = pasteplan::stats(found, cfg.stencil_thickness_mm, cfg.stencil_area_ratio_min);
+    let line: [&str; 8] = [
+        "shapes: {c} circles, {q} rectangles, {o} obrounds, {u} rounded rectangles, {g} regions; {a} mm2 of openings, {v} mm3 of paste at {t} mm",
+        "formas: {c} círculos, {q} rectángulos, {o} oblongas, {u} rectángulos redondeados, {g} regiones; {a} mm2 de aperturas, {v} mm3 de pasta con {t} mm",
+        "Formen: {c} Kreise, {q} Rechtecke, {o} Langformen, {u} abgerundete Rechtecke, {g} Flächen; {a} mm2 Öffnungen, {v} mm3 Paste bei {t} mm",
+        "formes : {c} cercles, {q} rectangles, {o} oblongs, {u} rectangles arrondis, {g} régions ; {a} mm2 d'ouvertures, {v} mm3 de pâte à {t} mm",
+        "forme: {c} cerchi, {q} rettangoli, {o} oblunghe, {u} rettangoli arrotondati, {g} regioni; {a} mm2 di aperture, {v} mm3 di pasta con {t} mm",
+        "形状: 円 {c}、長方形 {q}、長円 {o}、角丸長方形 {u}、領域 {g}。開口面積 {a} mm2、厚さ {t} mm でペースト {v} mm3",
+        "形状：圆 {c}，矩形 {q}，长圆 {o}，圆角矩形 {u}，区域 {g}；开口面积 {a} mm2，厚度 {t} mm 时锡膏 {v} mm3",
+        "formas: {c} círculos, {q} retângulos, {o} oblongas, {u} retângulos arredondados, {g} regiões; {a} mm2 de aberturas, {v} mm3 de pasta com {t} mm",
+    ];
+    println!(
+        "{}",
+        say(
+            lang,
+            &line,
+            &[
+                ("c", stats.forms[0].to_string()),
+                ("q", stats.forms[1].to_string()),
+                ("o", stats.forms[2].to_string()),
+                ("u", stats.forms[3].to_string()),
+                ("g", stats.forms[4].to_string()),
+                ("a", num(stats.area_mm2)),
+                ("v", num(stats.volume_mm3)),
+                ("t", num(cfg.stencil_thickness_mm)),
+            ]
+        )
+    );
+    if !stats.thin.is_empty() {
+        let line: [&str; 8] = [
+            "{n} openings have an area ratio under {m}: {l}",
+            "{n} aperturas tienen una relación de áreas menor que {m}: {l}",
+            "{n} Öffnungen haben ein Flächenverhältnis unter {m}: {l}",
+            "{n} ouvertures ont un rapport de surfaces inférieur à {m} : {l}",
+            "{n} aperture hanno un rapporto tra le aree inferiore a {m}: {l}",
+            "面積比が {m} 未満の開口部が {n} 個あります: {l}",
+            "{n} 个开口的面积比低于 {m}：{l}",
+            "{n} aberturas têm uma razão de áreas inferior a {m}: {l}",
+        ];
+        let list: Vec<String> = stats
+            .thin
+            .iter()
+            .take(10)
+            .map(|(id, r)| format!("{id} {}", num(*r)))
+            .collect();
+        println!(
+            "{}",
+            say(
+                lang,
+                &line,
+                &[
+                    ("n", stats.thin.len().to_string()),
+                    ("m", num(cfg.stencil_area_ratio_min)),
+                    ("l", list.join(", ")),
+                ]
+            )
+        );
+    }
+}
+
+/// `--parts`: the components that the layer names against the references of a position file; ends with 1 when one of the two has a component that the other has not.
+fn compare_parts(
+    found: &gerberpaste::GerberPaste,
+    path: &str,
+    cfg: &MachineConfig,
+    lang: Lang,
+) -> Result<(), String> {
+    let parsed = parse_all(&read_text(path, cfg.max_file_bytes)?, &cfg.profile)?;
+    let Some(m) = pasteplan::compare(found, &parsed.parts) else {
+        let line: [&str; 8] = [
+            "the layer does not name the component of its openings: it cannot be compared with the parts",
+            "la capa no dice de qué componente es cada apertura: no se puede comparar con las piezas",
+            "die Lage nennt nicht das Bauteil ihrer Öffnungen: sie lässt sich nicht mit den Teilen vergleichen",
+            "la couche ne nomme pas le composant de ses ouvertures : elle ne peut pas être comparée aux pièces",
+            "lo strato non indica il componente delle sue aperture: non si può confrontare con i componenti",
+            "この層には開口部の部品名がないため、部品表と比較できません",
+            "该层未标明开口所属元件：无法与元件表比较",
+            "a camada não indica o componente das suas aberturas: não se pode comparar com as peças",
+        ];
+        return fail(say(lang, &line, &[]));
+    };
+    let line: [&str; 8] = [
+        "parts without paste: {a}; components with paste that are not in the table: {b}",
+        "piezas sin pasta: {a}; componentes con pasta que no están en la tabla: {b}",
+        "Teile ohne Paste: {a}; Bauteile mit Paste, die nicht in der Tabelle stehen: {b}",
+        "pièces sans pâte : {a} ; composants avec pâte absents du tableau : {b}",
+        "componenti senza pasta: {a}; componenti con pasta non presenti nella tabella: {b}",
+        "ペーストのない部品: {a}。表にないペースト付き部品: {b}",
+        "无锡膏的元件：{a}；有锡膏但不在表中的元件：{b}",
+        "peças sem pasta: {a}; componentes com pasta que não estão na tabela: {b}",
+    ];
+    let list = |v: &[String]| {
+        if v.is_empty() {
+            "0".to_string()
+        } else {
+            let shown: Vec<&str> = v.iter().take(20).map(String::as_str).collect();
+            format!("{} ({})", v.len(), shown.join(" "))
+        }
+    };
+    let text = say(
+        lang,
+        &line,
+        &[("a", list(&m.without_paste)), ("b", list(&m.not_in_table))],
+    );
+    if m.without_paste.is_empty() && m.not_in_table.is_empty() {
+        println!("{text}");
+        Ok(())
+    } else {
+        fail(text)
+    }
 }
 
 /// Whether the bytes of a file are a picture: a PNG or a binary PGM.

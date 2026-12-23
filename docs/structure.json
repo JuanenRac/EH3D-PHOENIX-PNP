@@ -1759,6 +1759,19 @@
           }
         },
         {
+          "name": "pasteplan.rs",
+          "desc": {
+            "en": "what is done with the openings of a paste layer: frame, order, figures, parts, picture",
+            "es": "lo que se hace con las aberturas de una capa de pasta: marco, orden, cifras, piezas, dibujo",
+            "de": "was mit den Öffnungen einer Pastenlage geschieht: Lage, Reihenfolge, Zahlen, Teile, Bild",
+            "fr": "ce qu'on fait des ouvertures d'une couche de pâte : repère, ordre, chiffres, pièces, dessin",
+            "it": "cosa si fa con le aperture di uno strato di pasta: riferimento, ordine, cifre, componenti, disegno",
+            "ja": "ペースト層の開口部の処理：座標、順序、数値、部品、図",
+            "zh": "对锡膏层开口的处理：坐标、顺序、数值、元件、图形",
+            "pt": "o que se faz com as aberturas de uma camada de pasta: referencial, ordem, valores, peças, desenho"
+          }
+        },
+        {
           "name": "pathid.rs",
           "desc": {
             "en": "portable paths: how a path is saved and how two paths are told to be one file",
@@ -3557,6 +3570,19 @@
             "ja": "2つの部品テーブルの差分のテスト：各種類、許容値、コマンド",
             "zh": "两个零件表差异的测试：各种变化、容差、命令",
             "pt": "testes do que mudou entre duas tabelas de peças: cada tipo, tolerâncias, comando"
+          }
+        },
+        {
+          "name": "paste.rs",
+          "desc": {
+            "en": "tests of the reading and the handling of a paste layer",
+            "es": "pruebas de la lectura y el manejo de una capa de pasta",
+            "de": "Tests des Lesens und Verarbeitens einer Pastenlage",
+            "fr": "tests de la lecture et du traitement d'une couche de pâte",
+            "it": "test della lettura e della gestione di uno strato di pasta",
+            "ja": "ペースト層の読み取りと処理のテスト",
+            "zh": "锡膏层读取与处理的测试",
+            "pt": "testes da leitura e do tratamento de uma camada de pasta"
           }
         },
         {
