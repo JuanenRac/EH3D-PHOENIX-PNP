@@ -457,3 +457,35 @@ fn the_pads_of_a_footprint_are_kept_with_their_shape() {
     assert_eq!(g.pad_list[2].shape, PadShape::Custom);
     assert!(g.pad_list.iter().all(|p| p.name != "5"));
 }
+
+#[test]
+fn the_outline_of_a_pad_follows_its_ratio_its_trapezoid_its_turn_its_hole_and_its_polygons() {
+    let f = parse_footprint(
+        r#"(footprint "p" (fp_line (start -1 -1) (end 1 1) (layer "F.Fab"))
+ (pad "1" thru_hole rect (at 0 0 90) (size 2 1) (drill oval 0.4 0.8))
+ (pad "2" smd roundrect (at 5 0) (size 2 1) (roundrect_rratio 0))
+ (pad "3" smd trapezoid (at 10 0) (size 2 1) (rect_delta 0 0.5))
+ (pad "4" smd custom (at 15 0) (size 0.5 0.5) (primitives (gr_poly (pts (xy 0 0) (xy 1 0) (xy 1 1))))))"#,
+    )
+    .unwrap();
+    let span = |points: &[(f64, f64)]| {
+        let xs = points.iter().map(|p| p.0);
+        let ys = points.iter().map(|p| p.1);
+        (
+            xs.clone().fold(f64::MIN, f64::max) - xs.fold(f64::MAX, f64::min),
+            ys.clone().fold(f64::MIN, f64::max) - ys.fold(f64::MAX, f64::min),
+        )
+    };
+    let turned = span(&f.pad_list[0].outlines()[0]);
+    assert!((turned.0 - 1.0).abs() < 1e-9 && (turned.1 - 2.0).abs() < 1e-9);
+    assert_eq!(f.pad_list[0].drill_mm, Some((0.4, 0.8)));
+    assert_eq!(
+        f.pad_list[1].outlines()[0].len(),
+        4,
+        "no round corners at a ratio of 0"
+    );
+    assert!((span(&f.pad_list[2].outlines()[0]).0 - 2.5).abs() < 1e-9);
+    let custom = f.pad_list[3].outlines();
+    assert_eq!(custom.len(), 2);
+    assert_eq!(custom[1][2], (16.0, 1.0));
+}

@@ -9,10 +9,11 @@
 
 use super::app::AppState;
 use super::texts::{tr, Text};
+use crate::gerberpaste::{Form, GerberPaste};
 use crate::jogkeys::Key;
-use crate::kicadmod::{Pad, PadShape};
+use crate::kicadmod::Pad;
 use eframe::egui;
-use egui::{Color32, Pos2, Rect, Stroke, Vec2};
+use egui::{Pos2, Rect, Stroke, Vec2};
 
 /// The keys of the window that jog, and what each one stands for.
 const JOG_KEYS: [(egui::Key, Key); 8] = [
@@ -154,62 +155,89 @@ pub fn package_tools(ui: &mut egui::Ui, s: &mut AppState) {
         });
 }
 
-/// The pads of a footprint, each with its shape, its place and its turn, scaled to fit. A custom pad is drawn as its box. KiCad's Y grows downwards, as the screen's does.
+/// The pads of a footprint, each with its shape, its turn and its hole, scaled to fit; the pad called 1 is drawn in another colour. KiCad's Y grows downwards, as the screen's does.
 pub fn draw_pads(ui: &mut egui::Ui, pads: &[Pad]) {
     let (area, _) = ui.allocate_exact_size(Vec2::splat(180.0), egui::Sense::hover());
-    if pads.is_empty() {
+    let outlines: Vec<Vec<Vec<(f64, f64)>>> = pads.iter().map(Pad::outlines).collect();
+    let mut bounds = Rect::NOTHING;
+    for (x, y) in outlines.iter().flatten().flatten() {
+        bounds.extend_with(Pos2::new(*x as f32, *y as f32));
+    }
+    if !bounds.is_positive() {
         return;
     }
-    let mut bounds = Rect::NOTHING;
-    for p in pads {
-        let half = (p.width_mm.max(p.height_mm) / 2.0) as f32;
-        bounds = bounds.union(Rect::from_center_size(
-            Pos2::new(p.x as f32, p.y as f32),
-            Vec2::splat(half * 2.0),
-        ));
-    }
     let scale = (area.width() - 10.0) / bounds.width().max(bounds.height()).max(0.001);
+    let to =
+        |x: f64, y: f64| area.center() + (Pos2::new(x as f32, y as f32) - bounds.center()) * scale;
     let painter = ui.painter_at(area);
     let fill = ui.visuals().selection.bg_fill;
-    for p in pads {
-        let at = area.center() + (Pos2::new(p.x as f32, p.y as f32) - bounds.center()) * scale;
-        let size = Vec2::new(p.width_mm as f32, p.height_mm as f32) * scale;
-        match p.shape {
-            PadShape::Circle => {
-                painter.circle_filled(at, size.x / 2.0, fill);
+    let first = ui.visuals().warn_fg_color;
+    let hole = ui.visuals().extreme_bg_color;
+    for (p, shapes) in pads.iter().zip(&outlines) {
+        let colour = if p.name == "1" { first } else { fill };
+        for (n, points) in shapes.iter().enumerate() {
+            let screen: Vec<Pos2> = points.iter().map(|q| to(q.0, q.1)).collect();
+            // the shape of a pad is convex; a polygon of a custom pad may not be, so only its edge is drawn
+            if n == 0 {
+                painter.add(egui::Shape::convex_polygon(screen, colour, Stroke::NONE));
+            } else {
+                painter.add(egui::Shape::closed_line(screen, Stroke::new(1.5, colour)));
             }
-            _ => {
-                let turn = egui::emath::Rot2::from_angle(-(p.rotation_deg as f32).to_radians());
-                let h = size / 2.0;
-                let mut corners = vec![
-                    Vec2::new(-h.x, -h.y),
-                    Vec2::new(h.x, -h.y),
-                    Vec2::new(h.x, h.y),
-                    Vec2::new(-h.x, h.y),
-                ];
-                if matches!(p.shape, PadShape::Trapezoid) {
-                    corners[0].x *= 0.8;
-                    corners[1].x *= 0.8;
-                }
-                if matches!(p.shape, PadShape::Oval | PadShape::RoundRect) {
-                    let r = if matches!(p.shape, PadShape::Oval) {
-                        h.x.min(h.y)
-                    } else {
-                        h.x.min(h.y) * 0.5
-                    };
-                    let radius = r.clamp(0.0, 127.0) as u8;
-                    // a turned pad with round corners is drawn as its turned box
-                    if (p.rotation_deg.rem_euclid(180.0)) < 0.01 {
-                        painter.rect_filled(Rect::from_center_size(at, size), radius, fill);
-                        continue;
-                    }
-                }
-                painter.add(egui::Shape::convex_polygon(
-                    corners.into_iter().map(|c| at + turn * c).collect(),
-                    fill,
-                    Stroke::new(1.0, Color32::TRANSPARENT),
-                ));
-            }
+        }
+        if let Some((w, h)) = p.drill_mm {
+            let size = Vec2::new(w as f32, h as f32) * scale;
+            let radius = (size.x.min(size.y) / 2.0).clamp(0.0, 127.0) as u8;
+            painter.rect_filled(Rect::from_center_size(to(p.x, p.y), size), radius, hole);
+        }
+    }
+}
+
+/// The most openings that are drawn in the window; the file of `--svg` holds them all.
+pub const MAX_DRAWN_OPENINGS: usize = 20_000;
+
+/// The openings of a paste layer, each with its outline, scaled to fit; Y grows upwards as on the table.
+pub fn draw_paste(ui: &mut egui::Ui, layer: &GerberPaste) {
+    let height = 260.0;
+    let (area, _) = ui.allocate_exact_size(
+        Vec2::new(ui.available_width().max(120.0), height),
+        egui::Sense::hover(),
+    );
+    let mut bounds = Rect::NOTHING;
+    for a in &layer.apertures {
+        bounds.extend_with(Pos2::new(
+            (a.x - a.w / 2.0) as f32,
+            (a.y - a.h / 2.0) as f32,
+        ));
+        bounds.extend_with(Pos2::new(
+            (a.x + a.w / 2.0) as f32,
+            (a.y + a.h / 2.0) as f32,
+        ));
+    }
+    if !bounds.is_positive() {
+        return;
+    }
+    let scale = ((area.width() - 10.0) / bounds.width()).min((height - 10.0) / bounds.height());
+    let painter = ui.painter_at(area);
+    let colour = ui.visuals().selection.bg_fill;
+    for (a, s) in layer
+        .apertures
+        .iter()
+        .zip(&layer.shapes)
+        .take(MAX_DRAWN_OPENINGS)
+    {
+        let points: Vec<Pos2> = s
+            .outline
+            .iter()
+            .map(|p| {
+                let at = Pos2::new((a.x + p.0) as f32, (a.y + p.1) as f32) - bounds.center();
+                area.center() + Vec2::new(at.x, -at.y) * scale
+            })
+            .collect();
+        // a region may not be convex: only its edge is drawn
+        if s.form == Form::Region {
+            painter.add(egui::Shape::closed_line(points, Stroke::new(1.0, colour)));
+        } else {
+            painter.add(egui::Shape::convex_polygon(points, colour, Stroke::NONE));
         }
     }
 }

@@ -228,6 +228,8 @@ pub struct AppState {
     /// The KiCad footprint typed and read, for the picture of its pads.
     pub footprint_path: String,
     pub footprint: Option<crate::kicadmod::Footprint>,
+    /// The paste layer read for its picture in the panel of `gerber-paste`.
+    pub paste_layer: Option<crate::gerberpaste::GerberPaste>,
     /// The files loaded since the window last took them, for the list of recent files of the File menu.
     pub recent_opened: Vec<PathBuf>,
     /// The paths of the files that were loaded, to keep an output from landing on an input.
@@ -278,6 +280,7 @@ impl AppState {
             paste_replace: false,
             footprint_path: String::new(),
             footprint: None,
+            paste_layer: None,
             tools: Toolbox::new(&crate::config::MachineConfig::default()),
             server: ServerUi::new(&crate::config::MachineConfig::default()),
             commands: CommandBox::default(),
@@ -908,6 +911,49 @@ impl AppState {
                 false
             }
         }
+    }
+
+    /// Reads the paste layer named in the arguments typed in the panel of `gerber-paste`, mirrored and moved as they say, for its picture. Nothing is written and nothing moves.
+    pub fn load_paste_layer(&mut self, args: &str) -> bool {
+        match self.read_paste_layer(args) {
+            Ok(layer) => {
+                self.paste_layer = Some(layer);
+                true
+            }
+            Err(e) => {
+                self.paste_layer = None;
+                self.log.error(e);
+                false
+            }
+        }
+    }
+
+    fn read_paste_layer(&self, args: &str) -> Result<crate::gerberpaste::GerberPaste, String> {
+        let words = super::cmdpanel::split_args(args).map_err(|e| e.describe().to_string())?;
+        let mut to = crate::pasteplan::Placement::default();
+        let mut path = None;
+        let mut rest = words.iter();
+        while let Some(w) = rest.next() {
+            match w.as_str() {
+                "--mirror" => to.mirror = true,
+                "--offset" => {
+                    to.offset = rest
+                        .next()
+                        .and_then(|t| crate::pasteplan::parse_offset(t))
+                        .ok_or("--offset needs X,Y in millimetres")?;
+                }
+                o if o.starts_with("--") => {
+                    rest.next();
+                }
+                _ => path = path.or(Some(w)),
+            }
+        }
+        let path = path.ok_or("gerber-paste needs the paste layer of a Gerber file")?;
+        let text = super::workspace::read_file(Path::new(path), self.ws.cfg.max_file_bytes)?;
+        let mut layer = crate::gerberpaste::parse(&text, self.ws.cfg.stencil_thickness_mm)
+            .map_err(|e| e.localized(self.ui.lang).to_string())?;
+        crate::pasteplan::place(&mut layer, &to);
+        Ok(layer)
     }
 
     /// Takes the row of a package away.

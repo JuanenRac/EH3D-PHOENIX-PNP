@@ -17,6 +17,7 @@ use eh3d_phoenix_pnp::parts::{Part, Side};
 use eh3d_phoenix_pnp::planner::{
     plan_advanced, plan_advanced_with, AdvancedPlan, Options, Surface,
 };
+use eh3d_phoenix_pnp::preflight::preflight;
 
 fn part(reference: &str, x: f64, y: f64) -> Part {
     Part {
@@ -323,4 +324,41 @@ fn the_places_of_a_job_follow_the_table_and_without_the_height_of_each_part_it_i
     let e = job_height_offsets(&placements, &strict).unwrap_err();
     assert!(e.to_string().contains("heightmap_max_warp_mm"), "{e}");
     std::fs::remove_dir_all(&dir).unwrap();
+}
+
+#[test]
+fn the_checks_say_what_heights_the_plan_follows_and_what_a_job_would_refuse() {
+    let mut cfg = MachineConfig::default();
+    let surface = Surface {
+        heights: Some((tilted(), 1.0)),
+        ..Surface::default()
+    };
+    let feeders = [strip("S1", 2.0, 50)];
+    let plan = run(&board(), &feeders, &cfg, &surface).unwrap();
+    let picks = assign(&board(), &feeders, Some(Side::Top));
+    let told = |cfg: &MachineConfig, plan: &AdvancedPlan| {
+        preflight(
+            &board(),
+            Side::Top,
+            &picks,
+            &Catalog::new(),
+            cfg,
+            Some(plan),
+        )
+    };
+    let checks = told(&cfg, &plan);
+    assert!(checks
+        .iter()
+        .any(|c| c.message.contains("heights of the board at 3 places")));
+    assert!(checks
+        .iter()
+        .any(|c| c.message.contains("z_place_per_part = yes")));
+    cfg.z_place_per_part = true;
+    assert!(!told(&cfg, &plan)
+        .iter()
+        .any(|c| c.message.contains("z_place_per_part")));
+    let flat = run(&board(), &feeders, &cfg, &Surface::default()).unwrap();
+    assert!(!told(&cfg, &flat)
+        .iter()
+        .any(|c| c.message.contains("heights of the board")));
 }

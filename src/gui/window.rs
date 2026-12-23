@@ -1344,6 +1344,9 @@ impl PnpApp {
             ui.label(RichText::new(tr(Text::CmdArguments, lang)).strong());
             ui.label(RichText::new(command.usage()).monospace());
         });
+        if command == Command::GerberPaste {
+            self.paste_picture(ui);
+        }
         let Some(panel) = self.s.commands.panel_mut(command) else {
             return;
         };
@@ -1405,6 +1408,24 @@ impl PnpApp {
                 .show(ui, |ui| {
                     ui.label(RichText::new(&out.text).monospace());
                 });
+        }
+    }
+
+    /// The picture of the openings of the paste layer named in the arguments of `gerber-paste`.
+    fn paste_picture(&mut self, ui: &mut egui::Ui) {
+        let lang = self.s.lang();
+        if ui.button(tr(Text::PasteDraw, lang)).clicked() {
+            let args = self
+                .s
+                .commands
+                .panel_mut(Command::GerberPaste)
+                .map(|p| p.args.clone())
+                .unwrap_or_default();
+            self.s.load_paste_layer(&args);
+        }
+        if let Some(layer) = &self.s.paste_layer {
+            ui.label(layer.apertures.len().to_string());
+            super::rowsui::draw_paste(ui, layer);
         }
     }
 

@@ -273,6 +273,114 @@ pub struct Pad {
     pub width_mm: f64,
     pub height_mm: f64,
     pub rotation_deg: f64,
+    /// The radius of the corners of a rounded rectangle over its shorter side (`roundrect_rratio`).
+    pub corner_ratio: f64,
+    /// How much longer one side of a trapezoid is than the other (`rect_delta`), in millimetres.
+    pub delta: (f64, f64),
+    /// The width and height of the hole of a pad with a hole (the same for a round one).
+    pub drill_mm: Option<(f64, f64)>,
+    /// The polygons a custom pad is drawn with (`gr_poly` of its primitives), around the centre of the pad and before its turn.
+    pub polygons: Vec<Vec<(f64, f64)>>,
+}
+
+/// The most points kept of the polygons of one custom pad.
+pub const MAX_PAD_POINTS: usize = 2000;
+
+impl Pad {
+    /// The outlines that draw the pad, in the millimetres of the footprint (Y downwards): the shape itself turned by the turn of the pad, and for a custom pad its polygons too.
+    pub fn outlines(&self) -> Vec<Vec<(f64, f64)>> {
+        let (x, y) = (self.width_mm / 2.0, self.height_mm / 2.0);
+        let own = match self.shape {
+            PadShape::Circle => rounded(x, x, x),
+            PadShape::Oval => rounded(x, y, x.min(y)),
+            PadShape::RoundRect => rounded(
+                x,
+                y,
+                (self.corner_ratio * self.width_mm.min(self.height_mm)).min(x.min(y)),
+            ),
+            PadShape::Trapezoid => {
+                let (dx, dy) = (self.delta.0 / 2.0, self.delta.1 / 2.0);
+                vec![
+                    (-x - dy, y + dx),
+                    (-x + dy, -y - dx),
+                    (x - dy, -y + dx),
+                    (x + dy, y - dx),
+                ]
+            }
+            PadShape::Rect | PadShape::Custom => rounded(x, y, 0.0),
+        };
+        let (s, c) = self.rotation_deg.to_radians().sin_cos();
+        std::iter::once(own)
+            .chain(self.polygons.iter().cloned())
+            .map(|points| {
+                points
+                    .into_iter()
+                    .map(|(px, py)| (self.x + px * c + py * s, self.y - px * s + py * c))
+                    .collect()
+            })
+            .collect()
+    }
+}
+
+/// A rectangle of half sides `x` and `y` with corners of radius `r`, around zero.
+fn rounded(x: f64, y: f64, r: f64) -> Vec<(f64, f64)> {
+    if r <= 0.0 {
+        return vec![(-x, -y), (x, -y), (x, y), (-x, y)];
+    }
+    let mut out = Vec::with_capacity(36);
+    let corners = [
+        (x - r, y - r),
+        (r - x, y - r),
+        (r - x, r - y),
+        (x - r, r - y),
+    ];
+    for (k, (cx, cy)) in corners.into_iter().enumerate() {
+        for step in 0..9 {
+            let a = (k as f64 * 90.0 + f64::from(step) * 11.25).to_radians();
+            out.push((cx + r * a.cos(), cy + r * a.sin()));
+        }
+    }
+    out
+}
+
+/// The polygons of the primitives of a custom pad; a point that is not two usable numbers is left out.
+fn polygons_of(items: &[Node]) -> Vec<Vec<(f64, f64)>> {
+    let mut out = Vec::new();
+    let mut kept = 0usize;
+    for n in child(items, "primitives").unwrap_or(&[]) {
+        let Node::List(l) = n else { continue };
+        if l.first().and_then(Node::text) != Some("gr_poly") {
+            continue;
+        }
+        let points: Vec<(f64, f64)> = child(&l[1..], "pts")
+            .unwrap_or(&[])
+            .iter()
+            .filter_map(|p| match p {
+                Node::List(q) if q.first().and_then(Node::text) == Some("xy") => {
+                    Some((number(q.get(1), "xy").ok()?, number(q.get(2), "xy").ok()?))
+                }
+                _ => None,
+            })
+            .take(MAX_PAD_POINTS - kept)
+            .collect();
+        kept += points.len();
+        if points.len() >= 3 {
+            out.push(points);
+        }
+    }
+    out
+}
+
+/// The hole of a pad: `(drill 0.8)` or `(drill oval 0.6 1.2)`.
+fn drill_of(items: &[Node]) -> Option<(f64, f64)> {
+    let d = child(items, "drill")?;
+    let numbers: Vec<f64> = d
+        .iter()
+        .filter_map(|n| n.text()?.parse::<f64>().ok())
+        .filter(|v| v.is_finite() && *v > 0.0 && *v <= MAX_COORD)
+        .collect();
+    let w = *numbers.first()?;
+    Some((w, numbers.get(1).copied().unwrap_or(w)))
 }
 
 /// The most pads whose shape is kept (every pad is counted in `Footprint::pads`).
@@ -302,6 +410,15 @@ fn pad_of(items: &[Node]) -> Option<Pad> {
     if width_mm <= 0.0 || height_mm <= 0.0 {
         return None;
     }
+    let corner_ratio = child(items, "roundrect_rratio")
+        .and_then(|c| number(c.first(), "roundrect_rratio").ok())
+        .filter(|v| (0.0..=0.5).contains(v))
+        .unwrap_or(0.25);
+    let delta = point(items, "rect_delta")
+        .ok()
+        .flatten()
+        .filter(|d| d.0.abs() <= width_mm.max(height_mm) && d.1.abs() <= width_mm.max(height_mm))
+        .unwrap_or((0.0, 0.0));
     Some(Pad {
         name,
         shape,
@@ -310,6 +427,14 @@ fn pad_of(items: &[Node]) -> Option<Pad> {
         width_mm,
         height_mm,
         rotation_deg,
+        corner_ratio,
+        delta,
+        drill_mm: drill_of(items),
+        polygons: if shape == PadShape::Custom {
+            polygons_of(items)
+        } else {
+            Vec::new()
+        },
     })
 }
 

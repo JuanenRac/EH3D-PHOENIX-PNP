@@ -10,6 +10,7 @@
 //! (evidence = simulator).
 
 use crate::config::MachineConfig;
+use crate::parts::csv_field;
 use crate::stencil::Aperture;
 
 /// The settings of the dispenser.
@@ -39,18 +40,20 @@ impl DispenserProfile {
         }
     }
 
-    /// The pulses for the openings, in the order of the layer.
+    /// The pulses for the openings, in the order of the layer, with the area of each taken as its width times its height.
     pub fn pulses(&self, openings: &[Aperture]) -> Vec<Pulse> {
-        openings
-            .iter()
-            .map(|a| Pulse {
-                id: a.id.clone(),
-                x: a.x,
-                y: a.y,
-                pressure_kpa: self.pressure_kpa,
-                time_ms: (self.time_ms + self.ms_per_mm2 * a.w * a.h).round() as u64,
-            })
-            .collect()
+        openings.iter().map(|a| self.pulse(a, a.w * a.h)).collect()
+    }
+
+    /// The pulse of one opening of `area_mm2`: the true area of a round or an oblong opening is smaller than its box.
+    pub fn pulse(&self, a: &Aperture, area_mm2: f64) -> Pulse {
+        Pulse {
+            id: a.id.clone(),
+            x: a.x,
+            y: a.y,
+            pressure_kpa: self.pressure_kpa,
+            time_ms: (self.time_ms + self.ms_per_mm2 * area_mm2).round() as u64,
+        }
     }
 }
 
@@ -65,7 +68,11 @@ pub fn csv(pulses: &[Pulse]) -> String {
     for p in pulses {
         out.push_str(&format!(
             "{},{:.4},{:.4},{},{},simulator\n",
-            p.id, p.x, p.y, p.pressure_kpa, p.time_ms
+            csv_field(&p.id),
+            p.x,
+            p.y,
+            p.pressure_kpa,
+            p.time_ms
         ));
     }
     out

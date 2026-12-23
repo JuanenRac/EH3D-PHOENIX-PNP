@@ -4,6 +4,58 @@ All notable changes to this project are documented here.
 
 ## [Unreleased]
 
+### Fixed
+
+- **A step and repeat block of a paste layer is made as many times as it says:** `gerber-paste` read a block of `SR` once and said nothing, so a panel came out with the openings of one board only. Limited to 1000 repeats a side and to the same number of openings as before. One test.
+
+- **Rounded and turned rectangles of KiCad are openings:** a paste layer written by KiCad draws its rounded pads with the macro `RoundRect` (and turned ones with `RotRect`), and every one of them was left out as "a macro"; both are now read, with their size and area. One test.
+
+- **A flash of clear polarity is not an opening:** what follows `%LPC*%` was counted as paste; it is left out and counted. Nothing is cut out of the openings before it. One test.
+
+- **An opening given twice at the same place is one opening:** the simulated dispenser gave two pulses on the same pad; the second is left out and counted. One test.
+
+- **The turn, the mirror and the scale of an aperture (`LR`, `LM`, `LS`) are applied:** they were ignored, so an opening could come out with its sides swapped. One test.
+
+- **A layer that would move its openings is refused:** incremental coordinates (`G91`), a negative image, an offset, a scale or a mirror of the whole image and aperture blocks were read as if they were not there, giving openings in the wrong places. One test.
+
+- **The time of a pulse follows the true area of the opening:** a round or an oblong opening was taken as its box, about a quarter more paste for a circle. One test.
+
+- **A footprint with turned pads keeps its round corners, and their radius is the one of the file:** in the window a turned rounded pad was drawn as a sharp box and every corner used one radius (`roundrect_rratio` was not read). One test.
+
+- **A trapezoid pad is drawn with its own sides:** every one had the same made-up slant; `rect_delta` is read. Same test.
+
+- **A custom pad is drawn with its polygons:** only the small anchor box showed; the edges of the `gr_poly` of its primitives are drawn too (other primitives are not). Same test.
+
+### Added
+
+- **Regions of a paste layer are openings:** pads drawn with `G36`/`G37`, with straight sides or arcs, are read with their box and their true area; they were not looked at. One test.
+
+- **The shapes, the area and the paste of a layer:** `gerber-paste` says how many circles, rectangles, obrounds, rounded rectangles and regions it read, the area of the openings and the paste they hold at the thickness of the stencil. One test.
+
+- **The openings with a small area ratio are named:** those under `stencil_area_ratio_min`, the first ten with their ratio. Same test.
+
+- **Drawn lines are told:** lines and arcs outside a region are not openings; their number is now said.
+
+- **The openings are named by their component and pin:** when the layer carries the attributes `TO.C` and `TO.P` (also written as `G04 #@!` comments) an opening is `R1.1` and not `paste7`; a copy of a repeated block carries its place in the grid. One test.
+
+- **`gerber-paste --parts FILE`:** the parts of a position file that have no paste and the components with paste that are not in the file; exits with 1 when there is any, or when the layer names no component. One test.
+
+- **A layer that says it is something else is told:** when `TF.FileFunction` is not `Paste` (a copper layer given by mistake) a warning is written.
+
+- **`gerber-paste --mirror` and `--offset X,Y`:** the openings of the bottom side mirrored and the origin of the board moved to that of the machine, within a metre. One test.
+
+- **`gerber-paste --order nearest`:** the openings ordered from the zero by the nearest one, with the length of the path before and after; the order of the layer is kept if it is already shorter, and above 20000 openings. It orders a list only: nothing moves. Same test.
+
+- **`gerber-paste --svg FILE`:** a picture of the openings with their shapes, never written over a file. One test.
+
+- **The panel of `gerber-paste` draws the openings:** with their shapes, mirrored and moved as the arguments say; at most 20000 are drawn. One test (the reading; the drawing itself is not covered).
+
+- **The holes of the pads and the pad called 1 show in the picture of a footprint.** Same test as the outlines of the pads.
+
+- **The checks of a plan say which heights of the board it follows:** the number of places and the lowest and highest rise from the zero, when `plan_height_map` is set (off by default). One test.
+
+- **A plan with a height map and without `z_place_per_part` is warned about before the job:** the job refused it only when it was asked for. Same test.
+
 ## [0.2.4] - Stricter input reading and new planning commands
 
 ### Fixed

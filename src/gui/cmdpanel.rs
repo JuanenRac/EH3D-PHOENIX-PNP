@@ -211,7 +211,7 @@ impl Command {
             Command::HeightMap => "GRID [--parts FILE] [--zero 0,0] [--out FILE]",
             Command::Equivalents => "PARTS FEEDERS GROUPS [--out FILE]",
             Command::DragPlan => "FEEDERS [--out FILE]",
-            Command::GerberPaste => "LAYER [--out FILE] [--config FILE]",
+            Command::GerberPaste => "LAYER [--mirror] [--offset X,Y] [--order layer|nearest] [--parts FILE] [--svg FILE] [--out FILE] [--config FILE]",
             Command::ReelCode => "FILE [--expect PART]",
         }
     }

@@ -95,6 +95,7 @@ pub mod panelcomp;
 pub mod panelfids;
 pub mod parts;
 pub mod partsdiff;
+pub mod pasteplan;
 pub mod pathid;
 pub mod pattern;
 pub mod pkggen;
