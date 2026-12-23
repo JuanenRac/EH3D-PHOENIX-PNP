@@ -295,8 +295,8 @@ A,1,P,zz,2,0,top
     assert!(e.detail.starts_with("line 4:"), "{}", e.detail);
     let got = ok(with_map(&text.replace("zz", "7"), "skip_lines = 2"));
     assert!(near(got.rows[0].part.x, 7.0));
-    // without skipping, the first line is taken for the header
-    assert_eq!(bad(csv(text)).code, Code::ImportMap);
+    // without skipping, the header is found below the lines of the program
+    assert!(bad(csv(text)).detail.starts_with("line 4:"));
 }
 
 #[test]

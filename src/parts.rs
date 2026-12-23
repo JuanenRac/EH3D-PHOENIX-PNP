@@ -142,15 +142,19 @@ const MAX_COORDINATE: f64 = 10_000.0;
 /// A number with an optional unit (`12.5`, `12.5mm`, `492mil`, `0.5in`), in millimetres; a bare number is taken as `bare` millimetres per unit (the unit the column header names).
 pub(crate) fn length_with(text: &str, bare: f64) -> Result<f64, String> {
     let t = text.trim().to_ascii_lowercase();
-    let (num, factor) = if let Some(n) = t.strip_suffix("mm") {
-        (n, 1.0)
-    } else if let Some(n) = t.strip_suffix("mil") {
-        (n, 0.0254)
-    } else if let Some(n) = t.strip_suffix("in") {
-        (n, 25.4)
-    } else {
-        (t.as_str(), bare)
-    };
+    const UNITS: [(&str, f64); 7] = [
+        ("mm", 1.0),
+        ("mils", 0.0254),
+        ("mil", 0.0254),
+        ("thou", 0.0254),
+        ("inches", 25.4),
+        ("inch", 25.4),
+        ("in", 25.4),
+    ];
+    let (num, factor) = UNITS
+        .iter()
+        .find_map(|(word, factor)| t.strip_suffix(word).map(|n| (n, *factor)))
+        .unwrap_or((t.as_str(), bare));
     let v: f64 = num
         .trim()
         .parse()
@@ -165,10 +169,11 @@ pub(crate) fn length_with(text: &str, bare: f64) -> Result<f64, String> {
 
 fn side_of(text: &str) -> Result<Side, String> {
     match text.trim().to_ascii_lowercase().as_str() {
-        "top" | "t" | "front" | "f" | "toplayer" | "top layer" | "top_layer" => Ok(Side::Top),
-        "bottom" | "bot" | "b" | "back" | "bottomlayer" | "bottom layer" | "bottom_layer" => {
-            Ok(Side::Bottom)
+        "top" | "t" | "front" | "f" | "f.cu" | "toplayer" | "top layer" | "top_layer" => {
+            Ok(Side::Top)
         }
+        "bottom" | "bot" | "b" | "back" | "b.cu" | "bottomlayer" | "bottom layer"
+        | "bottom_layer" => Ok(Side::Bottom),
         other => Err(format!("'{other}' is not a side (top or bottom)")),
     }
 }
@@ -387,7 +392,7 @@ fn is_separator_hint(line: &str) -> bool {
 }
 
 /// The records of a table, one reader for the parts and for the feeders: fields split by `delim`, a field in double quotes may hold the delimiter, a doubled quote and a line break,
-/// an empty row is left out, every field is trimmed and the quote that an export put in front of a text that starts like a formula is taken off (see `formula_unguard`). A quote that is opened
+/// an empty row is left out (also one whose cells are all empty, as a spreadsheet writes below its table), every field is trimmed and the quote that an export put in front of a text that starts like a formula is taken off (see `formula_unguard`). A quote that is opened
 /// and never closed is an error.
 pub fn read_records(text: &str, delim: char) -> Result<Vec<Vec<String>>, String> {
     read_records_numbered(text, delim)
@@ -437,7 +442,7 @@ pub fn read_records_numbered(text: &str, delim: char) -> Result<NumberedRecords,
         } else if c == '\n' {
             record.push(cell_of(&std::mem::take(&mut field)));
             let row = std::mem::take(&mut record);
-            if !(row.len() == 1 && row[0].is_empty()) {
+            if !row.iter().all(String::is_empty) {
                 records.push((start, row));
             }
             start = line;
@@ -450,7 +455,7 @@ pub fn read_records_numbered(text: &str, delim: char) -> Result<NumberedRecords,
     }
     if !field.is_empty() || !record.is_empty() {
         record.push(cell_of(&field));
-        if !(record.len() == 1 && record[0].is_empty()) {
+        if !record.iter().all(String::is_empty) {
             records.push((start, record));
         }
     }
@@ -631,7 +636,7 @@ const MAX_PREAMBLE_LINES: usize = 30;
 
 /// Where the header of the positions is when a program writes some lines above it (the title, the date, the variant, the units, a ruler): the number of lines to leave out and the
 /// millimetres of one unit of a bare number when a line says `Units used: mil`. A header in the first line, or none in the first lines, leaves nothing out.
-fn preamble(text: &str, profile: &Profile) -> (usize, Option<f64>) {
+pub(crate) fn preamble(text: &str, profile: &Profile) -> (usize, Option<f64>) {
     let mut reference = vec![
         "designator",
         "ref",
@@ -823,7 +828,7 @@ fn split_mounted(parts: Vec<Part>, mounted: &[bool]) -> Parsed {
     out
 }
 
-/// A KiCad `.pos` file: `## Unit = mm` (or `inch`) and rows `Ref Val Package PosX PosY Rot Side` separated by spaces; a value with spaces is not supported by the format.
+/// A KiCad `.pos` file: `## Unit = mm` (or `inch`) and rows `Ref Val Package PosX PosY Rot Side` separated by spaces; a value with spaces is in double quotes.
 pub fn from_kicad_pos(text: &str) -> Result<Vec<Part>, String> {
     let mut inches = false;
     let mut parts = Vec::new();
@@ -844,8 +849,8 @@ pub fn from_kicad_pos(text: &str) -> Result<Vec<Part>, String> {
             return Err(format!("more than {MAX_PARTS} parts"));
         }
         clock.check().map_err(|e| e.to_string())?;
-        let f: Vec<&str> = t.split_whitespace().collect();
         let row = |e: String| format!("line {}: {e}", i + 1);
+        let f = crate::import::fields_of(t).map_err(row)?;
         if f.len() != 7 {
             return Err(row(format!(
                 "{} fields, not the 7 of a KiCad position row",
@@ -860,13 +865,13 @@ pub fn from_kicad_pos(text: &str) -> Result<Vec<Part>, String> {
                 .ok_or_else(|| row(format!("'{s}' is not a position")))
         };
         parts.push(Part {
-            reference: f[0].to_string(),
-            value: f[1].to_string(),
-            package: f[2].to_string(),
-            x: num(f[3])? * k,
-            y: num(f[4])? * k,
-            rotation: angle(f[5]).map_err(row)?,
-            side: side_of(f[6]).map_err(row)?,
+            reference: f[0].clone(),
+            value: f[1].clone(),
+            package: f[2].clone(),
+            x: num(&f[3])? * k,
+            y: num(&f[4])? * k,
+            rotation: angle(&f[5]).map_err(row)?,
+            side: side_of(&f[6]).map_err(row)?,
         });
     }
     check(&parts)?;
@@ -891,8 +896,12 @@ pub fn parse_all(text: &str, profile: &Profile) -> Result<Parsed, String> {
         .find(|l| !l.trim().is_empty())
         .unwrap_or("");
     if first.trim_start().starts_with('#') {
+        let mut parts = from_kicad_pos(text).map_err(coded)?;
+        for p in parts.iter_mut().filter(|p| p.side == Side::Bottom) {
+            p.rotation = profile.bottom_rotation.apply(p.rotation);
+        }
         Ok(Parsed {
-            parts: from_kicad_pos(text).map_err(coded)?,
+            parts,
             dnp: Vec::new(),
         })
     } else {

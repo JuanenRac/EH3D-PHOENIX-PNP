@@ -464,9 +464,9 @@ fn the_fit_moves_the_parts_and_turns_them() {
 
 #[test]
 fn the_measured_marks_are_read_from_a_csv_and_written_back() {
-    let marks = parse_measured("\u{feff}id;x;y\nf1;1,5;2\n").err();
-    // a comma as the decimal mark with a semicolon between fields is not a number
-    assert!(marks.is_some());
+    let marks = parse_measured("\u{feff}id;x;y\nf1;1,5;2\n").unwrap();
+    // a comma as the decimal mark with a semicolon between fields is a point
+    assert_eq!(marks, named(&[("f1", 1.5, 2.0)]));
     let marks = parse_measured("\u{feff}id;x;y\nf1;1.5;2\nf2;-3;4.25\n").unwrap();
     assert_eq!(marks, named(&[("f1", 1.5, 2.0), ("f2", -3.0, 4.25)]));
     assert_eq!(measured_csv(&marks), "id,x,y\nf1,1.5,2\nf2,-3,4.25\n");

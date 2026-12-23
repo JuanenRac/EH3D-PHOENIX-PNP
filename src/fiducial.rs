@@ -10,7 +10,7 @@
 //! Two kinds of fit: a similarity (a turn, one scale and a shift; two marks are enough) and an affine fit (a turn, two scales, a shear and a shift; three marks that are not on a line).
 
 use crate::error::{Code, PnpError};
-use crate::parts::{detect_delimiter, read_records, Part};
+use crate::parts::{decimal_point, detect_delimiter, read_records, Part};
 use std::collections::HashSet;
 
 pub const MAX_FIDUCIALS: usize = 100;
@@ -299,9 +299,8 @@ pub fn parse_measured(text: &str) -> Result<Vec<(String, f64, f64)>, PnpError> {
         .lines()
         .find(|l| !l.trim().is_empty())
         .ok_or_else(|| bad("the file of measured marks is empty"))?;
-    let mut records = read_records(text, detect_delimiter(head))
-        .map_err(bad)?
-        .into_iter();
+    let delim = detect_delimiter(head);
+    let mut records = read_records(text, delim).map_err(bad)?.into_iter();
     let header: Vec<String> = records
         .next()
         .ok_or_else(|| bad("the file of measured marks is empty"))?
@@ -332,7 +331,8 @@ pub fn parse_measured(text: &str) -> Result<Vec<(String, f64, f64)>, PnpError> {
             return Err(bad(format!("more than {MAX_FIDUCIALS} measured marks")));
         }
         let num = |s: &str| {
-            s.parse::<f64>()
+            decimal_point(s, delim)
+                .parse::<f64>()
                 .ok()
                 .filter(|v| v.is_finite() && v.abs() <= MAX_COORDINATE)
                 .ok_or_else(|| bad(format!("measured mark row {row}: '{s}' is not a position")))

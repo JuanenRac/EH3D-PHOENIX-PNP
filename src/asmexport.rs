@@ -122,7 +122,8 @@ fn capital(side: Side) -> &'static str {
 /// A turn of any size as a number from 0 up to, not including, 360.
 fn turn(deg: f64) -> f64 {
     let r = deg.rem_euclid(360.0);
-    if r >= 360.0 - 1e-9 {
+    // written with two or four decimals: what would round up to 360 is 0
+    if r >= 360.0 - 0.005 {
         0.0
     } else {
         r

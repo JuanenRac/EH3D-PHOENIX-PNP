@@ -137,7 +137,8 @@ fn layer(side: Side) -> &'static str {
 
 fn turn(deg: f64) -> f64 {
     let r = deg.rem_euclid(360.0);
-    if r >= 360.0 - 1e-9 {
+    // written with two decimals: what rounds up to 360.00 is 0
+    if r >= 360.0 - 0.005 {
         0.0
     } else {
         r

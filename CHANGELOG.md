@@ -6,6 +6,34 @@ All notable changes to this project are documented here.
 
 ### Fixed
 
+- **Rows of empty cells below a table are not rows:** a spreadsheet often saves them (`,,,,,`), and the table of parts, `import-centroid`, the bill of materials and the feeders refused the whole file for them. One test.
+
+- **The two importers take decimal commas:** `import-centroid` and the list with units in its numbers refused `12,5` in a table separated by semicolons or tabs, which the table of parts already read. One test.
+
+- **Tables of measures take decimal commas:** the measured marks, the local marks, the grid of heights, the touches of the nozzles, the readings of the vacuum, the sightings of the camera and the measures of the feeders, when they are separated by semicolons or tabs. One test.
+
+- **The `.pos` of KiCad follows `bottom_rotation`:** the rule was applied to a CSV and not to this file, so the same board gave other angles on its bottom side. One test.
+
+- **A quoted value of a `.pos` of KiCad stays whole:** `"10k 1%"` was two fields for every command that reads a table of parts (`import-centroid` read it). One test.
+
+- **A number may name its unit in the long form:** `mils`, `thou`, `inch` and `inches` after a number were not a length, although a header could say them. One test.
+
+- **An angle in another unit is not read as degrees:** the list with units took any letters off the end of a rotation, so `1.5rad` was 1.5 degrees; only `deg`, `degrees` and the degree sign are taken off. One test.
+
+- **`F.Cu` and `B.Cu` name the sides:** only the list with units knew them; the table of parts and `import-centroid` refused the file. One test.
+
+- **A range of references may be written `R1 - R5` or with a long dash:** in a bill of materials it was read as `R1`, `-` and `R5`, so the parts between them were reported as missing. One test.
+
+- **A value with a decimal comma is the same value:** `4,7k` and `4k7`, or `0,1uF` and `100nF`, were told as different by the check of the bill of materials; `1,000pF` is still left as it is written. One test.
+
+- **An angle just under a full turn is written as 0:** the table of `import-centroid` and the placement lists could write `360` or `360.00`. One test.
+
+- **A rotation of EAGLE with the spin letter is read:** `SR90` and `SMR180` were refused. One test.
+
+- **`import-centroid` finds the header below the lines of a program:** the title, the ruler and the units that Altium writes above it made the file unreadable for this command, while the table of parts was read. One test.
+
+- **A column named `(mm)` stays in millimetres:** `import-centroid` took `Center-X(mm)` in the unit of the settings, so with `import_unit = mil` the places were 40 times too small. One test.
+
 - **A step and repeat block of a paste layer is made as many times as it says:** `gerber-paste` read a block of `SR` once and said nothing, so a panel came out with the openings of one board only. Limited to 1000 repeats a side and to the same number of openings as before. One test.
 
 - **Rounded and turned rectangles of KiCad are openings:** a paste layer written by KiCad draws its rounded pads with the macro `RoundRect` (and turned ones with `RotRect`), and every one of them was left out as "a macro"; both are now read, with their size and area. One test.
