@@ -18,7 +18,7 @@
 use crate::camera::CameraModel;
 use crate::error::{Code, PnpError};
 use crate::fiducial::{fit_points, FitMode};
-use crate::parts::{detect_delimiter, read_records_numbered};
+use crate::parts::{decimal_point, detect_delimiter, read_records_numbered};
 
 /// The most points of a file of either calibration.
 pub const MAX_POINTS: usize = 100;
@@ -47,10 +47,13 @@ fn number_rows(text: &str, columns: usize, what: &str) -> Result<Vec<(usize, Vec
         .collect::<Vec<_>>()
         .join("\n");
     let head = kept.lines().find(|l| !l.trim().is_empty()).unwrap_or("");
-    let records = read_records_numbered(&kept, detect_delimiter(head))
-        .map_err(|(line, e)| bad_at(line, e))?;
+    let delim = detect_delimiter(head);
+    let records = read_records_numbered(&kept, delim).map_err(|(line, e)| bad_at(line, e))?;
     let mut rows = Vec::new();
-    for (i, (line, record)) in records.into_iter().enumerate() {
+    for (i, (line, mut record)) in records.into_iter().enumerate() {
+        for cell in &mut record {
+            *cell = decimal_point(cell, delim).into_owned();
+        }
         if i == 0 && record.first().is_some_and(|c| c.parse::<f64>().is_err()) {
             continue;
         }
@@ -553,8 +556,8 @@ pub fn teach_file(text: &str) -> Result<Vec<(String, Taught)>, PnpError> {
         .collect::<Vec<_>>()
         .join("\n");
     let head = kept.lines().find(|l| !l.trim().is_empty()).unwrap_or("");
-    let records = read_records_numbered(&kept, detect_delimiter(head))
-        .map_err(|(line, e)| bad_at(line, e))?;
+    let delim = detect_delimiter(head);
+    let records = read_records_numbered(&kept, delim).map_err(|(line, e)| bad_at(line, e))?;
     let mut out: Vec<(String, Taught)> = Vec::new();
     for (i, (line, record)) in records.into_iter().enumerate() {
         if i == 0
@@ -580,7 +583,7 @@ pub fn teach_file(text: &str) -> Result<Vec<(String, Taught)>, PnpError> {
         if out.iter().any(|(other, _)| *other == id) {
             return Err(bad_at(line, format!("the id '{id}' is used twice")));
         }
-        let at = |k: usize, name: &str| teach_number(&record[k], line, name);
+        let at = |k: usize, name: &str| teach_number(&decimal_point(&record[k], delim), line, name);
         let p1 = (at(2, "x1")?, at(3, "y1")?);
         let p2 = (at(4, "x2")?, at(5, "y2")?);
         let count = teach_count(&record[8], line, "count")?;

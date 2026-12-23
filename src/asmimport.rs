@@ -11,7 +11,7 @@
 //! parts in millimetres and degrees (0 up to 360), so that every command that reads a table of parts can take the result. A row it cannot read is an error with its line; nothing is guessed.
 
 use crate::error::{Code, PnpError};
-use crate::parts::{detect_delimiter, read_records_numbered, Part, Side, MAX_PARTS};
+use crate::parts::{decimal_point, detect_delimiter, read_records_numbered, Part, Side, MAX_PARTS};
 use std::collections::HashSet;
 
 /// What was read.
@@ -67,6 +67,16 @@ fn quantity(text: &str, column_unit: Option<f64>) -> Option<f64> {
     Some(value * unit)
 }
 
+/// An angle in degrees, with or without `deg`, `degrees` or the degree sign; another unit is not taken for degrees.
+fn degrees(text: &str) -> Option<f64> {
+    let t = text.trim().to_ascii_lowercase();
+    let t = ["degrees", "degree", "deg", "°"]
+        .iter()
+        .find_map(|word| t.strip_suffix(word))
+        .unwrap_or(&t);
+    t.trim().parse::<f64>().ok().filter(|v| v.is_finite())
+}
+
 fn side_of(text: &str) -> Option<Side> {
     match text.trim().to_ascii_lowercase().as_str() {
         "top" | "t" | "toplayer" | "top layer" | "front" | "f" | "f.cu" | "1" => Some(Side::Top),
@@ -82,8 +92,8 @@ fn side_of(text: &str) -> Option<Side> {
 pub fn parse(text: &str) -> Result<Imported, PnpError> {
     let text = text.trim_start_matches('\u{feff}');
     let head = text.lines().find(|l| !l.trim().is_empty()).unwrap_or("");
-    let records =
-        read_records_numbered(text, detect_delimiter(head)).map_err(|(line, e)| bad(line, e))?;
+    let delim = detect_delimiter(head);
+    let records = read_records_numbered(text, delim).map_err(|(line, e)| bad(line, e))?;
     let mut rows = records.into_iter();
     let (head_line, header) = rows.next().ok_or_else(|| bad(1, "the file is empty"))?;
     let keys: Vec<(String, Option<f64>)> = header.iter().map(|h| header_key(h)).collect();
@@ -136,7 +146,7 @@ pub fn parse(text: &str) -> Result<Imported, PnpError> {
             ));
         }
         let place = |at: usize, what: &str| -> Result<f64, PnpError> {
-            quantity(&cell(&row, Some(at)), keys[at].1).ok_or_else(|| {
+            quantity(&decimal_point(&cell(&row, Some(at)), delim), keys[at].1).ok_or_else(|| {
                 bad(
                     line,
                     format!(
@@ -148,13 +158,10 @@ pub fn parse(text: &str) -> Result<Imported, PnpError> {
         let x = place(x_at, "X")?;
         let y = place(y_at, "Y")?;
         let rotation = match rotation_at {
-            Some(at) if !cell(&row, Some(at)).is_empty() => cell(&row, Some(at))
-                .trim_end_matches(|c: char| c.is_ascii_alphabetic() || c == '°')
-                .trim()
-                .parse::<f64>()
-                .ok()
-                .filter(|v| v.is_finite())
-                .ok_or_else(|| bad(line, "the rotation is a number of degrees"))?,
+            Some(at) if !cell(&row, Some(at)).is_empty() => {
+                degrees(&decimal_point(&cell(&row, Some(at)), delim))
+                    .ok_or_else(|| bad(line, "the rotation is a number of degrees"))?
+            }
             _ => 0.0,
         };
         let side = side_of(&cell(&row, Some(side_at)))

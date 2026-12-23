@@ -10,7 +10,7 @@
 //! at the place less the height at the point where the machine was set to zero (the lowest corner of the grid, or a place that is given). A place outside the measured area is told, and
 //! never given a figure by guessing. The grid has to be whole (every column of X with every row of Y, once) and bounded. It reads text and calculates; it moves nothing.
 
-use crate::parts::{detect_delimiter, read_records_numbered, Part};
+use crate::parts::{decimal_point, detect_delimiter, read_records_numbered, Part};
 use std::collections::BTreeMap;
 
 /// The most points of a grid.
@@ -36,8 +36,9 @@ fn micro(v: f64) -> i64 {
 pub fn parse(text: &str) -> Result<Grid, String> {
     let text = text.trim_start_matches('\u{feff}');
     let head = text.lines().find(|l| !l.trim().is_empty()).unwrap_or("");
-    let records = read_records_numbered(text, detect_delimiter(head))
-        .map_err(|(line, e)| format!("line {line}: {e}"))?;
+    let delim = detect_delimiter(head);
+    let records =
+        read_records_numbered(text, delim).map_err(|(line, e)| format!("line {line}: {e}"))?;
     let mut rows = records.into_iter();
     let (head_line, header) = rows.next().ok_or("the table of heights is empty")?;
     let header: Vec<String> = header
@@ -61,7 +62,7 @@ pub fn parse(text: &str) -> Result<Grid, String> {
             return Err(format!("more than {MAX_POINTS} points"));
         }
         let value = |cell: &str, what: &str, limit: f64| -> Result<f64, String> {
-            cell.trim()
+            decimal_point(cell.trim(), delim)
                 .parse::<f64>()
                 .ok()
                 .filter(|v| v.is_finite() && v.abs() <= limit)

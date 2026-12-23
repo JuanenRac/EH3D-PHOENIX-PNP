@@ -11,7 +11,7 @@
 
 use crate::error::{Code, PnpError};
 use crate::import::{expand_references, RefItem};
-use crate::parts::{detect_delimiter, read_records_numbered, Part};
+use crate::parts::{decimal_point, detect_delimiter, read_records_numbered, Part};
 use std::collections::{BTreeMap, BTreeSet};
 
 /// The most rows of a BOM.
@@ -143,7 +143,14 @@ pub fn normalize_value(text: &str) -> String {
     let plain = text
         .replace(['ω', 'Ω', ' ', '\u{a0}'], "")
         .replace(['µ', 'μ'], "u");
-    let mut bare = plain.clone();
+    // a decimal comma (`4,7k`, `0,1uF`); three digits after it are thousands (`1,000pF`), unless nothing but a zero is before it
+    let mut bare = if plain.split_once(',').is_some_and(|(left, right)| {
+        left == "0" || right.chars().take_while(char::is_ascii_digit).count() != 3
+    }) {
+        decimal_point(&plain, ';').into_owned()
+    } else {
+        plain.clone()
+    };
     for word in ["ohms", "ohm"] {
         // the word in any case
         while let Some(at) = bare.to_ascii_lowercase().find(word) {

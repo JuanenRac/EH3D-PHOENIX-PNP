@@ -13,7 +13,7 @@
 use crate::config::MachineConfig;
 use crate::error::Lang;
 use crate::msg8::{num, say};
-use crate::parts::{detect_delimiter, read_records_numbered};
+use crate::parts::{decimal_point, detect_delimiter, read_records_numbered};
 
 /// The most rows of a table of readings.
 pub const MAX_ROWS: usize = 200_000;
@@ -57,8 +57,8 @@ pub struct Readings {
 pub fn parse(text: &str) -> Result<Readings, String> {
     let text = text.trim_start_matches('\u{feff}');
     let head = text.lines().next().unwrap_or("");
-    let rows = read_records_numbered(text, detect_delimiter(head))
-        .map_err(|(l, e)| format!("line {l}: {e}"))?;
+    let delim = detect_delimiter(head);
+    let rows = read_records_numbered(text, delim).map_err(|(l, e)| format!("line {l}: {e}"))?;
     let mut it = rows.into_iter();
     let (_, header) = it.next().ok_or("the table has no header")?;
     let col = |name: &str| {
@@ -80,7 +80,7 @@ pub fn parse(text: &str) -> Result<Readings, String> {
             .ok_or_else(|| format!("line {line}: the state is not free, held or released"))?;
         let kpa = rec
             .get(ck)
-            .and_then(|s| s.trim().parse::<f64>().ok())
+            .and_then(|s| decimal_point(s.trim(), delim).parse::<f64>().ok())
             .filter(|v| v.is_finite() && v.abs() <= 1000.0)
             .ok_or_else(|| {
                 format!("line {line}: the reading is not a number from -1000 to 1000")

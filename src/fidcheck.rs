@@ -15,7 +15,7 @@ use crate::error::{Code, Lang, PnpError};
 use crate::fiducial::{fit_points, solve, Fit, FitMode, Transform};
 use crate::marks::LevelFit;
 use crate::msg8::{num, say};
-use crate::parts::{detect_delimiter, read_records, Part, Side};
+use crate::parts::{decimal_point, detect_delimiter, read_records, Part, Side};
 
 /// What a failed check does to the job.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
@@ -701,9 +701,8 @@ fn mark_bad(detail: impl Into<String>) -> PnpError {
 pub fn parse_local_marks(text: &str) -> Result<Vec<LocalMark>, PnpError> {
     let text = text.trim_start_matches('\u{feff}');
     let head = text.lines().find(|l| !l.trim().is_empty()).unwrap_or("");
-    let mut rows = read_records(text, detect_delimiter(head))
-        .map_err(mark_bad)?
-        .into_iter();
+    let delim = detect_delimiter(head);
+    let mut rows = read_records(text, delim).map_err(mark_bad)?.into_iter();
     let header: Vec<String> = rows
         .next()
         .ok_or_else(|| mark_bad("the table of local marks is empty"))?
@@ -726,7 +725,7 @@ pub fn parse_local_marks(text: &str) -> Result<Vec<LocalMark>, PnpError> {
             return Err(mark_bad(format!("local mark row {row}: not 4 fields")));
         };
         let number = |s: &str| {
-            s.trim()
+            decimal_point(s.trim(), delim)
                 .parse::<f64>()
                 .ok()
                 .filter(|v| v.is_finite() && v.abs() <= 10_000.0)

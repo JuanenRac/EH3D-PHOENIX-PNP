@@ -298,11 +298,37 @@ fn split_digits(text: &str) -> (&str, &str) {
     text.split_at(at)
 }
 
+/// `R1 - R5` and a range written with a long dash, as `R1-R5`: the blank space around a dash between two numbered references is taken out.
+fn close_ranges(spec: &str) -> String {
+    let spec = spec.replace(['\u{2013}', '\u{2014}'], "-");
+    let mut out = String::with_capacity(spec.len());
+    let mut rest = spec.as_str();
+    while let Some(at) = rest.find('-') {
+        let before = rest[..at].trim_end();
+        let after = rest[at + 1..].trim_start();
+        let numbered = before.ends_with(|c: char| c.is_ascii_digit())
+            && after
+                .trim_start_matches(|c: char| c.is_ascii_alphabetic())
+                .starts_with(|c: char| c.is_ascii_digit());
+        if numbered {
+            out.push_str(before);
+            out.push('-');
+            rest = after;
+        } else {
+            out.push_str(&rest[..=at]);
+            rest = &rest[at + 1..];
+        }
+    }
+    out.push_str(rest);
+    out
+}
+
 /// A list of references separated by commas, semicolons or spaces. A range is `R1-R5` or `R1-5` (the same letters, the numbers going up; leading zeros keep their width: `R08-R10` is
 /// R08, R09 and R10); an item with one dash whose ends are not both numbered (`FID-A`, `TP-1`) is a reference. All the ranges of a list stand for at most `MAX_RANGE_REFERENCES`.
 pub fn expand_references(spec: &str) -> Result<Vec<RefItem>, PnpError> {
     let mut items = Vec::new();
     let mut total = 0usize;
+    let spec = close_ranges(spec);
     for word in spec
         .split(|c: char| c == ',' || c == ';' || c.is_whitespace())
         .filter(|w| !w.is_empty())
@@ -422,7 +448,7 @@ impl Imported {
                 parts::csv_field(&p.package),
                 number_text(p.x),
                 number_text(p.y),
-                number_text(p.rotation),
+                angle_text(p.rotation),
                 if p.side == Side::Top { "top" } else { "bottom" },
                 if r.dnp { "yes" } else { "" }
             ));
@@ -460,24 +486,34 @@ fn number_text(v: f64) -> String {
     }
 }
 
+/// An angle as `number_text` writes it, where one that rounds up to a full turn is 0.
+fn angle_text(v: f64) -> String {
+    match number_text(v) {
+        full if full == "360" => "0".to_string(),
+        other => other,
+    }
+}
+
 fn bad(line: usize, detail: impl Into<String>) -> PnpError {
     PnpError::new(Code::ImportBad, format!("line {line}: {}", detail.into()))
 }
 
-const TOP_WORDS: [&str; 7] = [
+const TOP_WORDS: [&str; 8] = [
     "top",
     "t",
     "front",
     "f",
+    "f.cu",
     "toplayer",
     "top layer",
     "top_layer",
 ];
-const BOTTOM_WORDS: [&str; 7] = [
+const BOTTOM_WORDS: [&str; 8] = [
     "bottom",
     "bot",
     "b",
     "back",
+    "b.cu",
     "bottomlayer",
     "bottom layer",
     "bottom_layer",
@@ -582,16 +618,33 @@ fn names_for(map: &[String], base: &[&str]) -> Vec<String> {
 /// Reads a generic centroid CSV. The columns are found by name (the ones the program knows, or the ones of the map); the side and the mounting columns are optional.
 fn read_csv(text: &str, map: &ColumnMap, settings: &Settings) -> Result<Imported, PnpError> {
     let text = text.trim_start_matches('\u{feff}');
-    let head_line = text
+    // the lines a program writes above its header are left out, and the unit that one of them says is taken, unless the map says either
+    let (skip, said_unit) = match map.skip_lines {
+        0 => parts::preamble(
+            text,
+            &Profile {
+                extra_reference: map.reference.clone(),
+                extra_x: map.x.clone(),
+                ..Profile::default()
+            },
+        ),
+        n => (n, None),
+    };
+    let text_after = match skip {
+        0 => text,
+        n => text.splitn(n + 1, '\n').nth(n).unwrap_or(""),
+    };
+    let head_line = text_after
         .lines()
-        .skip(map.skip_lines)
         .find(|l| !l.trim().is_empty() && !l.trim_start().starts_with("//"))
         .ok_or_else(|| bad(1, "the file is empty"))?;
     let delim = map.delimiter.unwrap_or_else(|| delimiter_of(head_line));
-    let records = parts::read_records_numbered(text, delim).map_err(|(line, e)| bad(line, e))?;
-    let mut records = records.into_iter().filter(|(line, r)| {
-        *line > map.skip_lines && !r.first().is_some_and(|f| f.starts_with("//"))
-    });
+    let records =
+        parts::read_records_numbered(text_after, delim).map_err(|(line, e)| bad(line + skip, e))?;
+    let mut records = records
+        .into_iter()
+        .map(|(line, r)| (line + skip, r))
+        .filter(|(_, r)| !r.first().is_some_and(|f| f.starts_with("//")));
     let (head_no, header) = records.next().ok_or_else(|| bad(1, "the file is empty"))?;
     let missing = |what: &str, names: &[String]| {
         PnpError::new(
@@ -605,10 +658,18 @@ fn read_csv(text: &str, map: &ColumnMap, settings: &Settings) -> Result<Imported
     let find = |what: &str, names: Vec<String>| {
         parts::column(&header, &names).ok_or_else(|| missing(what, &names))
     };
-    let unit_mm = map.unit.unwrap_or(settings.unit).mm_per_unit();
+    let unit_mm = map
+        .unit
+        .map(ImportUnit::mm_per_unit)
+        .or(said_unit)
+        .unwrap_or_else(|| settings.unit.mm_per_unit());
     let find_xy = |what: &str, names: Vec<String>| {
         parts::column(&header, &names)
-            .map(|i| (i, unit_mm))
+            // a column that says `(mm)` in its name is in millimetres, whatever the unit of the file
+            .map(|i| {
+                let named_mm = header[i].to_ascii_lowercase().contains("(mm)");
+                (i, if named_mm { 1.0 } else { unit_mm })
+            })
             .or_else(|| parts::column_unit(&header, &names))
             .ok_or_else(|| missing(what, &names))
     };
@@ -695,11 +756,11 @@ fn read_csv(text: &str, map: &ColumnMap, settings: &Settings) -> Result<Imported
             })
         };
         let length = |c: usize, factor: f64, what: &str| -> Result<f64, PnpError> {
-            parts::length_with(cell(c, what)?, factor)
+            parts::length_with(&parts::decimal_point(cell(c, what)?, delim), factor)
                 .map_err(|e| bad(line, format!("{what}: {e}")))
         };
         let rotation_text = cell(c_rot, "rotation")?;
-        let rotation = angle_of(rotation_text)
+        let rotation = angle_of(&parts::decimal_point(rotation_text, delim))
             .ok_or_else(|| bad(line, format!("'{rotation_text}' is not an angle")))?;
         let side = match c_side {
             Some(c) => {
@@ -760,7 +821,7 @@ fn comment_of(line: &str) -> Option<&str> {
 }
 
 /// Splits a line at white space; a field in double quotes may hold spaces.
-fn fields_of(line: &str) -> Result<Vec<String>, String> {
+pub(crate) fn fields_of(line: &str) -> Result<Vec<String>, String> {
     let mut out = Vec::new();
     let mut chars = line.chars().peekable();
     while let Some(&c) = chars.peek() {
@@ -819,6 +880,14 @@ fn text_rows(
     Ok((unit, rows))
 }
 
+/// A rotation of EAGLE without the `S` of a text that may be read from any side (`SR90`, `SMR180`): it does not change where the part stands.
+fn without_spin(upper: &str) -> &str {
+    match upper.strip_prefix('S') {
+        Some(rest) if rest.starts_with(['R', 'M']) => rest,
+        _ => upper,
+    }
+}
+
 /// Reads the text of positions of EAGLE: `NAME X Y ROTATION VALUE PACKAGE` on each line, the rotation as `R90` or, for a part on the bottom side, `MR90`.
 fn read_eagle(text: &str, settings: &Settings) -> Result<Imported, PnpError> {
     let (unit, rows) = text_rows(text, settings)?;
@@ -838,9 +907,10 @@ fn read_eagle(text: &str, settings: &Settings) -> Result<Imported, PnpError> {
             parts::length_with(t, k).map_err(|e| bad(line, format!("{what}: {e}")))
         };
         let upper = f[3].to_ascii_uppercase();
-        let (mirrored, rest) = match upper.strip_prefix('M') {
+        let turned = without_spin(&upper);
+        let (mirrored, rest) = match turned.strip_prefix('M') {
             Some(r) => (true, r),
-            None => (false, upper.as_str()),
+            None => (false, turned),
         };
         let degrees = rest.strip_prefix('R').unwrap_or(rest);
         let rotation = angle_of(degrees).ok_or_else(|| {
@@ -905,6 +975,10 @@ fn read_kicad_pos(text: &str, settings: &Settings) -> Result<Imported, PnpError>
 /// Tells the format of a file from its first line of data: a delimiter (comma, semicolon or tab) is a CSV; a rotation of the form `R90` or `MR90` in the fourth field of a text is EAGLE;
 /// seven fields whose last is a side are KiCad.
 pub fn detect(text: &str) -> Result<Format, PnpError> {
+    let body = text.trim_start_matches('\u{feff}');
+    if parts::preamble(body, &Profile::default()).0 > 0 {
+        return Ok(Format::Csv);
+    }
     let Some((line, raw)) = text
         .trim_start_matches('\u{feff}')
         .lines()
@@ -923,7 +997,8 @@ pub fn detect(text: &str) -> Result<Format, PnpError> {
     let f = fields_of(raw).unwrap_or_default();
     let is_rotation = |t: &str| {
         let u = t.to_ascii_uppercase();
-        let u = u.strip_prefix('M').unwrap_or(&u).to_string();
+        let u = without_spin(&u);
+        let u = u.strip_prefix('M').unwrap_or(u);
         u.strip_prefix('R')
             .is_some_and(|d| !d.is_empty() && angle_of(d).is_some())
     };

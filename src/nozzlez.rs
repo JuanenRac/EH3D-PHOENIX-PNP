@@ -15,7 +15,7 @@
 use crate::error::{Code, PnpError};
 use crate::gcodedriver::{DriverProfile, MAX_NOZZLES as PROFILE_NOZZLES, MAX_TIP_MM};
 use crate::msg8::num;
-use crate::parts::{csv_field, detect_delimiter, read_records_numbered};
+use crate::parts::{csv_field, decimal_point, detect_delimiter, read_records_numbered};
 use crate::sim::Rng;
 use std::collections::BTreeMap;
 
@@ -44,8 +44,8 @@ fn bad(line: usize, detail: impl Into<String>) -> PnpError {
 pub fn parse_readings(text: &str) -> Result<Vec<Reading>, PnpError> {
     let text = text.trim_start_matches('\u{feff}');
     let head = text.lines().find(|l| !l.trim().is_empty()).unwrap_or("");
-    let records =
-        read_records_numbered(text, detect_delimiter(head)).map_err(|(line, e)| bad(line, e))?;
+    let delim = detect_delimiter(head);
+    let records = read_records_numbered(text, delim).map_err(|(line, e)| bad(line, e))?;
     let mut rows = records.into_iter();
     let (head_line, header) = rows.next().ok_or_else(|| bad(1, "the file is empty"))?;
     let find = |names: &[&str]| {
@@ -71,7 +71,7 @@ pub fn parse_readings(text: &str) -> Result<Vec<Reading>, PnpError> {
         }
         let z = row
             .get(z_at)
-            .and_then(|s| s.trim().parse::<f64>().ok())
+            .and_then(|s| decimal_point(s.trim(), delim).parse::<f64>().ok())
             .filter(|v| v.is_finite() && v.abs() <= 1000.0)
             .ok_or_else(|| bad(line, "z_mm is a number from -1000 to 1000"))?;
         out.push(Reading {
