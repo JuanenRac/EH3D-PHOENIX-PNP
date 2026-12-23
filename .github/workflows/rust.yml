@@ -108,7 +108,7 @@ jobs:
         run: cargo clippy --all-targets --features mdns -- -D warnings
         working-directory: EH3D-PHOENIX-PNP
       - name: Tests
-        run: cargo test --all-targets --no-fail-fast
+        run: cargo test --all-targets
         working-directory: EH3D-PHOENIX-PNP
       - name: Documentation of the library
         if: runner.os == 'Linux'
@@ -116,7 +116,7 @@ jobs:
         working-directory: EH3D-PHOENIX-PNP
       # the tests of the window draw it with no screen
       - name: Tests of the window
-        run: cargo test --all-targets --features gui,reel-image --no-fail-fast
+        run: cargo test --all-targets --features gui,reel-image
         working-directory: EH3D-PHOENIX-PNP
 
       - name: Every dependency is in the third-party notices
