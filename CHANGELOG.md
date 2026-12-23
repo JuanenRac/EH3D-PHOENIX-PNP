@@ -4,6 +4,8 @@ All notable changes to this project are documented here.
 
 ## [Unreleased]
 
+## [0.2.4] - Stricter input reading and new planning commands
+
 ### Fixed
 
 - **`check` and `plan` read the same table of feeders as the other commands:** they took only the six columns `id,value,package,x,y,count` in that order and refused the table that `feeder-refill`, `feeder-slots` or the window write. Every column is now read: a feeder that is switched off is left out, the higher priority is used first, and `plan`, which picks each feeder at one place, refuses a strip or a tray that holds a part and says to use `schedule`. One test.
