@@ -85,8 +85,8 @@ fn the_probings_are_read_with_the_columns_found_by_name() {
         ]
     );
     let r = nozzlez::parse_readings("\u{feff}Tip;Touch_Z_mm\n\nA;0,5\n").map_err(|e| e.to_string());
-    // a comma as the decimal sign is not a number: the line is named
-    assert!(r.unwrap_err().contains("line 3"));
+    // a comma as the decimal sign of a table separated by semicolons is a point
+    assert_eq!(r.unwrap(), [reading("A", 0.5)]);
     let r = nozzlez::parse_readings("id;height_mm\nA;0.5\nB;0.6\n").unwrap();
     assert_eq!((r[0].nozzle.as_str(), r[1].z_mm), ("A", 0.6));
     for (text, why) in [
