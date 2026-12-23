@@ -4,6 +4,8 @@ All notable changes to this project are documented here.
 
 ## [Unreleased]
 
+## [0.2.5] - Tables saved by spreadsheets and design tools are read as written (not tried on a machine)
+
 ### Fixed
 
 - **Rows of empty cells below a table are not rows:** a spreadsheet often saves them (`,,,,,`), and the table of parts, `import-centroid`, the bill of materials and the feeders refused the whole file for them. One test.
