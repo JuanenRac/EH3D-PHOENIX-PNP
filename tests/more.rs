@@ -28,8 +28,8 @@ fn a_bare_number_is_millimetres_and_the_units_mm_mil_and_in_are_understood() {
 #[test]
 fn a_semicolon_table_with_a_byte_order_mark_and_other_names_of_the_columns_is_read() {
     let text = "\u{feff}Ref;Val;Footprint;PosX;PosY;Rot;Layer\nC1;100n;0402;1,5;2;90;Bottom\n";
-    // the comma of "1,5" would be the decimal comma of a European table: it is not a number for this reader, which must say so and not guess
-    assert!(from_csv(text).is_err());
+    // the comma of "1,5" is the decimal comma of a European table: it cannot separate fields there
+    assert_eq!(from_csv(text).unwrap()[0].x, 1.5);
     let ok = "\u{feff}Ref;Val;Footprint;PosX;PosY;Rot;Layer\nC1;100n;0402;1.5;2;90;Bottom\n";
     let p = from_csv(ok).unwrap();
     assert_eq!(p.len(), 1);
