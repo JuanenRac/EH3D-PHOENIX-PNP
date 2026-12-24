@@ -220,6 +220,7 @@ fn open(mut args: Vec<String>) -> Result<(), String> {
     if let (Some(n), Some(dir)) = (opened.written, &into) {
         println!("{n} files written to {}", dir.display());
     }
+    notes(&opened.notes);
     verdict(&opened.warnings)
 }
 

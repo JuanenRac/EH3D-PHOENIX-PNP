@@ -138,6 +138,42 @@ fn files(path: &Path) -> Vec<String> {
 
 #[test]
 fn a_saved_branch_comes_back_byte_for_byte() {
+    // a key of a newer version in the machine.cfg of a project is told and left out, never in a file of the person
+    let newer = "nozzles = 2\nof_a_newer_version = 1\nof_a_newer_version = 2\n";
+    assert!(MachineConfig::parse(newer).is_err());
+    let (read, unknown) = MachineConfig::parse_project(newer).unwrap();
+    assert_eq!((read.nozzles, unknown.len()), (2, 2));
+    assert!(unknown[0].contains("line 2") && unknown[0].contains("of_a_newer_version"));
+    assert!(MachineConfig::parse_project("nozzles = 2\nnozzles = 3\n").is_err());
+    assert!(MachineConfig::parse_project("nozzles = 99\n").is_err());
+    let kept = folder("newer").join("newer.eh3d");
+    synthetic(&kept);
+    write_branch(
+        &kept,
+        "pnp",
+        &[
+            ("settings/machine.cfg", newer.as_bytes()),
+            (
+                "pnp.json",
+                br#"{"schema":1,"config":"settings/machine.cfg"}"#,
+            ),
+        ],
+    );
+    let opened = eh3dfile::open(&kept, None, &cfg()).unwrap();
+    assert_eq!((opened.notes.len(), opened.warnings.len()), (2, 0));
+    // saving more work into the branch keeps the file and its unknown keys byte for byte
+    let more = Inputs {
+        bom: Some(example("bom.csv")),
+        ..Inputs::default()
+    };
+    eh3dfile::save(&kept, &more, &Identity::default(), &cfg()).unwrap();
+    let out = kept.with_extension("out");
+    eh3dfile::open(&kept, Some(&out), &cfg()).unwrap();
+    assert_eq!(
+        fs::read(out.join("settings").join("machine.cfg")).unwrap(),
+        newer.as_bytes()
+    );
+
     let dir = folder("roundtrip");
     let file = dir.join("job.eh3d");
     let who = Identity {
