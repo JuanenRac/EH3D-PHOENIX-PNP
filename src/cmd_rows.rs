@@ -158,10 +158,10 @@ fn report_layer(found: &gerberpaste::GerberPaste, cfg: &MachineConfig, lang: Lan
     if !found.function.is_empty() && !found.function.starts_with("Paste") {
         let line: [&str; 8] = [
             "warning: the file says it is '{f}', not a paste layer",
-            "aviso: el fichero dice ser '{f}', no una capa de pasta",
+            "aviso: el archivo dice ser '{f}', no una capa de pasta",
             "Warnung: die Datei gibt sich als '{f}' aus, nicht als Pastenlage",
             "attention : le fichier se dit '{f}', ce n'est pas une couche de pâte",
-            "attenzione: il file si dichiara '{f}', non è uno strato di pasta",
+            "attenzione: il file si dichiara '{f}', non è un livello di pasta",
             "警告: このファイルは '{f}' であり、ペースト層ではありません",
             "警告：文件自称为 '{f}'，不是锡膏层",
             "aviso: o ficheiro diz ser '{f}', não é uma camada de pasta",
@@ -266,7 +266,7 @@ fn compare_parts(
             "la capa no dice de qué componente es cada apertura: no se puede comparar con las piezas",
             "die Lage nennt nicht das Bauteil ihrer Öffnungen: sie lässt sich nicht mit den Teilen vergleichen",
             "la couche ne nomme pas le composant de ses ouvertures : elle ne peut pas être comparée aux pièces",
-            "lo strato non indica il componente delle sue aperture: non si può confrontare con i componenti",
+            "il livello non indica il componente delle sue aperture: non si può confrontare con i componenti",
             "この層には開口部の部品名がないため、部品表と比較できません",
             "该层未标明开口所属元件：无法与元件表比较",
             "a camada não indica o componente das suas aberturas: não se pode comparar com as peças",

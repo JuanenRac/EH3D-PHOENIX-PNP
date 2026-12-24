@@ -6,6 +6,7 @@ All notable changes to this project are documented here.
 
 ### Changed
 
+- **One word for one thing in the translations:** Spanish says "archivo" (it said "fichero" in places); Japanese says "機械" for the machine; Chinese says "机器" for the machine; Italian says "livello" for a layer of a Gerber or drawing file. The term the suite already used most was taken; no native speaker reviewed it.
 - **One word for one thing, as the glossary of translations of the suite says:** "Delete" is Borrar in Spanish and Apagar in Portuguese.
 - **The tests also run as the 32-bit Windows release is built** (CI job `release-32bit`): the release profile with the overflow checks on, for `i686-pc-windows-msvc`, so that an integer that overflows or a size that does not fit in 32 bits fails the build.
 - **The READMEs and the list of what is not done yet describe the new forms of tables and paste layers:** the eight READMEs say how tables saved by spreadsheets and design tools are read and which shapes `gerber-paste` reads, leaves out or refuses, and `docs/NOT_YET.md` has two rows for what is still missing.

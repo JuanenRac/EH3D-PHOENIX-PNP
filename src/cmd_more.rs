@@ -167,7 +167,7 @@ pub fn fw_config_diff(mut args: Vec<String>) -> Result<(), String> {
     if diff.klipper && saved_block {
         let note: [&str; 8] = [
             "note: a file has values saved under SAVE_CONFIG; they win over the same value above them, so change them there (or take the block out) and not above",
-            "nota: un fichero tiene valores guardados bajo SAVE_CONFIG; mandan sobre el mismo valor de más arriba, así que cámbialos ahí (o quita el bloque) y no arriba",
+            "nota: un archivo tiene valores guardados bajo SAVE_CONFIG; mandan sobre el mismo valor de más arriba, así que cámbialos ahí (o quita el bloque) y no arriba",
             "Hinweis: Eine Datei hat unter SAVE_CONFIG gespeicherte Werte; sie gelten vor demselben Wert weiter oben, ändere sie also dort (oder entferne den Block) und nicht oben",
             "remarque : un fichier a des valeurs enregistrées sous SAVE_CONFIG ; elles l'emportent sur la même valeur plus haut, changez-les donc là (ou retirez le bloc) et non plus haut",
             "nota: un file ha valori salvati sotto SAVE_CONFIG; prevalgono sullo stesso valore più in alto, quindi cambiali lì (o togli il blocco) e non sopra",

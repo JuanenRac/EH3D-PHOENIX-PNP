@@ -491,7 +491,7 @@ fn word(k: K, lang: Lang) -> &'static str {
         K::Pending => ["Still pending", "Aún pendientes", "Noch offen", "Encore en attente", "Ancora in attesa", "未処理", "尚未处理", "Ainda pendentes"],
         K::Dnp => ["Not to be mounted (DNP)", "No montar (DNP)", "Nicht zu bestücken (DNP)", "À ne pas monter (DNP)", "Da non montare (DNP)", "実装しない (DNP)", "不贴装 (DNP)", "Não montar (DNP)"],
         K::Time => ["Time", "Tiempo", "Zeit", "Temps", "Tempo", "時間", "时间", "Tempo"],
-        K::Total => ["Machine time", "Tiempo de máquina", "Maschinenzeit", "Temps machine", "Tempo macchina", "マシン時間", "机器时间", "Tempo de máquina"],
+        K::Total => ["Machine time", "Tiempo de máquina", "Maschinenzeit", "Temps machine", "Tempo macchina", "機械時間", "机器时间", "Tempo de máquina"],
         K::PerPart => ["per placed part", "por pieza colocada", "pro bestücktes Teil", "par pièce placée", "per parte posizionata", "搭載1点あたり", "每个已贴装零件", "por peça colocada"],
         K::PerHour => ["parts per hour (simulated)", "piezas por hora (simulado)", "Teile pro Stunde (simuliert)", "pièces par heure (simulé)", "parti all'ora (simulato)", "部品/時間（シミュレーション）", "零件/小时（模拟）", "peças por hora (simulado)"],
         K::Phase => ["Phase", "Fase", "Phase", "Phase", "Fase", "工程", "阶段", "Fase"],

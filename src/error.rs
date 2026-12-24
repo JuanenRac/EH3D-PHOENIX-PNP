@@ -683,7 +683,7 @@ static MESSAGES: [[&str; 8]; 73] = [
         "Die Maschine hat keinen Aktor mit diesem Namen",
         "La machine n'a aucun actionneur de ce nom",
         "La macchina non ha nessun attuatore con quel nome",
-        "その名前のアクチュエータはマシンにありません",
+        "その名前のアクチュエータは機械にありません",
         "机器没有该名称的执行器",
         "A máquina não tem nenhum atuador com esse nome",
     ],
@@ -703,7 +703,7 @@ static MESSAGES: [[&str; 8]; 73] = [
         "Kein Kopf der Maschine erreicht das Teil",
         "Aucune tête de la machine n'atteint la pièce",
         "Nessuna testa della macchina raggiunge il componente",
-        "マシンのどのヘッドも部品に届きません",
+        "機械のどのヘッドも部品に届きません",
         "机器的任何一个贴装头都够不到该零件",
         "Nenhuma cabeça da máquina alcança a peça",
     ],
@@ -939,7 +939,7 @@ static MESSAGES: [[&str; 8]; 73] = [
     ],
     [
         "The file is not UTF-8 text (UTF-16 and Latin-1 are refused): save it again as UTF-8",
-        "El fichero no es texto UTF-8 (se rechazan UTF-16 y Latin-1): guárdelo de nuevo en UTF-8",
+        "El archivo no es texto UTF-8 (se rechazan UTF-16 y Latin-1): guárdelo de nuevo en UTF-8",
         "Die Datei ist kein UTF-8-Text (UTF-16 und Latin-1 werden abgelehnt): speichern Sie sie erneut als UTF-8",
         "Le fichier n'est pas du texte UTF-8 (UTF-16 et Latin-1 sont refusés) : enregistrez-le de nouveau en UTF-8",
         "Il file non è testo UTF-8 (UTF-16 e Latin-1 vengono rifiutati): salvatelo di nuovo in UTF-8",
@@ -949,7 +949,7 @@ static MESSAGES: [[&str; 8]; 73] = [
     ],
     [
         "Reading the file took longer than the time limit (read_max_ms): it was stopped",
-        "Leer el fichero tardó más que el límite de tiempo (read_max_ms): se detuvo",
+        "Leer el archivo tardó más que el límite de tiempo (read_max_ms): se detuvo",
         "Das Lesen der Datei dauerte länger als das Zeitlimit (read_max_ms): es wurde abgebrochen",
         "La lecture du fichier a dépassé la limite de temps (read_max_ms) : elle a été arrêtée",
         "La lettura del file ha superato il limite di tempo (read_max_ms): è stata interrotta",
@@ -1031,7 +1031,7 @@ impl Notice {
     pub fn text(&self, lang: Lang) -> String {
         const ROW: [&str; 8] = [
             "{file}: the byte order mark of UTF-8 at the start of the file was taken off; what was read does not change",
-            "{file}: se quitó la marca de orden de bytes de UTF-8 del principio del fichero; lo leído no cambia",
+            "{file}: se quitó la marca de orden de bytes de UTF-8 del principio del archivo; lo leído no cambia",
             "{file}: die Byte-Order-Mark von UTF-8 am Dateianfang wurde entfernt; was gelesen wurde, ändert sich nicht",
             "{file} : la marque d'ordre des octets UTF-8 au début du fichier a été retirée ; ce qui a été lu ne change pas",
             "{file}: il byte order mark di UTF-8 all'inizio del file è stato rimosso; ciò che è stato letto non cambia",
