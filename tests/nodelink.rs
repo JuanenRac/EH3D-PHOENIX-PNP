@@ -177,10 +177,82 @@ fn a_head_in_its_safe_state_is_held_and_its_own_acknowledgement_lets_it_go() {
     assert_eq!(head.guard().held(), Some(Hold::Safe));
     assert_eq!(head.last().map(|s| s.safe), Some(true));
     assert_eq!(head.pick(1), Err(LinkError::Held(Hold::Safe)));
+    // the program has been reading the head for some seconds
+    for _ in 0..3 {
+        sim.elapse(1000);
+        head.refresh().unwrap();
+    }
+    sim.elapse(1000);
+    head.refresh().unwrap();
     head.acknowledge_node().unwrap();
     assert_eq!(head.guard().held(), None);
     assert!(head.xy_clear());
     head.pick(1).unwrap();
+}
+
+#[test]
+fn a_safe_head_takes_the_acknowledgement_only_after_it_has_been_read_for_some_seconds() {
+    let sim = SimHead::new(2, "t");
+    let mut head = Head::new(over_http(&sim, "t"), 3);
+    assert_eq!(head.held_read_every(), None);
+    sim.set_safe(true);
+    head.refresh().unwrap();
+    assert_eq!(head.held_read_every(), Some(Duration::from_millis(666)));
+    let still = |head: &mut Head<ScNodeLink>| {
+        assert_eq!(
+            refused(head.acknowledge_node().unwrap_err()),
+            (409, Some("still_active".to_string()))
+        );
+        assert_eq!(head.guard().held(), Some(Hold::Safe));
+    };
+    // at once, and after reads that are not old enough
+    still(&mut head);
+    for _ in 0..2 {
+        sim.elapse(1000);
+        head.refresh().unwrap();
+        still(&mut head);
+    }
+    // a gap longer than the watch starts the run again
+    sim.elapse(2001);
+    head.refresh().unwrap();
+    still(&mut head);
+    // reads without the token are not heard
+    let mut open = sim.clone();
+    for _ in 0..3 {
+        sim.elapse(1000);
+        open.call("GET", "/api/status", false).unwrap();
+    }
+    still(&mut head);
+    // the reads go on, about every second: nothing is let go by them alone
+    head.refresh().unwrap();
+    for _ in 0..4 {
+        sim.elapse(1000);
+        assert!(head.refresh().unwrap().safe);
+    }
+    assert_eq!(head.guard().held(), Some(Hold::Safe));
+    head.acknowledge_node().unwrap();
+    assert_eq!((head.guard().held(), head.held_read_every()), (None, None));
+
+    // a head that becomes safe again starts its own run
+    sim.set_safe(true);
+    head.refresh().unwrap();
+    still(&mut head);
+    // and one whose settings ask for nothing takes it at once
+    sim.set_ack_wait(0, 0);
+    head.acknowledge_node().unwrap();
+}
+
+#[test]
+fn a_held_head_is_read_about_every_second_and_sooner_when_its_watch_is_short() {
+    for (watch, every) in [(30_000, 1000), (2000, 666), (600, 200)] {
+        let sim = SimHead::new(2, "t");
+        sim.set_link_lost_ms(watch);
+        let mut head = Head::new(sim.clone(), 3);
+        head.stop().unwrap();
+        sim.set_safe(true);
+        head.refresh().unwrap();
+        assert_eq!(head.held_read_every(), Some(Duration::from_millis(every)));
+    }
 }
 
 #[test]
@@ -553,6 +625,10 @@ fn asking_for_the_state_with_the_token_keeps_a_node_from_its_safe_state() {
     assert!(node.refresh().unwrap().safe);
     assert_eq!(head.guard().held(), Some(Hold::Safe));
     assert_eq!(node.guard().held(), Some(Hold::Safe));
+    for _ in 0..4 {
+        sim.elapse(1000);
+        head.refresh().unwrap();
+    }
     head.acknowledge_node().unwrap();
     assert!(head.xy_clear());
 }

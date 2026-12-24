@@ -143,6 +143,10 @@ struct Report {
     clear: bool,
     /// The feeder node only: what it sees at each position of the chain.
     seen: Option<Vec<(u8, Seen)>>,
+    /// The head only: why the acknowledgement of a person was not taken.
+    refused: Option<LinkError>,
+    /// The head only: how soon it is to be read again without anybody asking, while it is held.
+    read_every: Option<Duration>,
 }
 
 /// The side of a node that the window keeps: the way to its thread, what it said last and the stop that may be asked of it at any moment.
@@ -164,8 +168,23 @@ impl Port {
         let (work, todo) = mpsc::channel::<Work>();
         let (answer, reports) = mpsc::channel::<Report>();
         std::thread::spawn(move || {
-            for w in todo {
-                if answer.send(node(w)).is_err() {
+            let mut every: Option<Duration> = None;
+            loop {
+                // a node that asks to be read again is read when nothing else comes in that time; nobody waits for that answer
+                let next = match every {
+                    None => todo.recv().map(|w| (w, true)).ok(),
+                    Some(t) => match todo.recv_timeout(t) {
+                        Ok(w) => Some((w, true)),
+                        Err(mpsc::RecvTimeoutError::Timeout) => Some((Work::Ask, false)),
+                        Err(mpsc::RecvTimeoutError::Disconnected) => None,
+                    },
+                };
+                let Some((work, asked)) = next else {
+                    break;
+                };
+                let report = node(work);
+                every = report.read_every;
+                if asked && answer.send(report).is_err() {
                     break;
                 }
             }
@@ -227,9 +246,14 @@ impl Port {
 /// The work of the thread of the head.
 fn head_worker(mut head: Head<SimHead>, stop: StopHandle) -> impl FnMut(Work) -> Report + Send {
     move |work| {
+        let mut refused = None;
         match work {
             Work::Acknowledge { asked } if stop.asked() == asked => {
-                let _ = head.acknowledge_node();
+                // a hold that stays is told by the light; what the node or the link said is told as it is
+                refused = head
+                    .acknowledge_node()
+                    .err()
+                    .filter(|e| !matches!(e, LinkError::Held(_)));
             }
             Work::Ask | Work::Acknowledge { .. } | Work::AckFeeder(_) => {}
         }
@@ -241,6 +265,8 @@ fn head_worker(mut head: Head<SimHead>, stop: StopHandle) -> impl FnMut(Work) ->
             watch_ms: head.watch_ms(),
             clear: held.is_none() && head.last().is_some_and(|s| s.xy_clear && !s.safe),
             seen: None,
+            refused,
+            read_every: head.held_read_every(),
         }
     }
 }
@@ -268,6 +294,8 @@ fn feeders_worker(
             watch_ms: feeders.watch_ms(),
             clear: false,
             seen: chain.ok(),
+            refused: None,
+            read_every: None,
         }
     }
 }
@@ -293,6 +321,8 @@ pub struct Bench {
     pub xy_clear: bool,
     /// Why the table was not loaded, when it was not.
     pub message: Option<String>,
+    /// Why the head did not take the last acknowledgement; none once it is let go or a person acknowledges again.
+    pub head_refused: Option<LinkError>,
     /// The nozzle that is lowered (simulation), or the link that is cut.
     pub nozzle_down: bool,
     pub head_cut: bool,
@@ -327,6 +357,7 @@ impl Bench {
     /// A bench with the example table. The sizes of the slots, and how many unanswered questions hold a node, are the settings.
     pub fn new(cfg: &MachineConfig) -> Bench {
         let head_sim = SimHead::new(2, "bench");
+        head_sim.follow_wall_clock();
         let feed_sim = SimFeeders::new(8, Some(500), "bench");
         let layout = Layout::from_csv(EXAMPLE_TABLE, Geometry::from_config(cfg))
             .unwrap_or_else(|_| Layout::new(Geometry::from_config(cfg)));
@@ -352,6 +383,7 @@ impl Bench {
             feeders_light: Light::Unknown,
             xy_clear: false,
             message: None,
+            head_refused: None,
             nozzle_down: false,
             head_cut: false,
             feeder_jammed: false,
@@ -533,6 +565,11 @@ impl Bench {
         while let Some(r) = self.head.next(wait(until)) {
             self.head_light = r.light;
             self.head_clear = r.clear;
+            if r.refused.is_some() {
+                self.head_refused = r.refused;
+            } else if !r.held {
+                self.head_refused = None;
+            }
         }
         let mut changed = 0;
         while let Some(r) = self.feeders.next(wait(until)) {
@@ -561,6 +598,7 @@ impl Bench {
     /// acknowledge it (`stop_pending`).
     pub fn stop(&mut self) {
         self.stop_asked = true;
+        self.head_refused = None;
         self.confirming = None;
         self.head_clear = false;
         self.xy_clear = false;
@@ -622,8 +660,21 @@ impl Bench {
         }
         let at_press = (self.head.stop.asked(), self.feeders.stop.asked());
         self.confirming = Some(at_press);
+        self.head_refused = None;
         self.head.send(Work::Acknowledge { asked: at_press.0 });
         self.feeders.send(Work::Acknowledge { asked: at_press.1 });
+    }
+
+    /// Whether the head answered the last acknowledgement that it still wants to hear the program for longer.
+    pub fn head_still_waiting(&self) -> bool {
+        self.head_refused
+            .as_ref()
+            .is_some_and(|e| e.why() == Some("still_active"))
+    }
+
+    /// The made-up head, to make happen to it what a test or a demonstration needs (simulation).
+    pub fn sim_head(&self) -> SimHead {
+        self.head_sim.clone()
     }
 
     /// Makes both made-up nodes take this long to answer each request (simulation).

@@ -270,6 +270,34 @@ fn the_machine_may_move_only_while_the_head_answers_clear_and_a_cut_link_holds_u
 }
 
 #[test]
+fn a_safe_head_is_read_while_it_is_held_and_the_person_sees_that_it_is_still_waiting() {
+    let cfg = MachineConfig::default();
+    let mut b = Bench::new(&cfg);
+    b.sim_head().set_safe(true);
+    b.ask();
+    b.settle();
+    assert_eq!(b.head_light, Light::Held);
+    // at once the head does not take it, and that is said
+    b.acknowledge();
+    b.settle();
+    assert!(b.head_still_waiting());
+    assert_eq!(
+        (b.head_light, b.xy_clear, b.held()),
+        (Light::Held, false, true)
+    );
+    // nobody asks anything: the head is read by itself, and nothing is let go without the person
+    std::thread::sleep(Duration::from_millis(3800));
+    b.poll();
+    assert_eq!((b.head_light, b.held()), (Light::Held, true));
+    b.acknowledge();
+    b.settle();
+    assert_eq!(
+        (b.head_light, b.held(), b.head_still_waiting()),
+        (Light::Answers, false, false)
+    );
+}
+
+#[test]
 fn a_feeder_that_jams_in_the_chain_turns_its_slot_red_and_clears_when_the_cause_goes() {
     let cfg = MachineConfig::default();
     let mut b = Bench::new(&cfg);
