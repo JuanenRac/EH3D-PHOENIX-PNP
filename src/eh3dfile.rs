@@ -134,6 +134,31 @@ pub struct Opened {
     pub written: Option<usize>,
 }
 
+/// The secrets of the configuration: none of them goes into a project.
+const SECRET_KEYS: [&str; 2] = ["server_token", "server_station_key"];
+
+/// The secret a configuration gives a value to, in a setting or left in a comment. The explanations that the program writes beside
+/// these keys are not secrets.
+fn secret_of(bytes: &[u8]) -> Option<&'static str> {
+    for line in String::from_utf8_lossy(bytes).split(['\n', '\r']) {
+        let line = line.to_ascii_lowercase();
+        for key in SECRET_KEYS {
+            for (at, _) in line.match_indices(key) {
+                let rest = line[at + key.len()..].trim_start();
+                let Some(value) = rest.strip_prefix('=').map(str::trim) else {
+                    continue;
+                };
+                let explained = line[..at].contains(['#', ';'])
+                    && (value.starts_with('(') || value.starts_with("the "));
+                if !value.is_empty() && !explained {
+                    return Some(key);
+                }
+            }
+        }
+    }
+    None
+}
+
 fn describe(e: BranchError) -> String {
     e.to_string()
 }
@@ -215,10 +240,10 @@ pub fn save(
     let config = match &inputs.config {
         Some(file) => {
             let (name, bytes) = read_file(Path::new(file), MAX_CONFIG_BYTES as u64)?;
-            // a project is a file that is passed on: the token of the server never goes into it
-            if eh3d_project::suiteview::sets_key(&bytes, "server_token") {
+            // a project is a file that is passed on: no secret of the server ever goes into it
+            if let Some(key) = secret_of(&bytes) {
                 return Err(format!(
-                    "{name}: it holds server_token, the token of the server, so it is not put in the project (take the line out or leave the settings out)"
+                    "{name}: it holds {key}, a secret of the server, so it is not put in the project (take the line out or leave the settings out)"
                 ));
             }
             MachineConfig::parse(&text_of(&name, &bytes)?).map_err(|e| pnp_text(&name, e))?;

@@ -4,6 +4,10 @@ All notable changes to this project are documented here.
 
 ## [Unreleased]
 
+### Fixed
+
+- **No secret of the server goes into a project (security, changes behaviour):** `project save` refused a `machine.cfg` with `server_token` only; it now also refuses one with `server_station_key`, and either of them left with its value in a comment. Tests in `tests/eh3dfile.rs`.
+
 ## [0.2.6] - Finds a server over HTTPS (not tried against a real server)
 
 ### Fixed

@@ -547,6 +547,49 @@ fn a_wrong_request_of_the_command_creates_nothing() {
 }
 
 #[test]
+fn no_secret_of_the_server_goes_into_a_project() {
+    let dir = folder("secrets");
+    let value = ["made", "up"].concat();
+    for (n, line) in [
+        format!("server_station_key = eh3dst_{value}\n"),
+        format!("# server_token = {value}\n"),
+        format!(";; SERVER_STATION_KEY=eh3dst_{value}\n"),
+    ]
+    .iter()
+    .enumerate()
+    {
+        let config = dir.join(format!("{n}.cfg"));
+        fs::write(&config, line).unwrap();
+        let path = dir.join(format!("{n}.eh3d"));
+        let inputs = Inputs {
+            config: Some(text(&config)),
+            ..Inputs::default()
+        };
+        let refused = eh3dfile::save(&path, &inputs, &Identity::default(), &cfg()).unwrap_err();
+        assert!(!refused.contains(&value), "{refused}");
+        assert!(!path.exists(), "{line}");
+    }
+    // the explanations the program writes, and an empty value, are not secrets
+    let config = dir.join("clean.cfg");
+    fs::write(
+        &config,
+        "# server_token = the token of this program on the server\nserver_station_key =\n",
+    )
+    .unwrap();
+    let inputs = Inputs {
+        config: Some(text(&config)),
+        ..Inputs::default()
+    };
+    eh3dfile::save(
+        &dir.join("clean.eh3d"),
+        &inputs,
+        &Identity::default(),
+        &cfg(),
+    )
+    .unwrap();
+}
+
+#[test]
 fn the_command_line_never_puts_the_token_of_the_server_in_a_project() {
     let dir = folder("token");
     let path = dir.join("work.eh3d");
