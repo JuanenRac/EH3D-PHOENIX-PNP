@@ -835,7 +835,7 @@ pub struct MachineConfig {
     pub server_station_key: String,
     /// Plain HTTP also to an address outside the local network (off: only this computer and private addresses).
     pub server_plain_any_host: bool,
-    /// With an `https://` address: the SHA-256 fingerprints of the certificate of the server (comma-separated) and whether only those are taken (on).
+    /// With an `https://` address: the SHA-256 fingerprints or pairing codes of the certificate of the server (comma-separated) and whether only those are taken (on).
     pub server_tls_pin: String,
     pub server_tls_pinning: bool,
     /// The token is kept in the keychain of the system and not in the settings file: the switch `server_token_keychain` of the client of the suite

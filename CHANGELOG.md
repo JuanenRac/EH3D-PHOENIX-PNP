@@ -4,6 +4,10 @@ All notable changes to this project are documented here.
 
 ## [Unreleased]
 
+### Fixed
+
+- **A server found on the local network that announces HTTPS is listed with `https://` (not tried against a real server):** `server-discover` gives the address as the settings take it, from the shared client of EH3D-COMMON; older servers are listed as `host:port` as before. `server_tls_pin` also takes the pairing code of the server (`eh3d-pin:...`). The CI builds against the commit of EH3D-COMMON that has this.
+
 ### Changed
 
 - **One word for one thing in the translations:** Spanish says "archivo" (it said "fichero" in places); Japanese says "機械" for the machine; Chinese says "机器" for the machine; Italian says "livello" for a layer of a Gerber or drawing file. The term the suite already used most was taken; no native speaker reviewed it.
