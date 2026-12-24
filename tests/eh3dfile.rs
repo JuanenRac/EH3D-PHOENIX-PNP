@@ -146,7 +146,7 @@ fn a_saved_branch_comes_back_byte_for_byte() {
     assert!(unknown[0].contains("line 2") && unknown[0].contains("of_a_newer_version"));
     assert!(MachineConfig::parse_project("nozzles = 2\nnozzles = 3\n").is_err());
     assert!(MachineConfig::parse_project("nozzles = 99\n").is_err());
-    let kept = folder("newer").join("newer.eh3d");
+    let kept = folder("unknown_keys").join("newer.eh3d");
     synthetic(&kept);
     write_branch(
         &kept,
