@@ -415,6 +415,10 @@ fn a_millimetre_header_with_the_letters_in_does_not_turn_the_file_into_inches() 
     assert_eq!((p[0].x, p[0].y), (10.0, 20.0));
     let q = from_kicad_pos("## Unit = inches\nR1 1k R 1 1 0 top\n").unwrap();
     assert!((q[0].x - 25.4).abs() < 1e-9);
+    let m = from_kicad_pos("## Unit = mil, Angle = deg.\nR1 1k R 1000 2000 0 top\n").unwrap();
+    assert!((m[0].x - 25.4).abs() < 1e-9 && (m[0].y - 50.8).abs() < 1e-9);
+    let e = from_kicad_pos("## Unit = furlong\nR1 1k R 1 1 0 top\n").unwrap_err();
+    assert!(e.contains("furlong"), "{e}");
 }
 
 #[test]

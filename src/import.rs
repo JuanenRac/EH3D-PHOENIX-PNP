@@ -14,7 +14,7 @@
 //! Every error carries a stable code (`PHOENIX-PNP-053` to `PHOENIX-PNP-056`) and, for a file, the number of its line.
 
 use crate::error::{Code, PnpError};
-use crate::parts::{self, BottomRotation, Part, Profile, Side, DNP_NAMES, FITTED_NAMES, MAX_PARTS};
+use crate::parts::{self, Part, Profile, Side, DNP_NAMES, FITTED_NAMES, MAX_PARTS};
 use std::collections::HashMap;
 
 /// The most references that a range may stand for, and that all the ranges of one list may stand for.
@@ -104,8 +104,6 @@ pub struct Settings {
     pub unit: ImportUnit,
     /// When above 0, the X of a part of the bottom side becomes this width minus X (a file that gives the bottom side as it is seen from below). 0 leaves X as it is.
     pub mirror_width_mm: f64,
-    /// What is done with the angle of the parts of the bottom side.
-    pub bottom_rotation: BottomRotation,
 }
 
 impl Default for Settings {
@@ -113,7 +111,6 @@ impl Default for Settings {
         Settings {
             unit: ImportUnit::Mm,
             mirror_width_mm: 0.0,
-            bottom_rotation: BottomRotation::Keep,
         }
     }
 }
@@ -541,13 +538,11 @@ fn angle_of(text: &str) -> Option<f64> {
     v.is_finite().then(|| v.rem_euclid(360.0))
 }
 
-/// The part with the rules of the settings for the bottom side applied.
+/// The part with the mirror of the bottom side applied. The angle stays as the file gives it: the rule `bottom_rotation` is applied when the table of parts is read
+/// (`parts::parse_all`), so applying it here too would apply it twice.
 fn finish_part(mut part: Part, settings: &Settings) -> Part {
-    if part.side == Side::Bottom {
-        if settings.mirror_width_mm > 0.0 {
-            part.x = settings.mirror_width_mm - part.x;
-        }
-        part.rotation = settings.bottom_rotation.apply(part.rotation);
+    if part.side == Side::Bottom && settings.mirror_width_mm > 0.0 {
+        part.x = settings.mirror_width_mm - part.x;
     }
     part
 }
@@ -793,7 +788,7 @@ fn read_csv(text: &str, map: &ColumnMap, settings: &Settings) -> Result<Imported
 }
 
 /// The unit that a comment of a text file declares (`## Unit = mm, Angle = deg.`, `; unit: mil`), if it declares one.
-fn unit_directive(comment: &str, line: usize) -> Result<Option<ImportUnit>, PnpError> {
+pub(crate) fn unit_directive(comment: &str, line: usize) -> Result<Option<ImportUnit>, PnpError> {
     let lc = comment.to_ascii_lowercase();
     let Some(at) = lc.find("unit") else {
         return Ok(None);
