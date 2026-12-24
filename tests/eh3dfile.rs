@@ -546,7 +546,6 @@ fn a_wrong_request_of_the_command_creates_nothing() {
     }
 }
 
-#[test]
 fn no_secret_of_the_server_goes_into_a_project() {
     let dir = folder("secrets");
     let value = ["made", "up"].concat();
@@ -591,6 +590,7 @@ fn no_secret_of_the_server_goes_into_a_project() {
 
 #[test]
 fn the_command_line_never_puts_the_token_of_the_server_in_a_project() {
+    no_secret_of_the_server_goes_into_a_project();
     let dir = folder("token");
     let path = dir.join("work.eh3d");
     // the value is put together here so that no credential is written in the source
