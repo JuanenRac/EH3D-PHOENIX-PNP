@@ -697,11 +697,11 @@ pub const NOT_YET: [Word; 12] = [
     ],
     [
         "Write a machine file for OpenPnP",
-        "Escribir un fichero de máquina para OpenPnP",
+        "Escribir un archivo de máquina para OpenPnP",
         "Maschinendatei für OpenPnP schreiben",
         "Écrire un fichier machine pour OpenPnP",
         "Scrivere un file macchina per OpenPnP",
-        "OpenPnP用マシンファイルの書き出し",
+        "OpenPnP用機械ファイルの書き出し",
         "写出 OpenPnP 机器文件",
         "Escrever um ficheiro de máquina para o OpenPnP",
     ],
@@ -874,14 +874,7 @@ pub const C_RESULTS: Word = [
     "Resultados",
 ];
 pub const C_MACHINE: Word = [
-    "Machine",
-    "Máquina",
-    "Maschine",
-    "Machine",
-    "Macchina",
-    "マシン",
-    "机器",
-    "Máquina",
+    "Machine", "Máquina", "Maschine", "Machine", "Macchina", "機械", "机器", "Máquina",
 ];
 pub const C_DRIVER: Word = [
     "Driver (simulated)",
@@ -959,14 +952,7 @@ pub const W_PRODUCE: Word = [
     "Produce", "Producir", "Fertigen", "Produire", "Produci", "生産", "生产", "Produzir",
 ];
 pub const W_MACHINE: Word = [
-    "Machine",
-    "Máquina",
-    "Maschine",
-    "Machine",
-    "Macchina",
-    "マシン",
-    "机器",
-    "Máquina",
+    "Machine", "Máquina", "Maschine", "Machine", "Macchina", "機械", "机器", "Máquina",
 ];
 pub const W_TOOLS: Word = [
     "Tools",

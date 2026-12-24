@@ -57,14 +57,7 @@ impl Field {
                 "Mesa",
             ],
             Field::Machine => [
-                "Machine",
-                "Máquina",
-                "Maschine",
-                "Machine",
-                "Macchina",
-                "マシン",
-                "机器",
-                "Máquina",
+                "Machine", "Máquina", "Maschine", "Machine", "Macchina", "機械", "机器", "Máquina",
             ],
             Field::WorkArea => [
                 "Work area",
@@ -123,14 +116,7 @@ pub fn title(lang: Lang) -> &'static str {
     pick(
         lang,
         &[
-            "Machine",
-            "Máquina",
-            "Maschine",
-            "Machine",
-            "Macchina",
-            "マシン",
-            "机器",
-            "Máquina",
+            "Machine", "Máquina", "Maschine", "Machine", "Macchina", "機械", "机器", "Máquina",
         ],
     )
 }

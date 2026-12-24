@@ -15,7 +15,7 @@
   ],
   "tagline": {
     "en": "Two levels: the folders, and the files that carry the logic.",
-    "es": "Dos niveles: las carpetas y los ficheros que llevan la lógica.",
+    "es": "Dos niveles: las carpetas y los archivos que llevan la lógica.",
     "de": "Zwei Ebenen: die Ordner und die Dateien, die die Logik tragen.",
     "fr": "Deux niveaux : les dossiers et les fichiers qui portent la logique.",
     "it": "Due livelli: le cartelle e i file che portano la logica.",
@@ -59,7 +59,7 @@
           "name": "asmimport.rs",
           "desc": {
             "en": "the position files of assemblers read as parts: Mid X, mil, TopLayer, units in numbers",
-            "es": "los ficheros de posiciones de ensambladores leídos como piezas: Mid X, mil, TopLayer",
+            "es": "los archivos de posiciones de ensambladores leídos como piezas: Mid X, mil, TopLayer",
             "de": "Positionsdateien von Bestückern als Teile gelesen: Mid X, mil, TopLayer, Einheiten",
             "fr": "les fichiers de positions d'assembleurs lus comme pièces : Mid X, mil, TopLayer",
             "it": "i file di posizioni degli assemblatori letti come componenti: Mid X, mil, TopLayer",
@@ -280,7 +280,7 @@
           "name": "cmd_fab.rs",
           "desc": {
             "en": "the commands of the files for assembly, the checks, the stencil and the views of a journal",
-            "es": "los comandos de los ficheros de montaje, las comprobaciones, la plantilla y las vistas del diario",
+            "es": "los comandos de los archivos de montaje, las comprobaciones, la plantilla y las vistas del diario",
             "de": "die Befehle der Montagedateien, der Prüfungen, der Schablone und der Journalansichten",
             "fr": "les commandes des fichiers d'assemblage, des contrôles, du pochoir et des vues du journal",
             "it": "i comandi dei file di assemblaggio, dei controlli, dello stencil e delle viste del diario",
@@ -410,7 +410,7 @@
           "name": "cmd_tools.rs",
           "desc": {
             "en": "the commands that check, calibrate and make files: BOM, calibration, panel",
-            "es": "los comandos que comprueban, calibran y crean ficheros: BOM, calibración, panel",
+            "es": "los comandos que comprueban, calibran y crean archivos: BOM, calibración, panel",
             "de": "die Befehle zum Prüfen, Kalibrieren und Erzeugen: Stückliste, Kalibrierung, Panel",
             "fr": "les commandes qui vérifient, étalonnent et créent : nomenclature, étalonnage, panneau",
             "it": "i comandi che controllano, calibrano e creano file: distinta, calibrazione, pannello",
@@ -475,7 +475,7 @@
           "name": "config.rs",
           "desc": {
             "en": "the configuration file of the machine: keys, ranges and safety limits",
-            "es": "el fichero de configuración de la máquina: claves, rangos y límites de seguridad",
+            "es": "el archivo de configuración de la máquina: claves, rangos y límites de seguridad",
             "de": "die Konfigurationsdatei der Maschine: Schlüssel, Bereiche und Sicherheitsgrenzen",
             "fr": "le fichier de configuration de la machine : clés, plages et limites de sécurité",
             "it": "il file di configurazione della macchina: chiavi, intervalli e limiti di sicurezza",
@@ -488,7 +488,7 @@
           "name": "configdiff.rs",
           "desc": {
             "en": "what two configuration files give differently, in what they mean",
-            "es": "lo que dos ficheros de configuración dan distinto, en lo que significan",
+            "es": "lo que dos archivos de configuración dan distinto, en lo que significan",
             "de": "was zwei Konfigurationsdateien verschieden festlegen, nach Bedeutung",
             "fr": "ce que deux fichiers de configuration donnent différemment, selon leur sens",
             "it": "ciò che due file di configurazione danno in modo diverso, nel significato",
@@ -501,7 +501,7 @@
           "name": "cplconv.rs",
           "desc": {
             "en": "position files of KiCad, Altium, EAGLE and houses: one origin and one rotation",
-            "es": "ficheros de posiciones de KiCad, Altium, EAGLE y casas de montaje: origen y giro unificados",
+            "es": "archivos de posiciones de KiCad, Altium, EAGLE y casas de montaje: origen y giro unificados",
             "de": "Positionsdateien von KiCad, Altium, EAGLE und Bestückern: Ursprung und Drehung vereinheitlicht",
             "fr": "fichiers de positions de KiCad, Altium, EAGLE et assembleurs : origine et rotation unifiées",
             "it": "file di posizioni di KiCad, Altium, EAGLE e fornitori: origine e rotazione unificate",
@@ -648,7 +648,7 @@
             "de": "was die simulierte Maschine als getan meldet, in acht Sprachen",
             "fr": "ce que la machine simulée dit avoir fait, en huit langues",
             "it": "quello che la macchina simulata dice di aver fatto, in otto lingue",
-            "ja": "模擬マシンが行ったことの文（8 言語）",
+            "ja": "模擬機械が行ったことの文（8 言語）",
             "zh": "模拟机器所做事情的说明（八种语言）",
             "pt": "o que a máquina simulada diz ter feito, em oito línguas"
           }
@@ -657,7 +657,7 @@
           "name": "exchange.rs",
           "desc": {
             "en": "a job in a JSON file for other programs: the plan and the state of each part",
-            "es": "un trabajo en un fichero JSON para otros programas: el plan y el estado de cada pieza",
+            "es": "un trabajo en un archivo JSON para otros programas: el plan y el estado de cada pieza",
             "de": "ein Auftrag in einer JSON-Datei für andere Programme: Plan und Zustand jedes Teils",
             "fr": "un travail dans un fichier JSON pour d'autres programmes : le plan et l'état de chaque pièce",
             "it": "un lavoro in un file JSON per altri programmi: il piano e lo stato di ogni parte",
@@ -813,7 +813,7 @@
           "name": "gcodedriver.rs",
           "desc": {
             "en": "the profile of a G-code driver in a file: lines, patterns, times, Moonraker requests",
-            "es": "el perfil de un driver de G-code en un fichero: líneas, patrones, tiempos, Moonraker",
+            "es": "el perfil de un driver de G-code en un archivo: líneas, patrones, tiempos, Moonraker",
             "de": "das Profil eines G-Code-Treibers in einer Datei: Zeilen, Muster, Zeiten, Moonraker",
             "fr": "le profil d'un pilote G-code dans un fichier : lignes, motifs, délais, requêtes Moonraker",
             "it": "il profilo di un driver G-code in un file: righe, modelli, tempi, richieste Moonraker",
@@ -1398,7 +1398,7 @@
           "name": "jobdiff.rs",
           "desc": {
             "en": "what differs between two jobs in files, part by part and in the plan as a whole",
-            "es": "lo que difiere entre dos trabajos en ficheros, pieza a pieza y en el plan en conjunto",
+            "es": "lo que difiere entre dos trabajos en archivos, pieza a pieza y en el plan en conjunto",
             "de": "was zwei Aufträge in Dateien unterscheidet, Teil für Teil und im Plan insgesamt",
             "fr": "ce qui diffère entre deux travaux en fichiers, pièce par pièce et dans le plan dans son ensemble",
             "it": "cosa differisce tra due lavori in file, parte per parte e nel piano nel suo insieme",
@@ -1437,7 +1437,7 @@
           "name": "kicadmod.rs",
           "desc": {
             "en": "the size of the body of a package, read from a footprint file of KiCad",
-            "es": "el tamaño del cuerpo de un paquete, leído de un fichero de huella de KiCad",
+            "es": "el tamaño del cuerpo de un paquete, leído de un archivo de huella de KiCad",
             "de": "die Gehäusegröße eines Packages, aus einer KiCad-Footprint-Datei gelesen",
             "fr": "la taille du corps d'un boîtier, lue dans un fichier d'empreinte de KiCad",
             "it": "la dimensione del corpo di un package, letta da un file di impronta di KiCad",
@@ -1532,7 +1532,7 @@
             "de": "das Datenblatt der Maschine; Nicht Gemessenes wird so genannt",
             "fr": "la fiche de la machine ; ce qui n'est pas mesuré le dit",
             "it": "la scheda della macchina; ciò che non è misurato lo dice",
-            "ja": "マシンの仕様シート。未測定の項目はそう表示",
+            "ja": "機械の仕様シート。未測定の項目はそう表示",
             "zh": "机器规格表；未测量的项目会注明",
             "pt": "a ficha da máquina; o que não foi medido di-lo"
           }
@@ -1765,7 +1765,7 @@
             "es": "lo que se hace con las aberturas de una capa de pasta: marco, orden, cifras, piezas, dibujo",
             "de": "was mit den Öffnungen einer Pastenlage geschieht: Lage, Reihenfolge, Zahlen, Teile, Bild",
             "fr": "ce qu'on fait des ouvertures d'une couche de pâte : repère, ordre, chiffres, pièces, dessin",
-            "it": "cosa si fa con le aperture di uno strato di pasta: riferimento, ordine, cifre, componenti, disegno",
+            "it": "cosa si fa con le aperture di un livello di pasta: riferimento, ordine, cifre, componenti, disegno",
             "ja": "ペースト層の開口部の処理：座標、順序、数値、部品、図",
             "zh": "对锡膏层开口的处理：坐标、顺序、数值、元件、图形",
             "pt": "o que se faz com as aberturas de uma camada de pasta: referencial, ordem, valores, peças, desenho"
@@ -1775,7 +1775,7 @@
           "name": "pathid.rs",
           "desc": {
             "en": "portable paths: how a path is saved and how two paths are told to be one file",
-            "es": "rutas portables: cómo se guarda una ruta y cómo se sabe que dos son el mismo fichero",
+            "es": "rutas portables: cómo se guarda una ruta y cómo se sabe que dos son el mismo archivo",
             "de": "portable Pfade: wie ein Pfad gespeichert wird und wann zwei Pfade dieselbe Datei sind",
             "fr": "chemins portables : comment un chemin est enregistré et quand deux sont le même fichier",
             "it": "percorsi portabili: come si salva un percorso e quando due sono lo stesso file",
@@ -1905,7 +1905,7 @@
           "name": "queue.rs",
           "desc": {
             "en": "the queue of jobs: the file with its checksum, states, the gate of the confirmation",
-            "es": "la cola de trabajos: el fichero con su suma de control, estados, la puerta de la confirmación",
+            "es": "la cola de trabajos: el archivo con su suma de control, estados, la puerta de la confirmación",
             "de": "die Auftragswarteschlange: Datei mit Prüfsumme, Zustände, die Schranke der Bestätigung",
             "fr": "la file de travaux : le fichier avec sa somme de contrôle, états, la barrière de confirmation",
             "it": "la coda di lavori: il file con la somma di controllo, stati, il cancello della conferma",
@@ -1931,7 +1931,7 @@
           "name": "recipe.rs",
           "desc": {
             "en": "the recipe of a job: its file, its steps and the parameters by package, feeder and tip",
-            "es": "la receta de un trabajo: su fichero, sus pasos y los parámetros por encapsulado, alimentador y punta",
+            "es": "la receta de un trabajo: su archivo, sus pasos y los parámetros por encapsulado, alimentador y punta",
             "de": "das Rezept eines Auftrags: seine Datei, seine Schritte und die Parameter je Gehäuse, Zuführung und Spitze",
             "fr": "la recette d'un travail : son fichier, ses étapes et les paramètres par boîtier, alimentateur et embout",
             "it": "la ricetta di un lavoro: il suo file, i suoi passi e i parametri per package, alimentatore e punta",
@@ -2035,7 +2035,7 @@
           "name": "revision.rs",
           "desc": {
             "en": "revision of a shared table: a write is refused when the file changed since it was read",
-            "es": "revisión de una tabla compartida: se rechaza escribir si el fichero cambió tras leerlo",
+            "es": "revisión de una tabla compartida: se rechaza escribir si el archivo cambió tras leerlo",
             "de": "Revision einer gemeinsamen Tabelle: Schreiben wird abgelehnt, wenn sich die Datei änderte",
             "fr": "révision d'une table partagée : l'écriture est refusée si le fichier a changé depuis la lecture",
             "it": "revisione di una tabella condivisa: la scrittura è rifiutata se il file è cambiato",
@@ -2438,7 +2438,7 @@
           "name": "xmlmini.rs",
           "desc": {
             "en": "a bounded reader of XML for the files of other programs: limits, no entities",
-            "es": "un lector de XML acotado para ficheros de otros programas: límites, sin entidades",
+            "es": "un lector de XML acotado para archivos de otros programas: límites, sin entidades",
             "de": "ein begrenzter XML-Leser für Dateien anderer Programme: Grenzen, keine Entitäten",
             "fr": "un lecteur XML borné pour les fichiers d'autres programmes : limites, sans entités",
             "it": "un lettore XML limitato per i file di altri programmi: limiti, senza entità",
@@ -2588,7 +2588,7 @@
           "name": "calibrate.rs",
           "desc": {
             "en": "tests of the calibrations: the fits, the files, the lines of the configuration, the G-code",
-            "es": "pruebas de las calibraciones: ajustes, ficheros, líneas de configuración, G-code",
+            "es": "pruebas de las calibraciones: ajustes, archivos, líneas de configuración, G-code",
             "de": "Tests der Kalibrierungen: Anpassungen, Dateien, Konfigurationszeilen, G-Code",
             "fr": "tests des étalonnages : ajustements, fichiers, lignes de configuration, G-code",
             "it": "test delle calibrazioni: adattamenti, file, righe di configurazione, G-code",
@@ -2666,7 +2666,7 @@
           "name": "combined.rs",
           "desc": {
             "en": "tests of the combined calibration: the file, the fit, the mode, the command, the tool",
-            "es": "pruebas de la calibración combinada: el fichero, el ajuste, el modo, el comando, la herramienta",
+            "es": "pruebas de la calibración combinada: el archivo, el ajuste, el modo, el comando, la herramienta",
             "de": "Tests der kombinierten Kalibrierung: Datei, Anpassung, Modus, Befehl, Werkzeug",
             "fr": "tests de l'étalonnage combiné : le fichier, l'ajustement, le mode, la commande, l'outil",
             "it": "test della calibrazione combinata: il file, l'adattamento, la modalità, il comando, lo strumento",
@@ -2809,7 +2809,7 @@
           "name": "encoding.rs",
           "desc": {
             "en": "tests of the encoding of the files: UTF-8, UTF-16 and Latin-1",
-            "es": "pruebas de la codificación de los ficheros: UTF-8, UTF-16 y Latin-1",
+            "es": "pruebas de la codificación de los archivos: UTF-8, UTF-16 y Latin-1",
             "de": "Tests der Kodierung der Dateien: UTF-8, UTF-16 und Latin-1",
             "fr": "tests de l'encodage des fichiers : UTF-8, UTF-16 et Latin-1",
             "it": "test della codifica dei file: UTF-8, UTF-16 e Latin-1",
@@ -2848,7 +2848,7 @@
           "name": "exchange.rs",
           "desc": {
             "en": "tests of the job exchange file: writing, reading, every refusal, the commands",
-            "es": "pruebas del fichero de intercambio de trabajos: escritura, lectura, cada rechazo, los comandos",
+            "es": "pruebas del archivo de intercambio de trabajos: escritura, lectura, cada rechazo, los comandos",
             "de": "Tests der Austauschdatei eines Auftrags: Schreiben, Lesen, jede Ablehnung, die Befehle",
             "fr": "tests du fichier d'échange d'un travail : écriture, lecture, chaque refus, les commandes",
             "it": "test del file di scambio di un lavoro: scrittura, lettura, ogni rifiuto, i comandi",
@@ -2874,7 +2874,7 @@
           "name": "fab.rs",
           "desc": {
             "en": "tests of the files for assembly houses and of the conversion of position files",
-            "es": "pruebas de los ficheros para casas de montaje y de la conversión de ficheros de posiciones",
+            "es": "pruebas de los archivos para casas de montaje y de la conversión de archivos de posiciones",
             "de": "Tests der Dateien für Bestücker und der Umwandlung von Positionsdateien",
             "fr": "tests des fichiers pour assembleurs et de la conversion des fichiers de positions",
             "it": "test dei file per i fornitori di assemblaggio e della conversione dei file di posizioni",
@@ -2887,7 +2887,7 @@
           "name": "fabcli.rs",
           "desc": {
             "en": "tests of the commands of the files for assembly, run with the example files",
-            "es": "pruebas de los comandos de los ficheros de montaje, con los ficheros de ejemplo",
+            "es": "pruebas de los comandos de los archivos de montaje, con los archivos de ejemplo",
             "de": "Tests der Befehle der Montagedateien mit den Beispieldateien",
             "fr": "tests des commandes des fichiers d'assemblage, avec les fichiers d'exemple",
             "it": "test dei comandi dei file di assemblaggio, con i file di esempio",
@@ -2900,7 +2900,7 @@
           "name": "fabfuzz.rs",
           "desc": {
             "en": "tests by chance on a fixed seed of the readers and writers of the files for assembly",
-            "es": "pruebas al azar con semilla fija de los lectores y escritores de ficheros de montaje",
+            "es": "pruebas al azar con semilla fija de los lectores y escritores de archivos de montaje",
             "de": "Zufallstests mit festem Startwert der Leser und Schreiber der Montagedateien",
             "fr": "tests au hasard sur graine fixe des lecteurs et écrivains des fichiers d'assemblage",
             "it": "test casuali con seme fisso dei lettori e scrittori dei file di assemblaggio",
@@ -2978,7 +2978,7 @@
           "name": "flow2.rs",
           "desc": {
             "en": "tests of nozzle heights, panel marks, tapes, the shift, assembler files, merged bills",
-            "es": "pruebas de boquillas, marcas de panel, cintas, turno, ficheros de ensambladores y listas",
+            "es": "pruebas de boquillas, marcas de panel, cintas, turno, archivos de ensambladores y listas",
             "de": "Tests zu Düsenhöhen, Nutzenmarken, Gurten, Schicht, Bestücker-Dateien und Stücklisten",
             "fr": "tests des hauteurs de buses, repères de panneau, bandes, équipe, fichiers d'assembleurs, listes",
             "it": "test di altezze nozzle, fiduciali di pannello, nastri, turno, file degli assemblatori, distinte",
@@ -3108,7 +3108,7 @@
           "name": "hostile.rs",
           "desc": {
             "en": "tests with hostile files from a fixed seed and the time limit of a reading",
-            "es": "pruebas con ficheros hostiles de semilla fija y el límite de tiempo de una lectura",
+            "es": "pruebas con archivos hostiles de semilla fija y el límite de tiempo de una lectura",
             "de": "Tests mit feindlichen Dateien und das Zeitlimit eines Lesevorgangs",
             "fr": "tests de fichiers hostiles et limite de temps d une lecture",
             "it": "test con file ostili e il limite di tempo di una lettura",
@@ -3225,7 +3225,7 @@
           "name": "jobreport.rs",
           "desc": {
             "en": "tests of the work report to keep: the parts lost by feeder, the life of the tips, the files",
-            "es": "pruebas del informe de trabajo: las piezas perdidas por alimentador, la vida de las puntas, los ficheros",
+            "es": "pruebas del informe de trabajo: las piezas perdidas por alimentador, la vida de las puntas, los archivos",
             "de": "Tests des Arbeitsberichts: verlorene Teile je Zuführung, Lebensdauer der Spitzen, die Dateien",
             "fr": "tests du rapport de travail : les pièces perdues par alimentateur, la vie des pointes, les fichiers",
             "it": "test del rapporto di lavoro: i componenti persi per alimentatore, la vita delle punte, i file",
@@ -3277,7 +3277,7 @@
           "name": "kicadmod.rs",
           "desc": {
             "en": "tests of the footprints of KiCad: the body, the courtyard, damaged files, the row, the command",
-            "es": "pruebas de las huellas de KiCad: el cuerpo, el área de reserva, ficheros dañados, la fila, el comando",
+            "es": "pruebas de las huellas de KiCad: el cuerpo, el área de reserva, archivos dañados, la fila, el comando",
             "de": "Tests der KiCad-Footprints: Gehäuse, Courtyard, beschädigte Dateien, die Zeile, der Befehl",
             "fr": "tests des empreintes de KiCad : le corps, la zone d'exclusion, fichiers abîmés, la ligne, la commande",
             "it": "test delle impronte di KiCad: il corpo, l'area di ingombro, file danneggiati, la riga, il comando",
@@ -3303,7 +3303,7 @@
           "name": "learn.rs",
           "desc": {
             "en": "tests of the learned offsets: the readings, the strays, the cap, the file, the job, the command",
-            "es": "pruebas de los desplazamientos aprendidos: lecturas, atípicos, tope, fichero, trabajo, comando",
+            "es": "pruebas de los desplazamientos aprendidos: lecturas, atípicos, tope, archivo, trabajo, comando",
             "de": "Tests der gelernten Versätze: Messwerte, Ausreißer, Grenze, Datei, Auftrag, Befehl",
             "fr": "tests des décalages appris : mesures, aberrantes, plafond, fichier, travail, commande",
             "it": "test degli scostamenti appresi: misure, anomali, limite, file, lavoro, comando",
@@ -3372,7 +3372,7 @@
             "de": "Tests des Maschinendatenblatts: Angegebenes, Nicht-Gemessenes in acht Sprachen, im Bericht",
             "fr": "tests de la fiche de la machine : le donné, le non mesuré en huit langues, dans le rapport",
             "it": "test della scheda della macchina: il dato, il non misurato in otto lingue, nel rapporto",
-            "ja": "マシンシートのテスト：設定値、8言語の未測定表示、レポート",
+            "ja": "機械シートのテスト：設定値、8言語の未測定表示、レポート",
             "zh": "机器规格表的测试：已给出项、八种语言的未测量、报告",
             "pt": "testes da ficha da máquina: o dado, o por medir em oito línguas, no relatório"
           }
@@ -3420,7 +3420,7 @@
           "name": "names.rs",
           "desc": {
             "en": "tests of the names of the files: no two that differ only in case, none that Windows cannot hold",
-            "es": "pruebas de los nombres de los ficheros: ninguno que solo difiera en mayúsculas, ninguno que Windows no admita",
+            "es": "pruebas de los nombres de los archivos: ninguno que solo difiera en mayúsculas, ninguno que Windows no admita",
             "de": "Tests der Dateinamen: keine, die sich nur in der Groß-/Kleinschreibung unterscheiden, keine, die Windows nicht kann",
             "fr": "tests des noms de fichiers : aucun qui ne diffère que par la casse, aucun que Windows refuse",
             "it": "test dei nomi dei file: nessuno che differisca solo per le maiuscole, nessuno che Windows non accetti",
@@ -3511,7 +3511,7 @@
           "name": "openpnp.rs",
           "desc": {
             "en": "tests of the XML reader and of the OpenPnP import: limits, units, findings, damaged files",
-            "es": "pruebas del lector XML y de la importación de OpenPnP: límites, unidades, avisos, ficheros dañados",
+            "es": "pruebas del lector XML y de la importación de OpenPnP: límites, unidades, avisos, archivos dañados",
             "de": "Tests des XML-Lesers und des OpenPnP-Imports: Grenzen, Einheiten, Hinweise, beschädigte Dateien",
             "fr": "tests du lecteur XML et de l'import OpenPnP : limites, unités, remarques, fichiers abîmés",
             "it": "test del lettore XML e dell'importazione OpenPnP: limiti, unità, segnalazioni, file danneggiati",
@@ -3537,7 +3537,7 @@
           "name": "panelcomp.rs",
           "desc": {
             "en": "tests of the composition of a panel: rails, overlaps, distances, stable file, the command",
-            "es": "pruebas de la composición de un panel: railes, solapes, distancias, fichero estable, comando",
+            "es": "pruebas de la composición de un panel: railes, solapes, distancias, archivo estable, comando",
             "de": "Tests der Panelzusammenstellung: Schienen, Überlappung, Abstände, stabile Datei, Befehl",
             "fr": "tests de la composition d'un panneau : rails, chevauchements, distances, fichier stable",
             "it": "test della composizione di un pannello: binari, sovrapposizioni, distanze, file stabile",
@@ -3579,7 +3579,7 @@
             "es": "pruebas de la lectura y el manejo de una capa de pasta",
             "de": "Tests des Lesens und Verarbeitens einer Pastenlage",
             "fr": "tests de la lecture et du traitement d'une couche de pâte",
-            "it": "test della lettura e della gestione di uno strato di pasta",
+            "it": "test della lettura e della gestione di un livello di pasta",
             "ja": "ペースト層の読み取りと処理のテスト",
             "zh": "锡膏层读取与处理的测试",
             "pt": "testes da leitura e do tratamento de uma camada de pasta"
@@ -3602,7 +3602,7 @@
           "name": "pattern.rs",
           "desc": {
             "en": "tests of the calibration from a pattern: the file, the fit, the limit, the command and the tool",
-            "es": "pruebas de la calibración con un patrón: el fichero, el ajuste, el límite, el comando y la herramienta",
+            "es": "pruebas de la calibración con un patrón: el archivo, el ajuste, el límite, el comando y la herramienta",
             "de": "Tests der Kalibrierung mit einem Muster: Datei, Anpassung, Grenzwert, Befehl und Werkzeug",
             "fr": "tests de l'étalonnage avec une mire : le fichier, l'ajustement, la limite, la commande et l'outil",
             "it": "test della calibrazione con un motivo: il file, l'adattamento, il limite, il comando e lo strumento",
@@ -3719,7 +3719,7 @@
           "name": "queue.rs",
           "desc": {
             "en": "tests of the queue of jobs: the file, the checksum, the gate, the commands and the tool",
-            "es": "pruebas de la cola de trabajos: el fichero, la suma de control, la puerta, los comandos y la herramienta",
+            "es": "pruebas de la cola de trabajos: el archivo, la suma de control, la puerta, los comandos y la herramienta",
             "de": "Tests der Auftragswarteschlange: Datei, Prüfsumme, Schranke, Befehle und Werkzeug",
             "fr": "tests de la file de travaux : le fichier, la somme de contrôle, la barrière, les commandes et l'outil",
             "it": "test della coda di lavori: il file, la somma di controllo, il cancello, i comandi e lo strumento",
@@ -3771,7 +3771,7 @@
           "name": "recipe.rs",
           "desc": {
             "en": "tests of the recipe: the file, the limits, the steps, the rules in the job and the saved state",
-            "es": "pruebas de la receta: el fichero, los límites, los pasos, las reglas en el trabajo y el estado guardado",
+            "es": "pruebas de la receta: el archivo, los límites, los pasos, las reglas en el trabajo y el estado guardado",
             "de": "Tests des Rezepts: die Datei, die Grenzen, die Schritte, die Regeln im Auftrag und der gespeicherte Zustand",
             "fr": "tests de la recette : le fichier, les limites, les étapes, les règles dans le travail et l'état enregistré",
             "it": "test della ricetta: il file, i limiti, i passi, le regole nel lavoro e lo stato salvato",
@@ -3914,7 +3914,7 @@
           "name": "samples.rs",
           "desc": {
             "en": "tests of the examples of the calibrations and of the file of measures of the feeders",
-            "es": "pruebas de los ejemplos de las calibraciones y del fichero de medidas de los alimentadores",
+            "es": "pruebas de los ejemplos de las calibraciones y del archivo de medidas de los alimentadores",
             "de": "Tests der Beispiele der Kalibrierungen und der Messdatei der Zuführungen",
             "fr": "tests des exemples d'étalonnage et du fichier de mesures des alimentateurs",
             "it": "test degli esempi delle calibrazioni e del file di misure dei feeder",
@@ -3940,7 +3940,7 @@
           "name": "serverui.rs",
           "desc": {
             "en": "the server panel of the window on a server in memory: settings, login, file, no token",
-            "es": "el panel del servidor de la ventana sobre un servidor en memoria: ajustes, acceso, fichero, sin token",
+            "es": "el panel del servidor de la ventana sobre un servidor en memoria: ajustes, acceso, archivo, sin token",
             "de": "das Serverpanel des Fensters an einem Server im Speicher: Einstellungen, Anmeldung, Datei, kein Token",
             "fr": "le panneau du serveur de la fenêtre sur un serveur en mémoire : réglages, connexion, fichier, sans jeton",
             "it": "il pannello del server della finestra su un server in memoria: impostazioni, accesso, file, senza token",
@@ -3966,7 +3966,7 @@
           "name": "shop.rs",
           "desc": {
             "en": "the commands of the shop floor run as a person runs them, on the example files",
-            "es": "los comandos del taller ejecutados como los ejecuta una persona, con los ficheros de ejemplo",
+            "es": "los comandos del taller ejecutados como los ejecuta una persona, con los archivos de ejemplo",
             "de": "die Befehle der Werkstatt, so ausgeführt wie von einer Person, mit den Beispieldateien",
             "fr": "les commandes de l'atelier lancées comme le fait une personne, sur les fichiers d'exemple",
             "it": "i comandi del reparto eseguiti come li esegue una persona, con i file di esempio",
@@ -4187,7 +4187,7 @@
           "name": "toolmore.rs",
           "desc": {
             "en": "tests of the compare and count panels of the Tools tab: against the commands, the files",
-            "es": "pruebas de los paneles de comparar y contar de la pestaña de herramientas: cada uno frente a su comando, los rechazos, los ficheros",
+            "es": "pruebas de los paneles de comparar y contar de la pestaña de herramientas: cada uno frente a su comando, los rechazos, los archivos",
             "de": "Tests der Vergleichs- und Zählfelder des Werkzeug-Reiters: jedes gegen seinen Befehl, die Ablehnungen, die Dateien",
             "fr": "tests des panneaux de comparaison et de comptage de l'onglet des outils : chacun face à sa commande, les refus, les fichiers",
             "it": "test dei pannelli di confronto e conteggio della scheda degli strumenti: ognuno rispetto al suo comando, i rifiuti, i file",
@@ -4363,7 +4363,7 @@
           "name": "altium_pnp.csv",
           "desc": {
             "en": "a position file in the Altium shape, places in mils, for import-assembler",
-            "es": "un fichero de posiciones al estilo Altium, en mils, para import-assembler",
+            "es": "un archivo de posiciones al estilo Altium, en mils, para import-assembler",
             "de": "eine Positionsdatei im Altium-Format, in mil, für import-assembler",
             "fr": "un fichier de positions au format Altium, en mils, pour import-assembler",
             "it": "un file di posizioni nel formato Altium, in mil, per import-assembler",
@@ -4757,7 +4757,7 @@
             "de": "dieselbe Maschine nach neuer Firmware: andere Werte, eine Zeile weniger, eine mehr",
             "fr": "la même machine après un autre firmware : autres valeurs, une ligne en moins, une en plus",
             "it": "la stessa macchina dopo un nuovo firmware: altri valori, una riga in meno, una in più",
-            "ja": "新しいファームウェア後の同じマシン：値の変更、1行減、1行増",
+            "ja": "新しいファームウェア後の同じ機械：値の変更、1行減、1行増",
             "zh": "换了新固件后的同一台机器：值不同，少一行，多一行",
             "pt": "a mesma máquina depois de outro firmware: outros valores, uma linha a menos, uma a mais"
           }
@@ -4861,7 +4861,7 @@
             "de": "dieselbe Klipper-Maschine nach dem Abstimmen der Werte, mit gespeichertem Block und neuem Makro",
             "fr": "la même machine Klipper après réglage des valeurs, avec un bloc enregistré et une nouvelle macro",
             "it": "la stessa macchina Klipper dopo la messa a punto dei valori, con un blocco salvato e una nuova macro",
-            "ja": "設定を調整した後の同じ Klipper マシン（保存ブロックと新しいマクロ付き）",
+            "ja": "設定を調整した後の同じ Klipper 機械（保存ブロックと新しいマクロ付き）",
             "zh": "调整设置后的同一台 Klipper 机器，带保存的块和一个新宏",
             "pt": "a mesma máquina Klipper depois de afinados os valores, com um bloco guardado e uma macro nova"
           }
@@ -4978,7 +4978,7 @@
             "de": "eine Maschinendatei mit Zuführern in der Form von OpenPnP, für die Tests geschrieben",
             "fr": "un fichier de machine avec alimentateurs à la forme d'OpenPnP, écrit pour les tests",
             "it": "un file di macchina con alimentatori nella forma di OpenPnP, scritto per i test",
-            "ja": "OpenPnP 形式のフィーダ付きマシンファイル（テスト用に作成）",
+            "ja": "OpenPnP 形式のフィーダ付き機械ファイル（テスト用に作成）",
             "zh": "OpenPnP 形式的含供料器的机器文件，为测试编写",
             "pt": "um ficheiro de máquina com alimentadores na forma do OpenPnP, escrito para os testes"
           }
