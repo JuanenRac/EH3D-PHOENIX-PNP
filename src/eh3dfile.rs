@@ -130,6 +130,8 @@ pub struct Opened {
     pub reports: Vec<(Kind, ConversionReport)>,
     /// What is out of date or wrong.
     pub warnings: Vec<String>,
+    /// What was left out on purpose and does not make the project wrong: keys of its `machine.cfg` that this version does not know.
+    pub notes: Vec<String>,
     /// The files written out, when the branch was taken out.
     pub written: Option<usize>,
 }
@@ -512,7 +514,14 @@ pub fn open(path: &Path, into: Option<&Path>, cfg: &MachineConfig) -> Result<Ope
     let kept = match &opened.config {
         Some(rel) => {
             let bytes = copy.file(rel).ok_or_else(|| missing(rel))?;
-            Some(MachineConfig::parse(&text_of(rel, bytes)?).map_err(|e| pnp_text(rel, e))?)
+            let (kept, unknown) = MachineConfig::parse_project(&text_of(rel, bytes)?)
+                .map_err(|e| pnp_text(rel, e))?;
+            opened.notes.extend(
+                unknown
+                    .into_iter()
+                    .map(|u| format!("{rel}: {u}; it is ignored and stays in the file")),
+            );
+            Some(kept)
         }
         None => None,
     };

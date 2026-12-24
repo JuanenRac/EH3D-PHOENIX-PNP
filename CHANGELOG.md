@@ -4,6 +4,10 @@ All notable changes to this project are documented here.
 
 ## [Unreleased]
 
+### Changed
+
+- **A key that is not known in the `machine.cfg` of a project no longer refuses the project:** `project open` reads the file, tells each such key and leaves it out, and the file stays byte for byte when more is saved into the branch. A configuration file of yours on disk is read as before (an unknown key refuses it).
+
 ## [0.2.7] - Secrets kept out of projects, bottom rotation and mil units
 
 ### Fixed

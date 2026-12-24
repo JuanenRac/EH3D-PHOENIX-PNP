@@ -1441,6 +1441,21 @@ impl MachineConfig {
 
     /// Reads a configuration. A missing key keeps its default; the result is validated as a whole (see `validate`).
     pub fn parse(text: &str) -> Result<MachineConfig, PnpError> {
+        Self::parse_text(text, None)
+    }
+
+    /// The same for the `machine.cfg` kept in a project, which may be written by a newer version: a key that is not known is left out and told (one line each)
+    /// instead of refusing the file. Every known key is held to the same rules. A file of the person on disk is read with [`MachineConfig::parse`].
+    pub fn parse_project(text: &str) -> Result<(MachineConfig, Vec<String>), PnpError> {
+        let mut unknown = Vec::new();
+        let cfg = Self::parse_text(text, Some(&mut unknown))?;
+        Ok((cfg, unknown))
+    }
+
+    fn parse_text(
+        text: &str,
+        mut unknown: Option<&mut Vec<String>>,
+    ) -> Result<MachineConfig, PnpError> {
         if text.len() > MAX_CONFIG_BYTES {
             return Err(PnpError::new(
                 Code::FileTooBig,
@@ -1476,13 +1491,20 @@ impl MachineConfig {
                 "head",
                 "tip_compat",
             ];
-            if !repeats.contains(&key.as_str()) && !seen.insert(key.clone()) {
-                return Err(PnpError::new(
-                    Code::ConfigDuplicateKey,
-                    format!("line {line}: '{key}' is written twice"),
-                ));
+            let again = !repeats.contains(&key.as_str()) && !seen.insert(key.clone());
+            // a key that is not known changes nothing: `set` refuses it before it touches anything
+            match (cfg.set(&key, value, line), unknown.as_deref_mut()) {
+                (Err(e), Some(list)) if e.code == Code::ConfigUnknownKey => list.push(e.detail),
+                (result, _) => {
+                    if again {
+                        return Err(PnpError::new(
+                            Code::ConfigDuplicateKey,
+                            format!("line {line}: '{key}' is written twice"),
+                        ));
+                    }
+                    result?;
+                }
             }
-            cfg.set(&key, value, line)?;
         }
         // server_attempts is the old name of server_retries (one try more than the retries): it still works, and the retries it asks for win only when server_retries is not written
         if seen.contains("server_attempts") && !seen.contains("server_retries") {
