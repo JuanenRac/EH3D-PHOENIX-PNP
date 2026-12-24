@@ -665,6 +665,9 @@ impl Beat {
     }
 }
 
+/// The longest a held head is left without being read, in milliseconds.
+pub const HELD_READ_MS: u32 = 1000;
+
 /// Holds a node that cannot be heard or that says it is safe: from `limit` questions in a row without an answer on, nothing that moves is asked of it until a person acknowledges.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Guard {
@@ -904,6 +907,16 @@ impl<L: NodeLink> Head<L> {
 
     pub fn guard(&self) -> &Guard {
         &self.guard
+    }
+
+    /// How often the state of the head is to be read (`refresh`) while it is held: a head in its safe state takes an acknowledgement only after it has been hearing the program for some
+    /// seconds. About every second, sooner when its watch asks for it; none while it is not held. Reading lets nothing go and moves nothing.
+    pub fn held_read_every(&self) -> Option<Duration> {
+        self.guard.held()?;
+        let ms = self
+            .watch_ms
+            .map_or(HELD_READ_MS, |w| beat_period_ms(w).min(HELD_READ_MS));
+        Some(Duration::from_millis(u64::from(ms)))
     }
 
     pub fn last(&self) -> Option<&HeadStatus> {

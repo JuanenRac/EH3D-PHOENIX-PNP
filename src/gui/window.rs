@@ -1204,6 +1204,11 @@ impl PnpApp {
                 self.s.stop_nodes();
             }
         });
+        if self.s.bench.head_still_waiting() {
+            ui.label(RichText::new(tr(Text::NodeStillWaiting, lang)).color(col(pal.warn)));
+        } else if let Some(e) = &self.s.bench.head_refused {
+            ui.label(RichText::new(e.localized(lang)).color(col(pal.warn)));
+        }
         ui.label(RichText::new(tr(Text::NodeStopHelp, lang)).color(col(pal.dim)));
         // Esc in the background: off until the person turns it on, with the warning in front of the box
         ui.checkbox(

@@ -15,7 +15,7 @@ use eh3d_serverclient::errors::TransportError;
 use eh3d_serverclient::transport::{Reply, Request, Transport};
 use std::collections::VecDeque;
 use std::sync::{Arc, Mutex};
-use std::time::Duration;
+use std::time::{Duration, Instant};
 
 /// A fault put into one request.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -231,6 +231,41 @@ impl Watch {
 pub const SIM_LINK_LOST_MS: u32 = 2000;
 pub const SIM_SERVER_LOST_MS: u32 = 5000;
 
+/// What the head on a computer wants to hear before an acknowledgement clears its safe state, as the settings of the head start (`ack_min_heartbeats`, `ack_min_window_ms`).
+pub const SIM_ACK_MIN_HEARTBEATS: u32 = 3;
+pub const SIM_ACK_MIN_WINDOW_MS: u32 = 3000;
+
+/// The run of reads of the status with the token that the head has heard since it became safe.
+#[derive(Debug, Clone, Copy)]
+struct Presence {
+    min_beats: u32,
+    window_ms: u32,
+    beats: u32,
+    first: u64,
+    last: u64,
+}
+
+impl Presence {
+    /// A read of the status at `now`; one that comes more than `gap` after the one before starts the run again.
+    fn read(&mut self, now: u64, gap: u32) {
+        if self.beats == 0 || now - self.last > u64::from(gap) {
+            self.beats = 0;
+            self.first = now;
+        }
+        self.last = now;
+        self.beats = self.beats.saturating_add(1);
+    }
+
+    /// The run is long enough and still going on.
+    fn enough(&self, now: u64, gap: u32) -> bool {
+        (self.min_beats == 0 && self.window_ms == 0)
+            || (self.beats > 0
+                && self.beats >= self.min_beats
+                && now - self.last <= u64::from(gap)
+                && now - self.first >= u64::from(self.window_ms))
+    }
+}
+
 #[derive(Debug)]
 struct HeadState {
     token: String,
@@ -246,9 +281,31 @@ struct HeadState {
     busy: bool,
     delay: Duration,
     dispenser: SimDispenser,
+    presence: Presence,
+    /// The milliseconds that `elapse` has let pass.
+    elapsed_ms: u64,
+    /// Set when the wait for an acknowledgement also follows the clock of the computer.
+    wall: Option<Instant>,
 }
 
 impl HeadState {
+    /// The time the wait for an acknowledgement is measured with.
+    fn now_ms(&self) -> u64 {
+        let wall = self.wall.map_or(0, |since| {
+            u64::try_from(since.elapsed().as_millis()).unwrap_or(u64::MAX)
+        });
+        self.elapsed_ms.saturating_add(wall)
+    }
+
+    /// Goes to the safe state: what was heard before does not count.
+    fn enter_safe(&mut self) {
+        if !self.safe {
+            self.presence.beats = 0;
+        }
+        self.safe = true;
+        self.dispenser.until_ms = 0;
+    }
+
     /// A pulse or a priming of the dispenser; refused with nothing started as the node refuses it.
     fn run_dispenser(&mut self, priming: bool) -> Out {
         let ms = if priming {
@@ -352,7 +409,14 @@ impl HeadState {
                 Err(e) => e,
             },
             ("POST", "/api/ack") => {
+                if !self.safe {
+                    return json_ok("{\"ok\":true,\"why\":\"not_held\"}".into());
+                }
+                if !self.presence.enough(self.now_ms(), self.watch.limit) {
+                    return refuse(409, "still_active");
+                }
                 self.safe = false;
+                self.xy_moving = false;
                 json_ok("{\"ok\":true,\"why\":\"cleared\"}".into())
             }
             ("POST", "/api/stop") => {
@@ -507,6 +571,15 @@ impl SimHead {
             busy: false,
             dispenser: SimDispenser::default(),
             delay: Duration::ZERO,
+            presence: Presence {
+                min_beats: SIM_ACK_MIN_HEARTBEATS,
+                window_ms: SIM_ACK_MIN_WINDOW_MS,
+                beats: 0,
+                first: 0,
+                last: 0,
+            },
+            elapsed_ms: 0,
+            wall: None,
         })))
     }
 
@@ -532,13 +605,25 @@ impl SimHead {
         self.state().watch.limit = ms;
     }
 
+    /// Sets what an acknowledgement of the safe state needs: the reads of the status and the milliseconds since the first of them (0 and 0: nothing).
+    pub fn set_ack_wait(&self, heartbeats: u32, window_ms: u32) {
+        let mut s = self.state();
+        s.presence.min_beats = heartbeats;
+        s.presence.window_ms = window_ms;
+    }
+
+    /// Makes the wait for an acknowledgement follow the clock of the computer too, for a head that a window shows.
+    pub fn follow_wall_clock(&self) {
+        self.state().wall.get_or_insert_with(Instant::now);
+    }
+
     /// Time passes: a head that has heard a question with the token and then none for longer than its watch is safe.
     pub fn elapse(&self, ms: u32) {
         let mut s = self.state();
+        s.elapsed_ms = s.elapsed_ms.saturating_add(u64::from(ms));
         s.dispenser.until_ms = s.dispenser.until_ms.saturating_sub(ms);
         if s.watch.elapse(ms) {
-            s.safe = true;
-            s.dispenser.until_ms = 0;
+            s.enter_safe();
         }
     }
 
@@ -568,7 +653,12 @@ impl SimHead {
 
     /// The head loses the server and goes to its safe state.
     pub fn set_safe(&self, on: bool) {
-        self.state().safe = on;
+        let mut s = self.state();
+        if on {
+            s.enter_safe();
+        } else {
+            s.safe = false;
+        }
     }
 
     pub fn xy_moving(&self) -> bool {
@@ -609,6 +699,10 @@ impl SimHead {
         }
         if token_ok {
             s.watch.heard();
+            if s.safe && call.method == "GET" && call.path == "/api/status" {
+                let (now, gap) = (s.now_ms(), s.watch.limit);
+                s.presence.read(now, gap);
+            }
         }
         s.route(&call)
     }
