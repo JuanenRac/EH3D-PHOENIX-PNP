@@ -8,6 +8,10 @@ All notable changes to this project are documented here.
 
 - **The acknowledgement of a safe head can be taken (changes behaviour, tried on the head on a computer only):** the head node takes `POST /api/ack` only after it has been read for some seconds. While it holds the head the program now reads its status about every second; when the head still refuses with `still_active`, the panel of the nodes says in the eight languages that it is still waiting, and the person acknowledges again. Nothing is acknowledged or moved by itself. The head on a computer waits the same way. Three tests; the feeder node needs no change.
 
+### Changed
+
+- **A key that is not known in the `machine.cfg` of a project no longer refuses the project:** `project open` reads the file, tells each such key and leaves it out, and the file stays byte for byte when more is saved into the branch. A configuration file of yours on disk is read as before (an unknown key refuses it).
+
 ## [0.2.7] - Secrets kept out of projects, bottom rotation and mil units
 
 ### Fixed

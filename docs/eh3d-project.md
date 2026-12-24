@@ -41,6 +41,8 @@ pnp/
 
 Fields of `pnp.json` and of the record that this version does not know, and files it does not know, are kept. A branch of another format than 1.0 is not written (`EH3D-PKG-024`); a sealed branch or project is not written (`EH3D-PKG-020`).
 
+A key of the `machine.cfg` of the branch that this version does not know does not refuse the project: `open` tells it, leaves it out and the file keeps it. `save` with `--config` reads your file on disk, where an unknown key is still refused; so does every other command that reads a configuration file.
+
 ## Out of date
 
 A copy made with `take` keeps the content hash and the format of the branch it came from. When that branch changes, `list` and `open` say `OUT OF DATE`; take the file again to bring it up to date. Nothing is ever changed on its own.
