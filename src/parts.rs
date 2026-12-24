@@ -828,9 +828,9 @@ fn split_mounted(parts: Vec<Part>, mounted: &[bool]) -> Parsed {
     out
 }
 
-/// A KiCad `.pos` file: `## Unit = mm` (or `inch`) and rows `Ref Val Package PosX PosY Rot Side` separated by spaces; a value with spaces is in double quotes.
+/// A KiCad `.pos` file: `## Unit = mm` (or `inch`, `mil`) and rows `Ref Val Package PosX PosY Rot Side` separated by spaces; a value with spaces is in double quotes.
 pub fn from_kicad_pos(text: &str) -> Result<Vec<Part>, String> {
-    let mut inches = false;
+    let mut factor = 1.0;
     let mut parts = Vec::new();
     let clock = ReadClock::start();
     for (i, line) in text.trim_start_matches('\u{feff}').lines().enumerate() {
@@ -840,8 +840,10 @@ pub fn from_kicad_pos(text: &str) -> Result<Vec<Part>, String> {
         }
         if let Some(c) = t.strip_prefix('#') {
             let c = c.trim_start_matches('#').trim().to_ascii_lowercase();
-            if let Some(u) = c.strip_prefix("unit") {
-                inches = u.contains("inch") || u.contains("in") && !u.contains("mm");
+            if c.starts_with("unit") {
+                if let Some(u) = crate::import::unit_directive(&c, i + 1).map_err(|e| e.detail)? {
+                    factor = u.mm_per_unit();
+                }
             }
             continue;
         }
@@ -857,7 +859,7 @@ pub fn from_kicad_pos(text: &str) -> Result<Vec<Part>, String> {
                 f.len()
             )));
         }
-        let k = if inches { 25.4 } else { 1.0 };
+        let k = factor;
         let num = |s: &str| {
             s.parse::<f64>()
                 .ok()
