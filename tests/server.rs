@@ -1106,6 +1106,17 @@ fn the_key_of_the_station_and_the_secure_link_reach_the_settings_of_the_client()
         .to_string();
     assert!(!e.contains("secret-word"), "{e}");
     assert!(MachineConfig::parse("server_tls_pin = 1234\n").is_err());
+    // what the search of the local network gives for a server that is reached over HTTPS is a target as it is, pinned by the pairing code
+    let code = format!("eh3d-pin:{}=", "A".repeat(43));
+    let cfg = MachineConfig::parse(&format!(
+        "mode = server\nserver_address = https://192.0.2.10:443\nserver_machine = m1\nserver_tls_pin = {code}\n"
+    ))
+    .unwrap();
+    let t = eh3d_phoenix_pnp::server::target_for(&cfg, false).unwrap();
+    let s = link_settings(&t).unwrap();
+    assert_eq!(s.server_address, "https://192.0.2.10:443");
+    assert_eq!(s.server_tls_pin, vec![code]);
+    assert!(s.server_tls_pinning);
 }
 
 #[test]
