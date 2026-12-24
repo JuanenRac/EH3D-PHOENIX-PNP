@@ -32,7 +32,7 @@ jobs:
         os: [ubuntu-latest, windows-latest]
     env:
       # The tag or full commit of each sibling repository this one is built against (name=tag, separated by spaces); a sibling that is not listed is taken at main.
-      SIBLING_REFS: "EH3D-COMMON=v0.5.0"
+      SIBLING_REFS: "EH3D-COMMON=8a50a461b270835ed493304d1309f5cabd4a953e"
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -158,7 +158,7 @@ jobs:
     timeout-minutes: 60
     env:
       # The tag or full commit of each sibling repository this one is built against (name=tag, separated by spaces); a sibling that is not listed is taken at main.
-      SIBLING_REFS: "EH3D-COMMON=v0.5.0"
+      SIBLING_REFS: "EH3D-COMMON=8a50a461b270835ed493304d1309f5cabd4a953e"
       # the tests need neither the link-time optimisation nor one code unit: without them the job is much shorter
       CARGO_PROFILE_RELEASE_CHECKED_LTO: "false"
       CARGO_PROFILE_RELEASE_CHECKED_CODEGEN_UNITS: "16"
