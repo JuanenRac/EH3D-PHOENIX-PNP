@@ -4,6 +4,8 @@ All notable changes to this project are documented here.
 
 ## [Unreleased]
 
+## [0.2.7] - Secrets kept out of projects, bottom rotation and mil units
+
 ### Fixed
 
 - **No secret of the server goes into a project (security, changes behaviour):** `project save` refused a `machine.cfg` with `server_token` only; it now also refuses one with `server_station_key`, and either of them left with its value in a comment. Tests in `tests/eh3dfile.rs`.
