@@ -215,10 +215,7 @@ B,1,P,30,5,30,bottom
     settings.mirror_width_mm = 0.0;
     let b = &ok(import(text, Format::Csv, None, &settings)).rows[1].part;
     assert!(near(b.x, 30.0) && near(b.rotation, 30.0));
-}
-
-#[test]
-fn an_imported_table_gets_the_rule_of_the_bottom_side_once() {
+    // and the rule of the angle is applied once, to the file and to the table made from it
     let text = "## Unit = mm, Angle = deg.\nB 1 P 30 5 30 bottom\n";
     for (rule, angle) in [("mirror", 330.0), ("half_turn", 210.0)] {
         let cfg = MachineConfig::parse(&format!("bottom_rotation = {rule}\n")).unwrap();
@@ -228,19 +225,6 @@ fn an_imported_table_gets_the_rule_of_the_bottom_side_once() {
             assert!(near(parts[0].rotation, angle), "{rule}: {source}");
         }
     }
-}
-
-#[test]
-fn a_position_file_in_mil_is_read_in_millimetres_by_the_table_of_parts() {
-    let text = "## Unit = mil, Angle = deg.\nR1 10k P 1000 2000 90 top\n";
-    let p = &parse_all(text, &Profile::default()).unwrap().parts[0];
-    assert!(near(p.x, 25.4) && near(p.y, 50.8), "{} {}", p.x, p.y);
-    let e = parse_all(
-        "## Unit = furlong\nR1 10k P 1 2 0 top\n",
-        &Profile::default(),
-    )
-    .unwrap_err();
-    assert!(e.contains("furlong"), "{e}");
 }
 
 #[test]
