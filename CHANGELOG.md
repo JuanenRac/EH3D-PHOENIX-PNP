@@ -4,6 +4,8 @@ All notable changes to this project are documented here.
 
 ## [Unreleased]
 
+## [0.2.6] - Finds a server over HTTPS (not tried against a real server)
+
 ### Fixed
 
 - **A server found on the local network that announces HTTPS is listed with `https://` (not tried against a real server):** `server-discover` gives the address as the settings take it, from the shared client of EH3D-COMMON; older servers are listed as `host:port` as before. `server_tls_pin` also takes the pairing code of the server (`eh3d-pin:...`). The CI builds against the commit of EH3D-COMMON that has this.
