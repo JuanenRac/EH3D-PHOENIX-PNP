@@ -6,6 +6,8 @@ All notable changes to this project are documented here.
 
 ### Fixed
 
+- **No secret of the server goes into a project (security, changes behaviour):** `project save` refused a `machine.cfg` with `server_token` only; it now also refuses one with `server_station_key`, and either of them left with its value in a comment. Tests in `tests/eh3dfile.rs`.
+
 - **`bottom_rotation` is applied once to a table made by `import-centroid` or by the import of a project (not tried on a machine):** the import applied the rule and the reading of the table applied it again, so `mirror` and `half_turn` cancelled each other out on the bottom side. The import now leaves the angle as the file has it; the mirror of X (`import_bottom_mirror_width_mm`) is unchanged. A table imported by an earlier version with a rule other than `keep` must be imported again. One test.
 
 - **A KiCad `.pos` file with `Unit = mil` is read in mil:** the table of parts read its numbers as millimetres. A unit that is not mm, mil or inch is now refused with its line instead of being read as millimetres. One test.
