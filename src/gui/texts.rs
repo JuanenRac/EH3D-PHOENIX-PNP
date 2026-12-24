@@ -759,7 +759,7 @@ static TABLE: &[[&str; 8]] = &[
     ["Choose the file of measured marks", "Elige el archivo de marcas medidas", "Datei der gemessenen Marken wählen", "Choisissez le fichier des repères mesurés", "Scegli il file dei fiduciali misurati", "実測マークのファイルを選択", "选择实测基准点文件", "Escolha o ficheiro das marcas medidas"],
     ["Choose the output folder", "Elige la carpeta de salida", "Ausgabeordner wählen", "Choisissez le dossier de sortie", "Scegli la cartella di uscita", "出力フォルダーを選択", "选择输出文件夹", "Escolha a pasta de saída"],
     ["Add a feeder", "Añadir un alimentador", "Zuführung hinzufügen", "Ajouter un alimentateur", "Aggiungi un alimentatore", "フィーダーを追加", "添加供料器", "Acrescentar um alimentador"],
-    ["Delete", "Eliminar", "Löschen", "Supprimer", "Elimina", "削除", "删除", "Eliminar"],
+    ["Delete", "Borrar", "Löschen", "Supprimer", "Elimina", "削除", "删除", "Apagar"],
     ["Priority", "Prioridad", "Priorität", "Priorité", "Priorità", "優先度", "优先级", "Prioridade"],
     ["low", "baja", "niedrig", "basse", "bassa", "低", "低", "baixa"],
     ["normal", "normal", "normal", "normale", "normale", "通常", "普通", "normal"],
