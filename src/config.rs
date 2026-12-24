@@ -1422,12 +1422,11 @@ fn parse_head(line: usize, key: &str, v: &str) -> Result<HeadSpec, PnpError> {
 }
 
 impl MachineConfig {
-    /// What the import of a position file takes from the configuration: the unit, the mirror of the bottom side and the rule for its angle.
+    /// What the import of a position file takes from the configuration: the unit and the mirror of the bottom side. The rule for the angle of that side is not one of them: it is applied when the table is read.
     pub fn import_settings(&self) -> ImportSettings {
         ImportSettings {
             unit: self.import_unit,
             mirror_width_mm: self.import_bottom_mirror_width_mm,
-            bottom_rotation: self.profile.bottom_rotation,
         }
     }
 

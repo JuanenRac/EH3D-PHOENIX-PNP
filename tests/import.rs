@@ -12,7 +12,7 @@ use eh3d_phoenix_pnp::import::{
     detect, expand_references, import, ColumnMap, Format, ImportUnit, Imported, RefItem, Settings,
     MAP_KEYS,
 };
-use eh3d_phoenix_pnp::parts::{parse_all, BottomRotation, Profile, Side};
+use eh3d_phoenix_pnp::parts::{parse_all, Profile, Side};
 use std::path::{Path, PathBuf};
 use std::process::{Command, Output};
 
@@ -196,27 +196,51 @@ A,1,P,1,2,0
 }
 
 #[test]
-fn the_bottom_side_is_mirrored_about_the_width_and_turned_by_the_rule() {
+fn the_bottom_side_is_mirrored_about_the_width_and_keeps_the_angle_of_the_file() {
     let text = "ref,val,package,x,y,rot,side
 T,1,P,30,5,30,top
 B,1,P,30,5,30,bottom
 ";
     let mut settings = Settings {
         mirror_width_mm: 100.0,
-        bottom_rotation: BottomRotation::Mirror,
         ..Settings::default()
     };
     let got = ok(import(text, Format::Csv, None, &settings));
     let (t, b) = (&got.rows[0].part, &got.rows[1].part);
     // the top side is left as it is
     assert!(near(t.x, 30.0) && near(t.rotation, 30.0));
-    // X becomes 100 - 30 = 70 and the angle 360 - 30 = 330
-    assert!(near(b.x, 70.0) && near(b.y, 5.0) && near(b.rotation, 330.0));
-    // with the half turn the angle is 30 + 180 = 210, and a width of 0 leaves X alone
-    settings.bottom_rotation = BottomRotation::HalfTurn;
+    // X becomes 100 - 30 = 70; the angle is left for the reading of the table
+    assert!(near(b.x, 70.0) && near(b.y, 5.0) && near(b.rotation, 30.0));
+    // a width of 0 leaves X alone
     settings.mirror_width_mm = 0.0;
     let b = &ok(import(text, Format::Csv, None, &settings)).rows[1].part;
-    assert!(near(b.x, 30.0) && near(b.rotation, 210.0));
+    assert!(near(b.x, 30.0) && near(b.rotation, 30.0));
+}
+
+#[test]
+fn an_imported_table_gets_the_rule_of_the_bottom_side_once() {
+    let text = "## Unit = mm, Angle = deg.\nB 1 P 30 5 30 bottom\n";
+    for (rule, angle) in [("mirror", 330.0), ("half_turn", 210.0)] {
+        let cfg = MachineConfig::parse(&format!("bottom_rotation = {rule}\n")).unwrap();
+        let table = ok(import(text, Format::KicadPos, None, &cfg.import_settings())).to_csv();
+        for source in [text, table.as_str()] {
+            let parts = parse_all(source, &cfg.profile).unwrap().parts;
+            assert!(near(parts[0].rotation, angle), "{rule}: {source}");
+        }
+    }
+}
+
+#[test]
+fn a_position_file_in_mil_is_read_in_millimetres_by_the_table_of_parts() {
+    let text = "## Unit = mil, Angle = deg.\nR1 10k P 1000 2000 90 top\n";
+    let p = &parse_all(text, &Profile::default()).unwrap().parts[0];
+    assert!(near(p.x, 25.4) && near(p.y, 50.8), "{} {}", p.x, p.y);
+    let e = parse_all(
+        "## Unit = furlong\nR1 10k P 1 2 0 top\n",
+        &Profile::default(),
+    )
+    .unwrap_err();
+    assert!(e.contains("furlong"), "{e}");
 }
 
 #[test]
@@ -654,8 +678,7 @@ fn the_settings_of_the_import_are_keys_of_the_configuration() {
         cfg.import_settings(),
         Settings {
             unit: ImportUnit::Mil,
-            mirror_width_mm: 120.5,
-            bottom_rotation: BottomRotation::HalfTurn
+            mirror_width_mm: 120.5
         }
     );
     assert_eq!(
@@ -849,7 +872,7 @@ fn import_centroid_uses_the_settings_of_the_configuration() {
     .unwrap();
     let o = run(&["import-centroid", &example("board.mnt"), "--config", &cfg]);
     assert_eq!(o.status.code(), Some(0), "{}", err(&o));
-    // the bottom part D1 at X 30 turned 180: X becomes 70 and the angle 360 - 180 = 180
+    // the bottom part D1 at X 30 turned 180: X becomes 70 and the angle stays 180
     assert!(
         out(&o).contains("D1,LED,LED_0603,70,10,180,bottom,"),
         "{}",
