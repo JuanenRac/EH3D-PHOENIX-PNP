@@ -4,6 +4,10 @@ All notable changes to this project are documented here.
 
 ## [Unreleased]
 
+### Changed
+
+- **The READMEs and the list of what is not done yet describe the new forms of tables and paste layers:** the eight READMEs say how tables saved by spreadsheets and design tools are read and which shapes `gerber-paste` reads, leaves out or refuses, and `docs/NOT_YET.md` has two rows for what is still missing.
+
 ## [0.2.5] - Tables saved by spreadsheets and design tools are read as written (not tried on a machine)
 
 ### Fixed
