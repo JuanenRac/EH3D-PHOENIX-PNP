@@ -10,7 +10,13 @@ All notable changes to this project are documented here.
 
 - **A KiCad `.pos` file with `Unit = mil` is read in mil:** the table of parts read its numbers as millimetres. A unit that is not mm, mil or inch is now refused with its line instead of being read as millimetres. One test.
 
+### Changed
+
+- The workflows build against the newest released versions of the sibling libraries of the suite.
+
 ## [0.2.6] - Finds a server over HTTPS (not tried against a real server)
+
+**No macOS binaries in this release:** GitHub does not assign macOS machines at present. They come back when it does.
 
 ### Fixed
 
