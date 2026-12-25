@@ -12,7 +12,6 @@
 #![cfg_attr(windows, windows_subsystem = "windows")]
 
 use eh3d_phoenix_pnp::gui::{settings, shot, window};
-use std::path::PathBuf;
 use std::process::ExitCode;
 
 fn main() -> ExitCode {
@@ -21,7 +20,14 @@ fn main() -> ExitCode {
     if shot::wants_picture(&args) {
         return ExitCode::from(window::take_picture(&args));
     }
-    let files: Vec<PathBuf> = std::env::args_os().skip(1).map(PathBuf::from).collect();
+    let files = match shot::parse_open_args(&args) {
+        Ok(files) => files,
+        Err(e) => {
+            settings::report_error(&e);
+            eprintln!("error: {e}");
+            return ExitCode::from(2);
+        }
+    };
     match window::run(&files) {
         Ok(()) => ExitCode::SUCCESS,
         Err(e) => {

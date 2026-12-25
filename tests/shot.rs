@@ -179,3 +179,25 @@ fn the_shot_option_says_that_this_build_has_no_window() {
     assert!(text.contains("--features gui"), "{text}");
     assert!(!std::path::Path::new("picture.png").exists());
 }
+
+#[test]
+fn a_run_that_only_opens_the_window_takes_files_and_refuses_the_rest() {
+    let args = |list: &[&str]| -> Vec<String> { list.iter().map(|s| (*s).to_owned()).collect() };
+    let open = eh3d_phoenix_pnp::gui::shot::parse_open_args;
+    assert_eq!(
+        open(&args(&["a.csv", "--open", "b.csv"])).unwrap(),
+        [std::path::PathBuf::from("a.csv"), "b.csv".into()]
+    );
+    assert!(open(&args(&[])).unwrap().is_empty());
+    for (list, reason) in [
+        (&["--nonsense"][..], "unknown option --nonsense"),
+        (&["a.csv", "-x"], "unknown option -x"),
+        (&["--lang", "es"], "--lang needs --shot"),
+        (&["--size", "800x600"], "need --shot"),
+        (&["--window", "parts"], "need --shot"),
+        (&["--open"], "needs a file"),
+    ] {
+        let error = open(&args(list)).unwrap_err();
+        assert!(error.contains(reason), "{list:?}: {error}");
+    }
+}
