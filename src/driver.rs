@@ -950,18 +950,18 @@ impl<L: Link> Session<L> {
     /// `safe_stop`: nothing of it is left switched on.
     pub fn run_placements(&mut self, placements: &[Placement]) -> RunReport {
         let mut placed = 0usize;
-        for p in placements {
-            let ops = match self.profile.placement_ops_checked(p) {
-                Ok(o) => o,
-                Err(e) => {
-                    let f = self.fail(Kind::Refused, Why::Profile(e), Event::LimitRefused);
-                    return RunReport {
-                        placed,
-                        failed: Some((p.reference.clone(), f)),
-                    };
-                }
-            };
-            for op in &ops {
+        let steps = match self.profile.job_steps(placements) {
+            Ok(s) => s,
+            Err((reference, e)) => {
+                let f = self.fail(Kind::Refused, Why::Profile(e), Event::LimitRefused);
+                return RunReport {
+                    placed,
+                    failed: Some((reference, f)),
+                };
+            }
+        };
+        for step in &steps {
+            for op in &step.ops {
                 if let Err(f) = self.run_op(op) {
                     // a hold does not stop the session by itself, and the pump of a part half placed would be left running
                     if self.state == State::Ready {
@@ -969,11 +969,13 @@ impl<L: Link> Session<L> {
                     }
                     return RunReport {
                         placed,
-                        failed: Some((p.reference.clone(), f)),
+                        failed: Some((step.reference.clone(), f)),
                     };
                 }
             }
-            placed += 1;
+            if step.places {
+                placed += 1;
+            }
         }
         RunReport {
             placed,

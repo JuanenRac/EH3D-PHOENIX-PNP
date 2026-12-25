@@ -4,6 +4,16 @@ All notable changes to this project are documented here.
 
 ## [Unreleased]
 
+### Added
+
+- **Orders to the nodes from the command line (`node-order`, `node-job`; off by default):** one order, or the orders of a whole job, to a head node and a feeder node named by `node_head_address` and `node_feeder_address`, asked on a second link while an order is waited for, and stopped by a line on the input. What moves needs `node_orders = on` and `--confirm`; no axis is moved. Tried against nodes on a computer only; no real node has answered. Tests in `tests/nodeorder.rs`.
+- **Picking in batches with a head of several nozzles (`batch_pick`, off by default):** the parts of a batch are picked, the nozzles turned and then placed. It needs a valve for each nozzle (`nozzle_valve`), no blow-off and a `safe_stop` that switches them off, and a head where only the selected nozzle goes down. Tried on the simulated controller only. Tests in `tests/batchpick.rs`.
+- **A test that a job of three nozzles saved while two hold a part resumes as the one that never stopped.**
+
+### Security
+
+- **The tokens of the nodes never go into a project, and `config-diff` shows neither them nor the key of the station:** the key of the station (`server_station_key`) was written out by the comparison of two configuration files.
+
 ## [0.2.8] - Security fix in the reading of .eh3d files
 
 **No macOS binaries in this release:** GitHub does not assign macOS machines at present. They come back when it does.

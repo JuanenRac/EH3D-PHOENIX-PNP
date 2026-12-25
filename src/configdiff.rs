@@ -107,7 +107,10 @@ impl ConfigDiff {
     fn shown(key: &str, values: &[String]) -> String {
         if values.is_empty() {
             "(default)".to_string()
-        } else if key == "server_token" {
+        } else if matches!(
+            key,
+            "server_token" | "server_station_key" | "node_head_token" | "node_feeder_token"
+        ) {
             "(set)".to_string()
         } else {
             values.join(" ; ")

@@ -603,3 +603,30 @@ fn a_feed_that_fails_too_often_stops_the_job_the_same_way() {
     assert_eq!(j.run(None).unwrap(), Phase::Finished);
     assert_eq!(j.stats().placed + j.stats().deferred, 6);
 }
+
+#[test]
+fn a_job_of_three_nozzles_saved_while_two_hold_a_part_ends_as_the_one_that_never_stopped() {
+    let cfg = "nozzles = 3\n";
+    let mut most = 0;
+    for steps in 1..=12 {
+        let mut a = job(cfg);
+        a.run(Some(steps)).unwrap();
+        let saved = a.save_state();
+        let holding = serde_json::from_str::<Value>(&saved).unwrap()["machine"]["holding"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .filter(|h| !h.is_null())
+            .count();
+        most = most.max(holding);
+        let mut b = job(cfg);
+        b.restore_state(&saved).unwrap();
+        assert_eq!(b.save_state(), saved, "after {steps} steps");
+        a.resume();
+        b.resume();
+        assert_eq!(a.run(None).unwrap(), Phase::Finished);
+        assert_eq!(b.run(None).unwrap(), Phase::Finished);
+        assert_eq!(a.save_state(), b.save_state(), "after {steps} steps");
+    }
+    assert!(most >= 2, "{most}");
+}

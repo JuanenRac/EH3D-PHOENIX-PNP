@@ -156,6 +156,9 @@ const HELP: &str = "phoenix-pnp: pick and place assembly
   phoenix-pnp slot-bank TABLE [--tape MM] [--event ID=EVENT]... [--out F] [--revision TOKEN] [--config F] [--lang CODE]   the banks of feeders: the slots each feeder takes, which are free, depleted or jammed, and where a tape of MM millimetres fits; --event applies load, exhaust, jam, clear, reload or remove to a feeder, and --out F --revision TOKEN (as table-revision gives it) replaces the table only while it is as it was read; exits with 1 when a feeder is depleted or jammed
   phoenix-pnp panel-compose SPEC [--clearance MM] [--out F] [--config F] [--lang CODE]   checks a panel of boards put and turned on a sheet with rails (inside the rails, no overlap, a least distance) and writes the panel file; exits with 1 and writes nothing when it does not fit
   phoenix-pnp node-sim [--steps N] [--seed S] [--silence PM] [--unauthorized PM] [--interlock PM] [--pause-ms N] [--second-link] [--order-ms N] [--watch-ms N] [--stop-at-step N] [--dispense] [--config F]   a job on a head node and a feeder node that are made up, with faults drawn from the seed (per thousand requests); --pause-ms is the time between two steps, so a pause longer than the watch of a node leaves it safe; the last lines say the watches the nodes gave; exits with 1 when the link was held
+  phoenix-pnp node-order head status|stop|pick N|place N|z N MM [--confirm] [--config F] [--lang CODE]
+  phoenix-pnp node-order feeder status|stop|advance SLOT [COUNT] [--confirm] [--config F] [--lang CODE]   one order to a real node (node_head_address, node_feeder_address and their tokens), on a second link while it is waited for; a line on the input (Enter) stops the node; status and stop are always sent, the others only with node_orders = on and --confirm, and without --confirm the order is only said
+  phoenix-pnp node-job PARTS FEEDERS PROFILE [--side top|bottom] [--board-width MM] [--origin-x MM] [--partial] (--packages F | --catalog F) [--lots F] [--slot FEEDER=N] [--confirm] [--config F] [--lang CODE]   the orders of the nodes of a whole job: for each batch of the plan the feeders advance and each nozzle picks, then each nozzle places; NO AXIS IS MOVED (a bench run); it stops at the first order that fails and when a line is written on the input; without --confirm only the list of orders is printed, and node_orders must be on to send it
   phoenix-pnp part-inspect READINGS [--sizes F] [--packages F] [--out F] [--config F] [--lang CODE]   the parts on the nozzle (ref,package,long_mm,short_mm,dx_mm,dy_mm,rot_deg) against the sizes of their packages (a table of sizes, or the columns body_long_mm and body_short_mm of a table of packages)
   phoenix-pnp fiducial-check DESIGN MEASURED [--table-out F] [--config F] [--lang CODE]   the turn, scale, shear and shift that the measured marks (id,x,y) put on the panel, against the limits; --table-out writes the residual of every mark
   phoenix-pnp local-fids POSITIONS MARKS MEASURED [--out F] [--config F] [--lang CODE]   corrects the place of each part that has marks of its own (MARKS: reference,id,x,y; MEASURED: id,x,y; top side only); exits with 1 and writes nothing when a part would move or turn more than the settings allow
@@ -573,6 +576,8 @@ fn run(mut args: Vec<String>) -> Result<(), String> {
         "slot-bank" => cmd_nodes::slot_bank(args),
         "panel-compose" => cmd_nodes::panel_compose(args),
         "node-sim" => cmd_nodes::node_sim(args),
+        "node-order" => cmd_nodes::node_order(args),
+        "node-job" => cmd_nodes::node_job(args),
         "project" => cmd_project::project(args),
         other => Err(unknown_command(other)),
     }

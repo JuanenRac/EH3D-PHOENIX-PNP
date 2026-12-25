@@ -3,15 +3,19 @@
 // Copyright (C) 2026 JuanenRac (Electro Hobby 3D) <electrohobby3d@gmail.com>
 // GPL-3.0-or-later - see LICENSE
 // =============================================================================
-// EH3D-PHOENIX-PNP - the commands of the banks of feeders, of the composition of a panel and of the link to the nodes: slot-bank, panel-compose and node-sim.
+// EH3D-PHOENIX-PNP - the commands of the banks of feeders, of the composition of a panel and of the link to the nodes: slot-bank, panel-compose, node-sim, node-order and node-job.
 // Copyright (C) 2026 JuanenRac (Electro Hobby 3D). GPL-3.0-or-later.
 //
-// Each one reads its files, calls the library and prints; none of them moves a machine, and a file named by --out that exists is never written over. They end with the exit code 1 when a
-// check of theirs is not passed (a bank that is not ready, a panel that does not fit, a link that was held), and with 1 when the arguments or the files are wrong.
+// Each one reads its files, calls the library and prints; a file named by --out that exists is never written over. They end with the exit code 1 when a check of theirs is not passed (a bank
+// that is not ready, a panel that does not fit, a link that was held), and with 1 when the arguments or the files are wrong. Only node-order and node-job talk to nodes that are not made up, and
+// they send nothing that moves unless node_orders is on (off by default) and the command says --confirm. No axis of a machine is moved by any of them.
 
 use crate::cli_args::{finish, flag, num, switch};
+use crate::cmd_drive::{job_catalog, job_lots, job_of, job_options, load_profile};
 use crate::cmd_tools::language_and_config;
 use crate::commands::read_text;
+use eh3d_phoenix_pnp::config::MachineConfig;
+use eh3d_phoenix_pnp::error::Lang;
 use eh3d_phoenix_pnp::msg8::{pick, say};
 use eh3d_phoenix_pnp::nodelink::{
     beat_period_ms, one_lost_question_is_enough, Feeders, Head, Hold, LinkError, NodeLink,
@@ -22,6 +26,8 @@ use eh3d_phoenix_pnp::panelcomp::Composition;
 use eh3d_phoenix_pnp::report;
 use eh3d_phoenix_pnp::revision;
 use eh3d_phoenix_pnp::slotbank::{self, Bank, Geometry, Layout, State};
+use eh3d_phoenix_pnp::toolpath;
+use std::collections::BTreeMap;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::Arc;
 use std::time::{Duration, Instant};
@@ -612,4 +618,566 @@ pub fn node_sim(mut args: Vec<String>) -> Result<(), String> {
         )));
     }
     Ok(())
+}
+
+/// The link to the node at `address`, over plain HTTP on the local network (the common client refuses an address outside it).
+fn real_link(cfg: &MachineConfig, address: &str, token: &str) -> ScNodeLink {
+    let times = NodeTimes {
+        question_s: cfg.node_timeout_s,
+        order_s: cfg.node_order_timeout_s,
+    };
+    ScNodeLink::new(
+        address,
+        token,
+        times,
+        0,
+        Box::new(eh3d_serverclient::TcpTransport::new(address)),
+    )
+}
+
+fn address_of<'a>(lang: Lang, address: &'a str, key: &str) -> Result<&'a str, String> {
+    if address.is_empty() {
+        let row: [&str; 8] = [
+            "{key} is empty: say where the node is (host:port)",
+            "{key} está vacío: indique dónde está el nodo (host:puerto)",
+            "{key} ist leer: geben Sie an, wo der Knoten ist (Host:Port)",
+            "{key} est vide : indiquez où se trouve le nœud (hôte:port)",
+            "{key} è vuoto: indicare dove si trova il nodo (host:porta)",
+            "{key} が空です。ノードの場所（ホスト:ポート）を指定してください",
+            "{key} 为空：请指明节点位置（主机:端口）",
+            "{key} está vazio: indique onde está o nó (anfitrião:porta)",
+        ];
+        return Err(say(lang, &row, &[("key", key.to_string())]));
+    }
+    Ok(address)
+}
+
+fn head_of(lang: Lang, cfg: &MachineConfig, stop: &StopHandle) -> Result<Head<ScNodeLink>, String> {
+    let a = address_of(lang, &cfg.node_head_address, "node_head_address")?;
+    Ok(Head::new(
+        real_link(cfg, a, &cfg.node_head_token),
+        cfg.node_silence_limit,
+    )
+    .keep_alive(Box::new(real_link(cfg, a, &cfg.node_head_token)))
+    .with_stop(stop.clone()))
+}
+
+fn feeders_of(
+    lang: Lang,
+    cfg: &MachineConfig,
+    stop: &StopHandle,
+) -> Result<Feeders<ScNodeLink>, String> {
+    let a = address_of(lang, &cfg.node_feeder_address, "node_feeder_address")?;
+    Ok(Feeders::new(
+        real_link(cfg, a, &cfg.node_feeder_token),
+        cfg.node_silence_limit,
+    )
+    .keep_alive(Box::new(real_link(cfg, a, &cfg.node_feeder_token)))
+    .with_stop(stop.clone()))
+}
+
+/// A line written on the input (Enter) asks for the stop of every node of `handles`; an input that is closed asks for nothing.
+fn stop_on_a_line(handles: Vec<StopHandle>) {
+    std::thread::spawn(move || {
+        let mut line = String::new();
+        if std::io::stdin()
+            .read_line(&mut line)
+            .is_ok_and(|read| read > 0)
+        {
+            for handle in &handles {
+                handle.request();
+            }
+        }
+    });
+}
+
+fn said_nothing_sent(lang: Lang) {
+    println!(
+        "{}",
+        pick(
+            lang,
+            &[
+                "nothing was sent: add --confirm to send it",
+                "no se ha enviado nada: añada --confirm para enviarlo",
+                "nichts wurde gesendet: mit --confirm senden",
+                "rien n'a été envoyé : ajoutez --confirm pour l'envoyer",
+                "non è stato inviato nulla: aggiungere --confirm per inviarlo",
+                "何も送信していません。送信するには --confirm を付けてください",
+                "未发送任何内容：加 --confirm 才会发送",
+                "nada foi enviado: acrescente --confirm para enviar",
+            ],
+        )
+    );
+}
+
+fn orders_allowed(lang: Lang, cfg: &MachineConfig) -> Result<(), String> {
+    if cfg.node_orders {
+        return Ok(());
+    }
+    fail(
+        pick(
+            lang,
+            &[
+                "node_orders is off in the settings: nothing that moves is sent to a node",
+                "node_orders está desactivado en la configuración: no se envía a ningún nodo nada que se mueva",
+                "node_orders ist in den Einstellungen aus: an keinen Knoten wird etwas gesendet, das sich bewegt",
+                "node_orders est désactivé dans les réglages : rien qui bouge n'est envoyé à un nœud",
+                "node_orders è disattivato nelle impostazioni: non si invia a nessun nodo nulla che si muova",
+                "設定で node_orders が無効です。動作を伴う指令はノードに送りません",
+                "设置中 node_orders 为关闭：不会向节点发送任何会运动的指令",
+                "node_orders está desligado nas definições: não se envia a nenhum nó nada que se mova",
+            ],
+        )
+        .to_string(),
+    )
+}
+
+fn stopped_word(lang: Lang) -> String {
+    pick(
+        lang,
+        &[
+            "the stop was asked for",
+            "se pidió la parada",
+            "der Stopp wurde angefordert",
+            "l'arrêt a été demandé",
+            "è stato richiesto l'arresto",
+            "停止が要求されました",
+            "已请求停止",
+            "foi pedida a paragem",
+        ],
+    )
+    .to_string()
+}
+
+fn yes_no_word(lang: Lang, yes: bool) -> &'static str {
+    if yes {
+        pick(lang, &["yes", "sí", "ja", "oui", "sì", "はい", "是", "sim"])
+    } else {
+        pick(
+            lang,
+            &["no", "no", "nein", "non", "no", "いいえ", "否", "não"],
+        )
+    }
+}
+
+fn head_line<L: NodeLink>(lang: Lang, head: &mut Head<L>) -> Result<(), String> {
+    let s = head.refresh().map_err(|e| e.localized(lang))?.clone();
+    let holding: Vec<String> = s
+        .nozzles
+        .iter()
+        .filter(|n| n.part)
+        .map(|n| n.n.to_string())
+        .collect();
+    let row: [&str; 8] = [
+        "head: safe {safe}, clear to move {clear}, {n} nozzles, holding a part: {held}",
+        "cabezal: en seguro {safe}, libre para mover {clear}, {n} boquillas, con pieza: {held}",
+        "Kopf: sicher {safe}, frei zum Fahren {clear}, {n} Düsen, mit Teil: {held}",
+        "tête : en état sûr {safe}, libre pour bouger {clear}, {n} buses, tenant un composant : {held}",
+        "testa: in sicurezza {safe}, libera per muovere {clear}, {n} ugelli, con componente: {held}",
+        "ヘッド：安全状態 {safe}、移動可 {clear}、ノズル {n} 本、部品保持：{held}",
+        "机头：安全状态 {safe}，可移动 {clear}，吸嘴 {n} 个，吸有元件：{held}",
+        "cabeça: em segurança {safe}, livre para mover {clear}, {n} bicos, com componente: {held}",
+    ];
+    println!(
+        "{}",
+        say(
+            lang,
+            &row,
+            &[
+                ("safe", yes_no_word(lang, s.safe).to_string()),
+                ("clear", yes_no_word(lang, s.xy_clear).to_string()),
+                ("n", s.nozzles.len().to_string()),
+                (
+                    "held",
+                    if holding.is_empty() {
+                        "-".to_string()
+                    } else {
+                        holding.join(", ")
+                    }
+                ),
+            ]
+        )
+    );
+    Ok(())
+}
+
+fn feeder_line<L: NodeLink>(lang: Lang, feeders: &mut Feeders<L>) -> Result<(), String> {
+    let s = feeders.refresh().map_err(|e| e.localized(lang))?.clone();
+    let row: [&str; 8] = [
+        "feeders: safe {safe}, {online} of {slots} online",
+        "alimentadores: en seguro {safe}, {online} de {slots} en línea",
+        "Feeder: sicher {safe}, {online} von {slots} erreichbar",
+        "chargeurs : en état sûr {safe}, {online} sur {slots} en ligne",
+        "alimentatori: in sicurezza {safe}, {online} di {slots} in linea",
+        "フィーダ：安全状態 {safe}、{slots} 台中 {online} 台がオンライン",
+        "供料器：安全状态 {safe}，{slots} 个中 {online} 个在线",
+        "alimentadores: em segurança {safe}, {online} de {slots} em linha",
+    ];
+    println!(
+        "{}",
+        say(
+            lang,
+            &row,
+            &[
+                ("safe", yes_no_word(lang, s.safe).to_string()),
+                ("online", s.online.to_string()),
+                ("slots", s.slots.to_string()),
+            ]
+        )
+    );
+    for f in &s.feeders {
+        println!("  {} {} {}", f.slot, f.state, f.fault);
+    }
+    Ok(())
+}
+
+enum NodeOrder {
+    HeadStatus,
+    HeadStop,
+    Pick(u8),
+    Place(u8),
+    Z(u8, f64),
+    FeederStatus,
+    FeederStop,
+    Advance(u8, u8),
+}
+
+impl NodeOrder {
+    fn parse(words: &[String]) -> Result<NodeOrder, String> {
+        const USE: &str = "node-order needs head status|stop|pick N|place N|z N MM or feeder status|stop|advance SLOT [COUNT]";
+        let number = |i: usize, lo: f64, hi: f64| -> Result<u8, String> {
+            let text = words.get(i).ok_or(USE)?;
+            crate::cmd_flow::whole(text, "node-order", lo, hi).map(|n| n as u8)
+        };
+        let node = words.first().map(String::as_str).unwrap_or("");
+        let what = words.get(1).map(String::as_str).unwrap_or("");
+        let (order, used) = match (node, what) {
+            ("head", "status") => (NodeOrder::HeadStatus, 2),
+            ("head", "stop") => (NodeOrder::HeadStop, 2),
+            ("head", "pick") => (NodeOrder::Pick(number(2, 1.0, 6.0)?), 3),
+            ("head", "place") => (NodeOrder::Place(number(2, 1.0, 6.0)?), 3),
+            ("head", "z") => {
+                let mm = bounded(words.get(3).ok_or(USE)?, "node-order z", -500.0, 500.0)?;
+                (NodeOrder::Z(number(2, 1.0, 6.0)?, mm), 4)
+            }
+            ("feeder", "status") => (NodeOrder::FeederStatus, 2),
+            ("feeder", "stop") => (NodeOrder::FeederStop, 2),
+            ("feeder", "advance") => {
+                let count = match words.get(3) {
+                    Some(_) => number(3, 1.0, 8.0)?,
+                    None => 1,
+                };
+                (
+                    NodeOrder::Advance(number(2, 1.0, 32.0)?, count),
+                    3 + usize::from(words.len() > 3),
+                )
+            }
+            _ => return Err(USE.to_string()),
+        };
+        if words.len() > used {
+            return Err(USE.to_string());
+        }
+        Ok(order)
+    }
+
+    /// The path that an order that moves something asks for; none for a question and for a stop.
+    fn moving_path(&self) -> Option<String> {
+        match self {
+            NodeOrder::Pick(n) => Some(format!("/api/nozzle/pick?n={n}")),
+            NodeOrder::Place(n) => Some(format!("/api/nozzle/place?n={n}")),
+            NodeOrder::Z(n, mm) => Some(format!("/api/z?n={n}&mm={mm:.3}")),
+            NodeOrder::Advance(slot, count) => {
+                Some(format!("/api/feeder/advance?slot={slot}&count={count}"))
+            }
+            _ => None,
+        }
+    }
+}
+
+/// `node-order head|feeder ORDER [--confirm]`: one order to a real node, at the address and with the token of the settings, on a second link while it is waited for. A line on the input
+/// stops the node. `status` and `stop` are always sent; an order that moves something needs `node_orders = on` and `--confirm`.
+pub fn node_order(mut args: Vec<String>) -> Result<(), String> {
+    let (lang, cfg) = language_and_config(&mut args)?;
+    let confirm = switch(&mut args, "--confirm");
+    let order = NodeOrder::parse(&args)?;
+    if let Some(path) = order.moving_path() {
+        if !confirm {
+            println!("POST {path}");
+            said_nothing_sent(lang);
+            return Ok(());
+        }
+        orders_allowed(lang, &cfg)?;
+    }
+    let stop = StopHandle::new();
+    let text = |e: LinkError| e.localized(lang);
+    let done = match order {
+        NodeOrder::HeadStatus => return head_line(lang, &mut head_of(lang, &cfg, &stop)?),
+        NodeOrder::FeederStatus => return feeder_line(lang, &mut feeders_of(lang, &cfg, &stop)?),
+        NodeOrder::HeadStop => head_of(lang, &cfg, &stop)?.stop().map_err(text),
+        NodeOrder::FeederStop => feeders_of(lang, &cfg, &stop)?.stop().map_err(text),
+        NodeOrder::Advance(slot, count) => {
+            let mut feeders = feeders_of(lang, &cfg, &stop)?;
+            // the watch of the node, for the second link, is in its status
+            feeders.refresh().map_err(text)?;
+            stop_on_a_line(vec![stop.clone()]);
+            let done = feeders.advance(slot, count).map_err(text);
+            // a stop that nothing has carried yet goes out now
+            let _ = feeders.refresh();
+            done
+        }
+        NodeOrder::Pick(_) | NodeOrder::Place(_) | NodeOrder::Z(..) => {
+            let mut head = head_of(lang, &cfg, &stop)?;
+            head.refresh().map_err(text)?;
+            stop_on_a_line(vec![stop.clone()]);
+            let done = match order {
+                NodeOrder::Pick(n) => head.pick(n),
+                NodeOrder::Place(n) => head.place(n),
+                NodeOrder::Z(n, mm) => head.move_z(n, mm),
+                _ => Ok(()),
+            }
+            .map_err(text);
+            let _ = head.refresh();
+            done
+        }
+    };
+    if stop.asked() > 0 {
+        return fail(stopped_word(lang));
+    }
+    match done {
+        Ok(()) => {
+            println!(
+                "{}",
+                pick(
+                    lang,
+                    &[
+                        "the node did it",
+                        "el nodo lo hizo",
+                        "der Knoten hat es ausgeführt",
+                        "le nœud l'a fait",
+                        "il nodo l'ha fatto",
+                        "ノードが実行しました",
+                        "节点已执行",
+                        "o nó fez",
+                    ],
+                )
+            );
+            Ok(())
+        }
+        Err(e) => fail(e),
+    }
+}
+
+/// The position on the chain of the feeder of the table: what `--slot` says, else its name when it is a number from 1 to 32.
+fn slot_of(lang: Lang, slots: &BTreeMap<String, u8>, feeder: &str) -> Result<u8, String> {
+    if let Some(slot) = slots.get(feeder) {
+        return Ok(*slot);
+    }
+    if let Some(slot) = feeder.parse::<u8>().ok().filter(|n| (1..=32).contains(n)) {
+        return Ok(slot);
+    }
+    let row: [&str; 8] = [
+        "the feeder {id} has no position on the chain: add --slot {id}=N",
+        "el alimentador {id} no tiene posición en la cadena: añada --slot {id}=N",
+        "der Feeder {id} hat keinen Platz in der Kette: --slot {id}=N angeben",
+        "le chargeur {id} n'a pas de position sur la chaîne : ajoutez --slot {id}=N",
+        "l'alimentatore {id} non ha una posizione sulla catena: aggiungere --slot {id}=N",
+        "フィーダ {id} のチェーン上の位置がありません。--slot {id}=N を指定してください",
+        "供料器 {id} 在链路上没有位置：请添加 --slot {id}=N",
+        "o alimentador {id} não tem posição na cadeia: acrescente --slot {id}=N",
+    ];
+    Err(say(lang, &row, &[("id", feeder.to_string())]))
+}
+
+/// One order of a job: the part it belongs to, what is asked and whether the part is put down with it.
+enum JobOrder {
+    Advance(String, u8),
+    Pick(String, u8),
+    Place(String, u8),
+}
+
+impl JobOrder {
+    fn text(&self) -> String {
+        match self {
+            JobOrder::Advance(r, slot) => format!("{r}: feeder advance {slot}"),
+            JobOrder::Pick(r, n) => format!("{r}: head pick {n}"),
+            JobOrder::Place(r, n) => format!("{r}: head place {n}"),
+        }
+    }
+
+    fn reference(&self) -> &str {
+        match self {
+            JobOrder::Advance(r, _) | JobOrder::Pick(r, _) | JobOrder::Place(r, _) => r,
+        }
+    }
+}
+
+/// `node-job PARTS FEEDERS PROFILE [...] (--packages F | --catalog F) [--slot FEEDER=N] [--confirm]`: the job is planned and checked as `driver-run` does, and then the nodes are asked for it,
+/// batch by batch: the feeder of each part advances and its nozzle picks, and then each nozzle places. No axis is moved, so this is a run on a bench. It stops at the first order that fails.
+pub fn node_job(mut args: Vec<String>) -> Result<(), String> {
+    let (lang, cfg) = language_and_config(&mut args)?;
+    let confirm = switch(&mut args, "--confirm");
+    let mut slots = BTreeMap::new();
+    while let Some(v) = flag(&mut args, "--slot")? {
+        let (id, n) = v
+            .split_once('=')
+            .ok_or_else(|| format!("--slot {v} is not FEEDER=N"))?;
+        slots.insert(
+            id.to_string(),
+            crate::cmd_flow::whole(n, "--slot", 1.0, 32.0)? as u8,
+        );
+    }
+    let options = job_options(&mut args)?;
+    let catalog = job_catalog(&mut args, &cfg, lang)?;
+    let lots = job_lots(&mut args, &cfg, lang)?;
+    finish(&args, 3)?;
+    if args.len() < 3 {
+        return Err("node-job needs the parts, the feeders and a profile".into());
+    }
+    let profile = load_profile(&args[2], lang)?;
+    let tables = toolpath::JobTables {
+        catalog: &catalog,
+        lots: lots.as_deref(),
+    };
+    let plan = job_of(&args, &profile, &cfg, options, tables, None, lang)?;
+    // every order is made before the first one is sent
+    let mut orders = Vec::new();
+    for batch in 0..plan.batches {
+        let parts: Vec<_> = plan
+            .placements
+            .iter()
+            .filter(|p| p.batch == batch)
+            .collect();
+        for p in &parts {
+            let slot = slot_of(lang, &slots, &p.feeder)?;
+            orders.push(JobOrder::Advance(p.reference.clone(), slot));
+            orders.push(JobOrder::Pick(p.reference.clone(), p.nozzle as u8 + 1));
+        }
+        for p in &parts {
+            orders.push(JobOrder::Place(p.reference.clone(), p.nozzle as u8 + 1));
+        }
+    }
+    if !confirm {
+        for order in &orders {
+            println!("{}", order.text());
+        }
+        said_nothing_sent(lang);
+        return Ok(());
+    }
+    orders_allowed(lang, &cfg)?;
+    let (head_stop, feed_stop) = (StopHandle::new(), StopHandle::new());
+    let mut head = head_of(lang, &cfg, &head_stop)?;
+    let mut feeders = feeders_of(lang, &cfg, &feed_stop)?;
+    let nozzles = head.refresh().map_err(|e| e.localized(lang))?.nozzles.len();
+    feeders.refresh().map_err(|e| e.localized(lang))?;
+    if nozzles < profile.nozzles {
+        let row: [&str; 8] = [
+            "the head has {have} nozzles and the profile {want}",
+            "el cabezal tiene {have} boquillas y el perfil {want}",
+            "der Kopf hat {have} Düsen und das Profil {want}",
+            "la tête a {have} buses et le profil {want}",
+            "la testa ha {have} ugelli e il profilo {want}",
+            "ヘッドのノズルは {have} 本、プロファイルは {want} 本です",
+            "机头有 {have} 个吸嘴，而配置档为 {want} 个",
+            "a cabeça tem {have} bicos e o perfil {want}",
+        ];
+        return fail(say(
+            lang,
+            &row,
+            &[
+                ("have", nozzles.to_string()),
+                ("want", profile.nozzles.to_string()),
+            ],
+        ));
+    }
+    stop_on_a_line(vec![head_stop.clone(), feed_stop.clone()]);
+    let mut placed = 0usize;
+    let mut failed = None;
+    for order in &orders {
+        if head_stop.asked() > 0 {
+            failed = Some((order.reference().to_string(), stopped_word(lang)));
+            break;
+        }
+        println!("{}", order.text());
+        let done = match order {
+            JobOrder::Advance(_, slot) => feeders.advance(*slot, 1),
+            JobOrder::Pick(_, n) => head.pick(*n),
+            JobOrder::Place(_, n) => head.place(*n),
+        };
+        if let Err(e) = done {
+            failed = Some((order.reference().to_string(), e.localized(lang)));
+            break;
+        }
+        if matches!(order, JobOrder::Place(..)) {
+            placed += 1;
+        }
+    }
+    // a stop that nothing has carried yet goes out now
+    let _ = head.refresh();
+    let _ = feeders.refresh();
+    if failed.is_none() && head_stop.asked() > 0 {
+        failed = orders
+            .last()
+            .map(|o| (o.reference().to_string(), stopped_word(lang)));
+    }
+    let ((head_a, head_m), (feed_a, feed_m)) = (head.beats(), feeders.beats());
+    let row: [&str; 8] = [
+        "second link: the head was asked {head_a} times ({head_m} without an answer) and the feeders {feed_a} times ({feed_m}) while orders were waited for",
+        "segundo enlace: se preguntó al cabezal {head_a} veces ({head_m} sin respuesta) y a los alimentadores {feed_a} veces ({feed_m}) mientras se esperaban órdenes",
+        "zweite Verbindung: der Kopf wurde {head_a}-mal gefragt ({head_m} ohne Antwort), die Feeder {feed_a}-mal ({feed_m}), während auf Befehle gewartet wurde",
+        "second lien : la tête a été interrogée {head_a} fois ({head_m} sans réponse) et les chargeurs {feed_a} fois ({feed_m}) pendant l'attente des ordres",
+        "secondo collegamento: la testa è stata interrogata {head_a} volte ({head_m} senza risposta) e gli alimentatori {feed_a} volte ({feed_m}) mentre si attendevano gli ordini",
+        "第 2 のリンク：指令の待機中にヘッドへ {head_a} 回（無応答 {head_m} 回）、フィーダへ {feed_a} 回（無応答 {feed_m} 回）問い合わせました",
+        "第二条链路：等待指令期间询问机头 {head_a} 次（{head_m} 次无应答），供料器 {feed_a} 次（{feed_m} 次）",
+        "segunda ligação: perguntou-se à cabeça {head_a} vezes ({head_m} sem resposta) e aos alimentadores {feed_a} vezes ({feed_m}) enquanto se esperava por ordens",
+    ];
+    println!(
+        "{}",
+        say(
+            lang,
+            &row,
+            &[
+                ("head_a", head_a.to_string()),
+                ("head_m", head_m.to_string()),
+                ("feed_a", feed_a.to_string()),
+                ("feed_m", feed_m.to_string()),
+            ]
+        )
+    );
+    match failed {
+        None => {
+            let row: [&str; 8] = [
+                "{n} parts: every order of the nodes was done; no axis was moved",
+                "{n} piezas: se cumplieron todas las órdenes de los nodos; no se movió ningún eje",
+                "{n} Teile: alle Befehle an die Knoten wurden ausgeführt; keine Achse wurde bewegt",
+                "{n} composants : tous les ordres des nœuds ont été exécutés ; aucun axe n'a bougé",
+                "{n} componenti: tutti gli ordini dei nodi sono stati eseguiti; nessun asse è stato mosso",
+                "{n} 個：ノードへの指令はすべて実行されました。軸は動かしていません",
+                "{n} 个元件：节点指令全部执行完毕；未移动任何轴",
+                "{n} componentes: todas as ordens dos nós foram cumpridas; nenhum eixo se moveu",
+            ];
+            println!("{}", say(lang, &row, &[("n", placed.to_string())]));
+            Ok(())
+        }
+        Some((reference, why)) => {
+            let row: [&str; 8] = [
+                "stopped at {reference} after {placed} parts: {why}. Look at what the nozzles hold",
+                "parado en {reference} tras {placed} piezas: {why}. Mire qué sujetan las boquillas",
+                "bei {reference} nach {placed} Teilen angehalten: {why}. Prüfen Sie, was die Düsen halten",
+                "arrêté à {reference} après {placed} composants : {why}. Vérifiez ce que tiennent les buses",
+                "fermato a {reference} dopo {placed} componenti: {why}. Controllare cosa tengono gli ugelli",
+                "{placed} 個の後、{reference} で停止しました：{why}。ノズルが保持しているものを確認してください",
+                "贴装 {placed} 个后在 {reference} 处停止：{why}。请检查吸嘴上的元件",
+                "parado em {reference} após {placed} componentes: {why}. Veja o que os bicos seguram",
+            ];
+            fail(say(
+                lang,
+                &row,
+                &[
+                    ("reference", reference),
+                    ("placed", placed.to_string()),
+                    ("why", why),
+                ],
+            ))
+        }
+    }
 }
