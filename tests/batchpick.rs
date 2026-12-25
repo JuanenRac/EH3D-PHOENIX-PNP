@@ -18,7 +18,8 @@ fn batch_text() -> String {
     let base = MARLIN
         .replace("release = blow", "release = none")
         .replace("interlock = blow | off | xy", "")
-        .replace("nozzles = 1", "nozzles = 2");
+        .replace("nozzles = 1", "nozzles = 2")
+        .replace("batch_pick = no", "");
     format!(
         "{base}\nnozzle_select = T{{index}}\nactuator = v1 | M42 P7 S255 | M42 P7 S0\nactuator = v2 | M42 P8 S255 | M42 P8 S0\nnozzle_valve = 1 | v1\nnozzle_valve = 2 | v2\nsafe_stop = M42 P7 S0\nsafe_stop = M42 P8 S0\nbatch_pick = yes\n"
     )
