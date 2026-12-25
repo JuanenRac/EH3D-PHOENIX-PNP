@@ -327,6 +327,61 @@ fn a_safe_feeder_node_is_acknowledged_only_by_the_person_and_a_refusal_is_told()
     assert_eq!(b.sim_feeders().advances(1), 0);
 }
 
+/// A bench whose feeder node lost the server and was then acknowledged by the person: the node is let go and its feeders stay in their safe state.
+fn bench_with_safe_feeders() -> Bench {
+    let mut b = Bench::new(&MachineConfig::default());
+    b.sim_feeders().set_safe(true);
+    b.ask();
+    b.settle();
+    assert_eq!(b.safe_feeders, (1..=8).collect::<Vec<u8>>());
+    // while the node is held no feeder is confirmed
+    assert!(!b.can_confirm_feeder() && !b.confirm_feeder(1));
+    b.acknowledge();
+    b.settle();
+    assert!(!b.held());
+    b
+}
+
+#[test]
+fn each_safe_feeder_is_confirmed_by_its_own_press_and_nothing_moves() {
+    let mut b = bench_with_safe_feeders();
+    // the acknowledgement of the node and the reads confirm no feeder
+    b.ask();
+    b.settle();
+    assert_eq!(b.safe_feeders.len(), 8);
+    assert!(b.confirm_feeder(3));
+    // one at a time
+    assert!(!b.confirm_feeder(4));
+    b.settle();
+    assert_eq!(b.safe_feeders, vec![1, 2, 4, 5, 6, 7, 8]);
+    assert!(b.feeder_refused.is_none() && b.can_confirm_feeder());
+    // a feeder that is not listed is not sent
+    assert!(!b.confirm_feeder(3) && !b.confirm_feeder(0) && !b.confirm_feeder(9));
+    assert!((1..=8).all(|slot| b.sim_feeders().advances(slot) == 0));
+}
+
+#[test]
+fn a_refused_confirmation_of_a_feeder_is_told() {
+    let mut b = bench_with_safe_feeders();
+    // the feeder stops answering between the read and the press
+    b.sim_feeders().set_online(2, false);
+    assert!(b.confirm_feeder(2));
+    b.settle();
+    let (slot, why) = b.feeder_refused.clone().expect("the refusal is kept");
+    assert_eq!((slot, why.why()), (2, Some("offline")));
+    // the node goes safe again between the read and the press
+    b.sim_feeders().set_safe(true);
+    assert!(b.confirm_feeder(5));
+    b.settle();
+    let (slot, why) = b.feeder_refused.clone().expect("the refusal is kept");
+    assert_eq!((slot, why.why()), (5, Some("safe_state")));
+    assert!(b.held() && b.safe_feeders.contains(&5));
+    // a stop forgets the message and no feeder is confirmed while it is not acknowledged
+    b.stop();
+    b.settle();
+    assert!(b.feeder_refused.is_none() && !b.confirm_feeder(5));
+}
+
 #[test]
 fn a_feeder_that_jams_in_the_chain_turns_its_slot_red_and_clears_when_the_cause_goes() {
     let cfg = MachineConfig::default();

@@ -131,6 +131,8 @@ enum Work {
     Acknowledge { asked: u32 },
     /// A person looked at a feeder whose cause is gone.
     AckFeeder(u8),
+    /// A person confirmed one feeder that is in its safe state; `asked` is how many stops had been asked of the node at the press.
+    ConfirmFeeder { slot: u8, asked: u32 },
 }
 
 /// What the thread of a node says after each piece of work.
@@ -147,6 +149,10 @@ struct Report {
     refused: Option<LinkError>,
     /// The head only: how soon it is to be read again without anybody asking, while it is held.
     read_every: Option<Duration>,
+    /// The feeder node only: the positions whose feeder is in its safe state.
+    safe_slots: Vec<u8>,
+    /// The feeder node only: the confirmation of one feeder that is over, and why it was not taken.
+    confirmed: Option<(u8, Option<LinkError>)>,
 }
 
 /// The side of a node that the window keeps: the way to its thread, what it said last and the stop that may be asked of it at any moment.
@@ -255,7 +261,10 @@ fn head_worker(mut head: Head<SimHead>, stop: StopHandle) -> impl FnMut(Work) ->
                     .err()
                     .filter(|e| !matches!(e, LinkError::Held(_)));
             }
-            Work::Ask | Work::Acknowledge { .. } | Work::AckFeeder(_) => {}
+            Work::Ask
+            | Work::Acknowledge { .. }
+            | Work::AckFeeder(_)
+            | Work::ConfirmFeeder { .. } => {}
         }
         let result = head.refresh().map(|_| ());
         let held = head.guard().held();
@@ -267,6 +276,8 @@ fn head_worker(mut head: Head<SimHead>, stop: StopHandle) -> impl FnMut(Work) ->
             seen: None,
             refused,
             read_every: head.held_read_every(),
+            safe_slots: Vec::new(),
+            confirmed: None,
         }
     }
 }
@@ -278,6 +289,7 @@ fn feeders_worker(
 ) -> impl FnMut(Work) -> Report + Send {
     move |work| {
         let mut refused = None;
+        let mut confirmed = None;
         match work {
             // only a node that the program holds is acknowledged: a safe state that no panel has shown is not cleared unseen
             Work::Acknowledge { asked }
@@ -291,10 +303,23 @@ fn feeders_worker(
             Work::AckFeeder(slot) => {
                 let _ = feeders.ack(slot);
             }
+            // one position for each press, and only while nothing holds the node and no stop was asked for since the press
+            Work::ConfirmFeeder { slot, asked } => {
+                let take = stop.asked() == asked && feeders.guard().held().is_none();
+                let why = if take { feeders.ack(slot).err() } else { None };
+                confirmed = Some((slot, why));
+            }
             Work::Ask | Work::Acknowledge { .. } => {}
         }
         let chain = feeders.refresh().map(|c| c.seen());
         let held = feeders.guard().held();
+        let safe_slots = feeders.last().map_or_else(Vec::new, |c| {
+            c.feeders
+                .iter()
+                .filter(|f| f.online && f.state == "safe")
+                .map(|f| f.slot)
+                .collect()
+        });
         Report {
             light: light_of(Some(&chain), held),
             held: held.is_some(),
@@ -303,6 +328,8 @@ fn feeders_worker(
             seen: chain.ok(),
             refused,
             read_every: None,
+            safe_slots,
+            confirmed,
         }
     }
 }
@@ -332,6 +359,12 @@ pub struct Bench {
     pub head_refused: Option<LinkError>,
     /// The same for the feeder node.
     pub feeders_refused: Option<LinkError>,
+    /// The positions whose feeder said it is in its safe state the last time the feeder node was read.
+    pub safe_feeders: Vec<u8>,
+    /// The feeder whose confirmation is on its way.
+    pub feeder_confirming: Option<u8>,
+    /// The feeder whose last confirmation was not taken, and why.
+    pub feeder_refused: Option<(u8, LinkError)>,
     /// The nozzle that is lowered (simulation), or the link that is cut.
     pub nozzle_down: bool,
     pub head_cut: bool,
@@ -394,6 +427,9 @@ impl Bench {
             message: None,
             head_refused: None,
             feeders_refused: None,
+            safe_feeders: Vec::new(),
+            feeder_confirming: None,
+            feeder_refused: None,
             nozzle_down: false,
             head_cut: false,
             feeder_jammed: false,
@@ -589,6 +625,11 @@ impl Bench {
             } else if !r.held {
                 self.feeders_refused = None;
             }
+            self.safe_feeders = r.safe_slots;
+            if let Some((slot, why)) = r.confirmed {
+                self.feeder_confirming = None;
+                self.feeder_refused = why.map(|e| (slot, e));
+            }
             if let Some(seen) = r.seen {
                 changed += self.layout.sync(&seen).len();
             }
@@ -615,6 +656,7 @@ impl Bench {
         self.stop_asked = true;
         self.head_refused = None;
         self.feeders_refused = None;
+        self.feeder_refused = None;
         self.confirming = None;
         self.head_clear = false;
         self.xy_clear = false;
@@ -678,8 +720,30 @@ impl Bench {
         self.confirming = Some(at_press);
         self.head_refused = None;
         self.feeders_refused = None;
+        self.feeder_refused = None;
         self.head.send(Work::Acknowledge { asked: at_press.0 });
         self.feeders.send(Work::Acknowledge { asked: at_press.1 });
+    }
+
+    /// Whether one feeder may be confirmed now: the feeder node is not held, no stop is waiting and no other confirmation is on its way.
+    pub fn can_confirm_feeder(&self) -> bool {
+        !self.feeders.held
+            && !self.stop_asked
+            && !self.stop_pending()
+            && self.feeder_confirming.is_none()
+    }
+
+    /// A person looked at one feeder that is in its safe state and confirms it (`POST /api/feeder/ack?slot=N`). Only that position is sent, nothing is moved or resumed, and a refusal is
+    /// kept in `feeder_refused`. Gives whether it was sent.
+    pub fn confirm_feeder(&mut self, slot: u8) -> bool {
+        if !self.can_confirm_feeder() || !self.safe_feeders.contains(&slot) {
+            return false;
+        }
+        self.feeder_refused = None;
+        self.feeder_confirming = Some(slot);
+        let asked = self.feeders.stop.asked();
+        self.feeders.send(Work::ConfirmFeeder { slot, asked });
+        true
     }
 
     /// Whether the head answered the last acknowledgement that it still wants to hear the program for longer.
