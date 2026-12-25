@@ -298,6 +298,36 @@ fn a_safe_head_is_read_while_it_is_held_and_the_person_sees_that_it_is_still_wai
 }
 
 #[test]
+fn a_safe_feeder_node_is_acknowledged_only_by_the_person_and_a_refusal_is_told() {
+    let cfg = MachineConfig::default();
+    let mut b = Bench::new(&cfg);
+    b.sim_feeders().set_stop_button(true);
+    b.ask();
+    b.settle();
+    assert_eq!(b.feeders_light, Light::Held);
+    b.acknowledge();
+    b.settle();
+    assert!(b.feeders_stop_pressed());
+    assert_eq!((b.feeders_light, b.held()), (Light::Held, true));
+    // the button is released: asking alone lets nothing go
+    b.sim_feeders().set_stop_button(false);
+    b.ask();
+    b.settle();
+    assert_eq!(b.feeders_light, Light::Held);
+    b.acknowledge();
+    b.settle();
+    assert_eq!(
+        (b.feeders_light, b.held(), b.feeders_stop_pressed()),
+        (Light::Answers, false, false)
+    );
+    // and it stays so at the next read
+    b.ask();
+    b.settle();
+    assert_eq!((b.feeders_light, b.held()), (Light::Answers, false));
+    assert_eq!(b.sim_feeders().advances(1), 0);
+}
+
+#[test]
 fn a_feeder_that_jams_in_the_chain_turns_its_slot_red_and_clears_when_the_cause_goes() {
     let cfg = MachineConfig::default();
     let mut b = Bench::new(&cfg);

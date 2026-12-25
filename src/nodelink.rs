@@ -1304,6 +1304,26 @@ impl<L: NodeLink> Feeders<L> {
         self.guard.acknowledge()
     }
 
+    /// A person clears the safe state of the feeder node itself (`POST /api/feeder/ack` with no slot), the node is asked again and, when it answers and is no longer safe, the hold is let go.
+    /// The node refuses with `stop_pressed` while the loop of its stop button is open. A stop that has not arrived, or that is asked for while this is going on, is not covered by what the
+    /// person confirmed: it is sent and the node stays held. The feeders are not acknowledged by this: one that is in its safe state takes its own `ack`, and nothing moves.
+    pub fn acknowledge_node(&mut self) -> Result<(), LinkError> {
+        let asked = self.stop.as_ref().map(StopHandle::asked);
+        if self.send_pending_stop() {
+            return Err(LinkError::Held(self.guard.held().unwrap_or(Hold::Stopped)));
+        }
+        self.ask("POST", "/api/feeder/ack", true)?;
+        let safe = self.refresh()?.safe;
+        let came = self.send_pending_stop() || self.stop.as_ref().map(StopHandle::asked) != asked;
+        if came {
+            self.guard.stopped();
+        }
+        if safe || came || !self.guard.acknowledge() {
+            return Err(LinkError::Held(self.guard.held().unwrap_or(Hold::Safe)));
+        }
+        Ok(())
+    }
+
     fn ask(&mut self, method: &str, path: &str, auth: bool) -> Result<String, LinkError> {
         let result = self.link.call(method, path, auth);
         self.guard.note(&result);

@@ -6,6 +6,7 @@ All notable changes to this project are documented here.
 
 ### Fixed
 
+- **Confirm now reaches a safe feeder node (changes behaviour, tried on the node on a computer only):** acknowledging only let go of the hold of the program, so the next read held the node again. When the person acknowledges and the program holds the feeder node, it now sends `POST /api/feeder/ack` with no slot, and a refusal (`stop_pressed` while the stop button is open) is told on the panel of the nodes in the eight languages. Nothing is acknowledged, moved or resumed by itself, and a feeder left in its own safe state still takes its own acknowledgement. The feeder node on a computer now has the safe state of its feeders, the stop button and the refusals of the real one. Three tests.
 - **The acknowledgement of a safe head can be taken (changes behaviour, tried on the head on a computer only):** the head node takes `POST /api/ack` only after it has been read for some seconds. While it holds the head the program now reads its status about every second; when the head still refuses with `still_active`, the panel of the nodes says in the eight languages that it is still waiting, and the person acknowledges again. Nothing is acknowledged or moved by itself. The head on a computer waits the same way. Three tests; the feeder node needs no change.
 
 ### Changed

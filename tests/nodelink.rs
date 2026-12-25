@@ -1647,3 +1647,49 @@ fn node_sim_with_dispense_gives_a_pulse_at_each_step_that_moves() {
     let said = String::from_utf8_lossy(&out.stdout);
     assert_eq!(said.matches("paste pulse true").count(), 3, "{said}");
 }
+
+#[test]
+fn a_safe_feeder_node_is_let_go_only_by_its_own_acknowledgement_and_its_feeders_stay_safe() {
+    let sim = SimFeeders::new(2, None, "t");
+    let link = ScNodeLink::new("sim:2", "t", NodeTimes::default(), 0, Box::new(sim.clone()))
+        .without_waiting();
+    let mut node = Feeders::new(link, 3);
+    sim.set_safe(true);
+    assert!(node.refresh().unwrap().safe);
+    // releasing the hold of the program alone does not last: the next read holds the node again
+    assert!(node.acknowledge());
+    node.refresh().unwrap();
+    assert_eq!(node.guard().held(), Some(Hold::Safe));
+    node.acknowledge_node().unwrap();
+    assert_eq!(node.guard().held(), None);
+    let chain = node.refresh().unwrap().clone();
+    assert!(!chain.safe);
+    assert_eq!(node.guard().held(), None);
+    // each feeder is still in its own safe state and nothing has moved
+    assert!(chain
+        .feeders
+        .iter()
+        .all(|f| f.state == "safe" && f.fault == "FDR-L01"));
+    assert_eq!((sim.advances(1), sim.advances(2)), (0, 0));
+    node.ack(1).unwrap();
+    assert_eq!(node.refresh().unwrap().feeders[0].state, "idle");
+}
+
+#[test]
+fn a_feeder_node_with_its_stop_button_open_refuses_the_acknowledgement() {
+    let sim = SimFeeders::new(2, None, "t");
+    let link = ScNodeLink::new("sim:2", "t", NodeTimes::default(), 0, Box::new(sim.clone()))
+        .without_waiting();
+    let mut node = Feeders::new(link, 3);
+    sim.set_stop_button(true);
+    node.refresh().unwrap();
+    assert_eq!(
+        node.acknowledge_node().unwrap_err().why(),
+        Some("stop_pressed")
+    );
+    assert_eq!(node.guard().held(), Some(Hold::Safe));
+    assert_eq!(node.ack(1).unwrap_err().why(), Some("safe_state"));
+    sim.set_stop_button(false);
+    node.acknowledge_node().unwrap();
+    assert_eq!(node.guard().held(), None);
+}
