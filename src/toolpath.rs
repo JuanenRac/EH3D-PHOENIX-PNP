@@ -776,11 +776,11 @@ pub fn script_in(
     out.extend(profile.connect.clone());
     out.push(profile.absolute_mode.clone());
     out.extend(profile.home_lines());
-    for p in placements {
-        let ops = profile
-            .placement_ops_checked(p)
-            .map_err(|e| e.localized(lang))?;
-        for op in ops {
+    for step in profile
+        .job_steps(placements)
+        .map_err(|(_, e)| e.localized(lang))?
+    {
+        for op in step.ops {
             out.extend(profile.lines(&op)?);
         }
     }

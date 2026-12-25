@@ -26,7 +26,7 @@ The job of the driver takes each part at the angle it lies at in its feeder, app
 
 ## Capabilities
 
-The official state of each capability is in `REQUIREMENTS.md`. The register has 236 requirements: 181 implemented, 54 prototype, 1 planned and 0 validated. By progress: 181 done, 54 partial, 0 pending and 1 blocked. This page never states a state that `REQUIREMENTS.md` does not.
+The official state of each capability is in `REQUIREMENTS.md`. The register has 239 requirements: 187 implemented, 51 prototype, 1 planned and 0 validated. By progress: 187 done, 51 partial, 0 pending and 1 blocked. This page never states a state that `REQUIREMENTS.md` does not.
 
 ## Open questions
 

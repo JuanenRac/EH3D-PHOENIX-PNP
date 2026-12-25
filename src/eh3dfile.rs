@@ -137,7 +137,12 @@ pub struct Opened {
 }
 
 /// The secrets of the configuration: none of them goes into a project.
-const SECRET_KEYS: [&str; 2] = ["server_token", "server_station_key"];
+const SECRET_KEYS: [&str; 4] = [
+    "server_token",
+    "server_station_key",
+    "node_head_token",
+    "node_feeder_token",
+];
 
 /// The secret a configuration gives a value to, in a setting or left in a comment. The explanations that the program writes beside
 /// these keys are not secrets.

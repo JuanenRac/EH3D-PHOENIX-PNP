@@ -589,6 +589,8 @@ fn no_secret_of_the_server_goes_into_a_project() {
         format!("server_station_key = eh3dst_{value}\n"),
         format!("# server_token = {value}\n"),
         format!(";; SERVER_STATION_KEY=eh3dst_{value}\n"),
+        format!("node_head_token = {value}\n"),
+        format!("# node_feeder_token={value}\n"),
     ]
     .iter()
     .enumerate()

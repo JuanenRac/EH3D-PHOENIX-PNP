@@ -28,7 +28,7 @@ pub const MAX_LINE: usize = 200;
 pub const MAX_PROFILE_BYTES: usize = 65_536;
 
 /// Every key of a profile file, in the order of the examples.
-pub const KEYS: [&str; 70] = [
+pub const KEYS: [&str; 72] = [
     "schema_version",
     "dialect",
     "transport",
@@ -71,6 +71,8 @@ pub const KEYS: [&str; 70] = [
     "nozzles",
     "nozzle_select",
     "nozzle_offset",
+    "batch_pick",
+    "nozzle_valve",
     "command_timeout_s",
     "move_timeout_s",
     "connect_timeout_s",
@@ -102,7 +104,7 @@ pub const KEYS: [&str; 70] = [
 ];
 
 /// The keys that may be written more than once.
-const LISTS: [&str; 7] = [
+const LISTS: [&str; 8] = [
     "connect",
     "disable",
     "home",
@@ -110,6 +112,7 @@ const LISTS: [&str; 7] = [
     "actuator",
     "interlock",
     "nozzle_offset",
+    "nozzle_valve",
 ];
 
 /// The most nozzles a head has (the same range as `nozzles`).
@@ -411,6 +414,11 @@ pub struct DriverProfile {
     /// How much lower the tip of a nozzle hangs than the reference tip, in millimetres (positive: a longer tip): the nozzle (counted from 1), then the height. It is the optional fourth cell
     /// of `nozzle_offset`; a nozzle with no entry has none. It is added to the height of the head at the pick and at the place of that nozzle.
     pub nozzle_z_offsets: Vec<(usize, f64)>,
+    /// With `yes` (off by default) the job picks every part of a batch, turns the nozzles and then places them one after another. It needs a head where each nozzle has its own height and its
+    /// own vacuum valve (`nozzle_valve`): only the selected nozzle goes down.
+    pub batch_pick: bool,
+    /// The actuator that holds the vacuum of each nozzle for `batch_pick`: the nozzle (counted from 1), then the name of the actuator.
+    pub nozzle_valves: Vec<(usize, String)>,
     pub command_timeout_s: f64,
     pub move_timeout_s: f64,
     pub connect_timeout_s: f64,
@@ -624,6 +632,15 @@ pub struct Pos {
     pub rot: Option<f64>,
 }
 
+/// A group of steps of a job that belongs to one part.
+#[derive(Debug, Clone, PartialEq)]
+pub struct JobStep {
+    pub reference: String,
+    pub ops: Vec<Op>,
+    /// The part is on the board when the steps are over.
+    pub places: bool,
+}
+
 /// A step that the driver can be asked to do.
 #[derive(Debug, Clone, PartialEq)]
 pub enum Op {
@@ -709,6 +726,8 @@ impl Default for DriverProfile {
             nozzle_select: String::new(),
             nozzle_offsets: Vec::new(),
             nozzle_z_offsets: Vec::new(),
+            batch_pick: false,
+            nozzle_valves: Vec::new(),
             command_timeout_s: 5.0,
             move_timeout_s: 30.0,
             connect_timeout_s: 10.0,
@@ -1074,6 +1093,34 @@ impl DriverProfile {
                 }
                 self.nozzle_offsets.push((nozzle, dx, dy));
             }
+            "batch_pick" => {
+                self.batch_pick =
+                    yes_no(v).ok_or_else(|| err(Fault::BadValue("yes or no".into())))?
+            }
+            "nozzle_valve" => {
+                if !started.contains(&"nozzle_valve") {
+                    started.push("nozzle_valve");
+                    self.nozzle_valves.clear();
+                }
+                let bad = || {
+                    err(Fault::BadValue(
+                        "nozzle (from 1) | name of the actuator of its vacuum".into(),
+                    ))
+                };
+                let (nozzle, name) = v.split_once('|').ok_or_else(bad)?;
+                let nozzle: usize = nozzle.trim().parse().map_err(|_| bad())?;
+                let name = name.trim();
+                if name.is_empty() || name.chars().count() > 32 {
+                    return Err(bad());
+                }
+                if !(1..=MAX_NOZZLES).contains(&nozzle) {
+                    return Err(err(Fault::OutOfRange(1.0, MAX_NOZZLES as f64)));
+                }
+                if self.nozzle_valves.iter().any(|(n, _)| *n == nozzle) {
+                    return Err(err(Fault::Duplicate));
+                }
+                self.nozzle_valves.push((nozzle, name.to_string()));
+            }
             "command_timeout_s" => self.command_timeout_s = number(0.05, 600.0)?,
             "move_timeout_s" => self.move_timeout_s = number(0.05, 3600.0)?,
             "connect_timeout_s" => self.connect_timeout_s = number(0.05, 600.0)?,
@@ -1237,6 +1284,7 @@ impl DriverProfile {
                 "a slower step may not be faster than the one before it",
             ));
         }
+        self.check_batch(last_line)?;
         for name in [&self.pump, &self.release] {
             if !name.is_empty() && !self.actuators.iter().any(|a| &a.name == name) {
                 let key = if name == &self.pump {
@@ -1378,6 +1426,225 @@ impl DriverProfile {
         }
         out.push_str(&format!(" F{}", num(feed)));
         Ok(out)
+    }
+
+    /// What `batch_pick` needs: a valve for each nozzle that no other one and not the pump has, a nozzle that can be chosen, no blow-off (one line would blow the parts the other nozzles hold)
+    /// and a safe stop that switches off every one of them.
+    fn check_batch(&self, last_line: usize) -> Result<(), ProfileError> {
+        let order = |key: &str, what: &str| {
+            ProfileError::new(last_line, key, Fault::Order(what.to_string()))
+        };
+        if let Some((_, name)) = self
+            .nozzle_valves
+            .iter()
+            .find(|(_, name)| !self.actuators.iter().any(|a| &a.name == name))
+        {
+            return Err(ProfileError::new(
+                0,
+                "nozzle_valve",
+                Fault::NoActuator(name.clone()),
+            ));
+        }
+        if self.nozzle_valves.iter().any(|(n, _)| *n > self.nozzles) {
+            return Err(order(
+                "nozzle_valve",
+                "a valve is given for a nozzle that the profile does not have (see nozzles)",
+            ));
+        }
+        if !self.batch_pick {
+            return Ok(());
+        }
+        if self.nozzles < 2 || self.nozzle_select.is_empty() {
+            return Err(order(
+                "batch_pick",
+                "it needs a head with two nozzles or more and a nozzle_select line",
+            ));
+        }
+        if !self.release.is_empty() {
+            return Err(order(
+                "batch_pick",
+                "it needs release = none: a blow-off would also blow the parts the other nozzles hold",
+            ));
+        }
+        for nozzle in 1..=self.nozzles {
+            let Some(name) = self.valve_of(nozzle - 1) else {
+                return Err(order(
+                    "batch_pick",
+                    "every nozzle needs its own nozzle_valve",
+                ));
+            };
+            let shared = self
+                .nozzle_valves
+                .iter()
+                .any(|(n, other)| *n != nozzle && other == name);
+            if shared || name == self.pump {
+                return Err(order(
+                    "batch_pick",
+                    "the valve of a nozzle may not be the pump or the valve of another nozzle",
+                ));
+            }
+        }
+        let mut names: Vec<&str> = self.nozzle_valves.iter().map(|(_, n)| n.as_str()).collect();
+        names.push(&self.pump);
+        let left_on = names.iter().any(|name| {
+            self.actuators
+                .iter()
+                .any(|a| &a.name == name && !self.safe_stop.contains(&a.off))
+        });
+        if left_on {
+            return Err(order(
+                "batch_pick",
+                "safe_stop must hold the line that switches off the pump and every nozzle valve",
+            ));
+        }
+        Ok(())
+    }
+
+    /// The actuator of the vacuum of the nozzle `nozzle` (from 0), when the profile names one.
+    pub fn valve_of(&self, nozzle: usize) -> Option<&str> {
+        self.nozzle_valves
+            .iter()
+            .find(|(n, _)| *n == nozzle + 1)
+            .map(|(_, name)| name.as_str())
+    }
+
+    /// The steps of a job in the order they are done. Without `batch_pick` each placement is one step; with it the placements of a batch of the plan are picked one after another, their
+    /// nozzles are turned (one line for each, before the long move) and then they are placed. `places` of a step says which reference is on the board when the step is over. Every step is
+    /// checked to be one the profile can write before any is given.
+    pub fn job_steps(&self, placements: &[Placement]) -> Result<Vec<JobStep>, (String, LineFault)> {
+        let fault = |p: &Placement, e: LineFault| (p.reference.clone(), e);
+        if !self.batch_pick {
+            return placements
+                .iter()
+                .map(|p| {
+                    let ops = self.placement_ops_checked(p).map_err(|e| fault(p, e))?;
+                    Ok(JobStep {
+                        reference: p.reference.clone(),
+                        ops,
+                        places: true,
+                    })
+                })
+                .collect();
+        }
+        let mut out = Vec::new();
+        let mut start = 0;
+        while start < placements.len() {
+            let batch = placements[start].batch;
+            let end = placements[start..]
+                .iter()
+                .position(|p| p.batch != batch)
+                .map_or(placements.len(), |n| start + n);
+            self.batch_steps(&placements[start..end], &mut out)?;
+            start = end;
+        }
+        Ok(out)
+    }
+
+    fn batch_steps(
+        &self,
+        batch: &[Placement],
+        out: &mut Vec<JobStep>,
+    ) -> Result<(), (String, LineFault)> {
+        let z = |z: f64| Target {
+            z: Some(z),
+            ..Target::default()
+        };
+        let mut picks = Vec::new();
+        let mut turns = Vec::new();
+        let mut places = Vec::new();
+        for (index, p) in batch.iter().enumerate() {
+            // the same refusals as for a placement on its own (nozzle, turn without an axis, places outside the limits)
+            self.placement_ops_checked(p)
+                .map_err(|e| (p.reference.clone(), e))?;
+            let valve = self.valve_of(p.nozzle).ok_or_else(|| {
+                (
+                    p.reference.clone(),
+                    LineFault::NoActuator("nozzle_valve".into()),
+                )
+            })?;
+            if batch[..index].iter().any(|o| o.nozzle == p.nozzle) {
+                return Err((
+                    p.reference.clone(),
+                    LineFault::Nozzle {
+                        reference: p.reference.clone(),
+                        nozzle: p.nozzle + 1,
+                        count: self.nozzles,
+                    },
+                ));
+            }
+            let (dx, dy) = self.nozzle_offset(p.nozzle);
+            let tip = self.nozzle_tip_z(p.nozzle);
+            let axis = !self.axis_rot.is_empty();
+            let over = |x: f64, y: f64| Target {
+                x: Some(x),
+                y: Some(y),
+                z: None,
+                rot: None,
+            };
+            let mut pick = vec![
+                Op::Move(z(self.z_travel), self.feed_z),
+                Op::Select(p.nozzle),
+            ];
+            let mut at_pick = over(p.pick.0 - dx, p.pick.1 - dy);
+            at_pick.rot = axis.then_some(p.nozzle_pick_deg);
+            pick.push(Op::Move(at_pick, self.feed_travel));
+            pick.push(Op::Move(z(self.z_pick + tip), self.feed_z));
+            if index == 0 {
+                pick.push(Op::Actuator(self.pump.clone(), true));
+            }
+            pick.push(Op::Actuator(valve.to_string(), true));
+            pick.push(Op::Dwell(self.pump_settle_ms));
+            pick.push(Op::Move(z(self.z_travel), self.feed_z));
+            picks.push(JobStep {
+                reference: p.reference.clone(),
+                ops: pick,
+                places: false,
+            });
+            if axis {
+                let turn = Target {
+                    rot: Some(p.nozzle_place_deg),
+                    ..Target::default()
+                };
+                turns.push(JobStep {
+                    reference: p.reference.clone(),
+                    ops: vec![Op::Select(p.nozzle), Op::Move(turn, self.feed_travel)],
+                    places: false,
+                });
+            }
+            let mut place = vec![Op::Select(p.nozzle)];
+            let mut at_place = over(p.x - dx, p.y - dy);
+            at_place.rot = axis.then_some(p.nozzle_place_deg);
+            place.push(Op::Move(at_place, self.feed_travel));
+            place.push(Op::Move(
+                z(p.z_place.unwrap_or(self.z_place) + tip),
+                self.feed_z,
+            ));
+            place.push(Op::Actuator(valve.to_string(), false));
+            place.push(Op::Dwell(self.release_settle_ms));
+            place.push(Op::Move(z(self.z_travel), self.feed_z));
+            if index + 1 == batch.len() {
+                place.push(Op::Actuator(self.pump.clone(), false));
+            }
+            places.push(JobStep {
+                reference: p.reference.clone(),
+                ops: place,
+                places: true,
+            });
+        }
+        for step in picks.iter().chain(&turns).chain(&places) {
+            for op in &step.ops {
+                self.lines(op).map_err(|_| {
+                    (
+                        step.reference.clone(),
+                        LineFault::NoActuator("nozzle_valve".into()),
+                    )
+                })?;
+            }
+        }
+        out.append(&mut picks);
+        out.append(&mut turns);
+        out.append(&mut places);
+        Ok(())
     }
 
     /// The line that tells the controller the acceleration of the profile; none when the profile names no acceleration.

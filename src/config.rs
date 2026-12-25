@@ -26,7 +26,7 @@ pub const MAX_CONFIG_BYTES: usize = 262_144;
 const MAX_LINE_CHARS: usize = 4096;
 
 /// Every key that the file knows, in the order of the example `examples/machine.cfg`.
-pub const KEYS: [&str; 299] = [
+pub const KEYS: [&str; 304] = [
     "schema_version",
     "language",
     "max_file_bytes",
@@ -311,6 +311,11 @@ pub const KEYS: [&str; 299] = [
     "node_silence_limit",
     "node_timeout_s",
     "node_order_timeout_s",
+    "node_orders",
+    "node_head_address",
+    "node_feeder_address",
+    "node_head_token",
+    "node_feeder_token",
     "shot_overlap_pct",
     "shot_max",
     "panel_clearance_mm",
@@ -977,6 +982,14 @@ pub struct MachineConfig {
     pub node_silence_limit: u32,
     pub node_timeout_s: f64,
     pub node_order_timeout_s: f64,
+    /// node-order, node-job: whether an order that moves something may be sent to a real node; off by default. Asking for the state and stopping a node do not need it.
+    pub node_orders: bool,
+    /// node-order, node-job: the head node and the feeder node as `host:port`; empty (the default) means there is none.
+    pub node_head_address: String,
+    pub node_feeder_address: String,
+    /// node-order, node-job: the token of each node, as it is written in the node. A project never keeps it.
+    pub node_head_token: String,
+    pub node_feeder_token: String,
     /// camera-shots: how much of the picture two neighbouring pictures of a part must share (per cent), and how many pictures of one part are accepted.
     pub shot_overlap_pct: f64,
     pub shot_max: u32,
@@ -1290,6 +1303,11 @@ impl Default for MachineConfig {
             node_silence_limit: 3,
             node_timeout_s: 0.5,
             node_order_timeout_s: 2.0,
+            node_orders: false,
+            node_head_address: String::new(),
+            node_feeder_address: String::new(),
+            node_head_token: String::new(),
+            node_feeder_token: String::new(),
             shot_overlap_pct: 20.0,
             shot_max: 9,
             panel_clearance_mm: 1.0,
@@ -2132,6 +2150,11 @@ impl MachineConfig {
             "node_silence_limit" => self.node_silence_limit = int(line, key, v, 1, 100)? as u32,
             "node_timeout_s" => self.node_timeout_s = n(0.1, 120.0)?,
             "node_order_timeout_s" => self.node_order_timeout_s = n(0.5, 120.0)?,
+            "node_orders" => self.node_orders = flag(line, key, v)?,
+            "node_head_address" => self.node_head_address = server_text(line, key, v, 255)?,
+            "node_feeder_address" => self.node_feeder_address = server_text(line, key, v, 255)?,
+            "node_head_token" => self.node_head_token = server_text(line, key, v, 1024)?,
+            "node_feeder_token" => self.node_feeder_token = server_text(line, key, v, 1024)?,
             "shot_overlap_pct" => self.shot_overlap_pct = n(0.0, 90.0)?,
             "shot_max" => self.shot_max = int(line, key, v, 1, 400)? as u32,
             "panel_clearance_mm" => self.panel_clearance_mm = n(0.0, 50.0)?,

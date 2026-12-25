@@ -13,7 +13,11 @@ use std::collections::BTreeMap;
 const EXAMPLE: &str = include_str!("../examples/machine.cfg");
 
 /// The keys that take a name, a list of words or an address, and so take any text without a control character. Every other key takes a number, a word of a short list or a yes or a no.
-const TEXT_KEYS: [&str; 26] = [
+const TEXT_KEYS: [&str; 30] = [
+    "node_head_address",
+    "node_feeder_address",
+    "node_head_token",
+    "node_feeder_token",
     "default_tip",
     "header_reference",
     "header_value",
@@ -160,7 +164,15 @@ fn only_the_keys_that_take_a_name_or_a_list_take_any_text() {
 
 #[test]
 fn a_control_character_is_refused_by_every_key_that_takes_an_address_a_token_or_an_id() {
-    for k in ["server_address", "server_token", "server_machine"] {
+    for k in [
+        "server_address",
+        "server_token",
+        "server_machine",
+        "node_head_address",
+        "node_feeder_address",
+        "node_head_token",
+        "node_feeder_token",
+    ] {
         assert!(
             MachineConfig::parse(&format!("{k} = a\u{7}b")).is_err(),
             "{k}"
