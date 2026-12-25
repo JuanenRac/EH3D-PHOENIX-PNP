@@ -1209,6 +1209,12 @@ impl PnpApp {
         } else if let Some(e) = &self.s.bench.head_refused {
             ui.label(RichText::new(e.localized(lang)).color(col(pal.warn)));
         }
+        if self.s.bench.feeders_stop_pressed() {
+            ui.label(RichText::new(tr(Text::NodeStopPressed, lang)).color(col(pal.warn)));
+        } else if let Some(e) = &self.s.bench.feeders_refused {
+            let said = format!("{}: {}", tr(Text::NodeFeeders, lang), e.localized(lang));
+            ui.label(RichText::new(said).color(col(pal.warn)));
+        }
         ui.label(RichText::new(tr(Text::NodeStopHelp, lang)).color(col(pal.dim)));
         // Esc in the background: off until the person turns it on, with the warning in front of the box
         ui.checkbox(

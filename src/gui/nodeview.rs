@@ -143,7 +143,7 @@ struct Report {
     clear: bool,
     /// The feeder node only: what it sees at each position of the chain.
     seen: Option<Vec<(u8, Seen)>>,
-    /// The head only: why the acknowledgement of a person was not taken.
+    /// Why the node did not take the acknowledgement of a person.
     refused: Option<LinkError>,
     /// The head only: how soon it is to be read again without anybody asking, while it is held.
     read_every: Option<Duration>,
@@ -277,9 +277,16 @@ fn feeders_worker(
     stop: StopHandle,
 ) -> impl FnMut(Work) -> Report + Send {
     move |work| {
+        let mut refused = None;
         match work {
-            Work::Acknowledge { asked } if stop.asked() == asked => {
-                let _ = feeders.acknowledge();
+            // only a node that the program holds is acknowledged: a safe state that no panel has shown is not cleared unseen
+            Work::Acknowledge { asked }
+                if stop.asked() == asked && feeders.guard().held().is_some() =>
+            {
+                refused = feeders
+                    .acknowledge_node()
+                    .err()
+                    .filter(|e| !matches!(e, LinkError::Held(_)));
             }
             Work::AckFeeder(slot) => {
                 let _ = feeders.ack(slot);
@@ -294,7 +301,7 @@ fn feeders_worker(
             watch_ms: feeders.watch_ms(),
             clear: false,
             seen: chain.ok(),
-            refused: None,
+            refused,
             read_every: None,
         }
     }
@@ -323,6 +330,8 @@ pub struct Bench {
     pub message: Option<String>,
     /// Why the head did not take the last acknowledgement; none once it is let go or a person acknowledges again.
     pub head_refused: Option<LinkError>,
+    /// The same for the feeder node.
+    pub feeders_refused: Option<LinkError>,
     /// The nozzle that is lowered (simulation), or the link that is cut.
     pub nozzle_down: bool,
     pub head_cut: bool,
@@ -384,6 +393,7 @@ impl Bench {
             xy_clear: false,
             message: None,
             head_refused: None,
+            feeders_refused: None,
             nozzle_down: false,
             head_cut: false,
             feeder_jammed: false,
@@ -574,6 +584,11 @@ impl Bench {
         let mut changed = 0;
         while let Some(r) = self.feeders.next(wait(until)) {
             self.feeders_light = r.light;
+            if r.refused.is_some() {
+                self.feeders_refused = r.refused;
+            } else if !r.held {
+                self.feeders_refused = None;
+            }
             if let Some(seen) = r.seen {
                 changed += self.layout.sync(&seen).len();
             }
@@ -599,6 +614,7 @@ impl Bench {
     pub fn stop(&mut self) {
         self.stop_asked = true;
         self.head_refused = None;
+        self.feeders_refused = None;
         self.confirming = None;
         self.head_clear = false;
         self.xy_clear = false;
@@ -651,7 +667,7 @@ impl Bench {
         self.head.stop.delivered() + self.feeders.stop.delivered()
     }
 
-    /// A person acknowledges the holds of both nodes (and the safe state of the head).
+    /// A person acknowledges the holds of both nodes (and their safe states).
     pub fn acknowledge(&mut self) {
         // nobody acknowledges a stop that has not reached the nodes: it is sent now and the hold stays until a person acknowledges again
         if self.stop_pending() {
@@ -661,6 +677,7 @@ impl Bench {
         let at_press = (self.head.stop.asked(), self.feeders.stop.asked());
         self.confirming = Some(at_press);
         self.head_refused = None;
+        self.feeders_refused = None;
         self.head.send(Work::Acknowledge { asked: at_press.0 });
         self.feeders.send(Work::Acknowledge { asked: at_press.1 });
     }
@@ -670,6 +687,18 @@ impl Bench {
         self.head_refused
             .as_ref()
             .is_some_and(|e| e.why() == Some("still_active"))
+    }
+
+    /// Whether the feeder node answered the last acknowledgement that the loop of its stop button is still open.
+    pub fn feeders_stop_pressed(&self) -> bool {
+        self.feeders_refused
+            .as_ref()
+            .is_some_and(|e| e.why() == Some("stop_pressed"))
+    }
+
+    /// The made-up feeder node, to make happen to it what a test or a demonstration needs (simulation).
+    pub fn sim_feeders(&self) -> SimFeeders {
+        self.feed_sim.clone()
     }
 
     /// The made-up head, to make happen to it what a test or a demonstration needs (simulation).

@@ -231,6 +231,9 @@ impl Watch {
 pub const SIM_LINK_LOST_MS: u32 = 2000;
 pub const SIM_SERVER_LOST_MS: u32 = 5000;
 
+/// The fault a feeder holds when it no longer hears its node.
+const SIM_LINK_LOST_FAULT: &str = "FDR-L01";
+
 /// What the head on a computer wants to hear before an acknowledgement clears its safe state, as the settings of the head start (`ack_min_heartbeats`, `ack_min_window_ms`).
 pub const SIM_ACK_MIN_HEARTBEATS: u32 = 3;
 pub const SIM_ACK_MIN_WINDOW_MS: u32 = 3000;
@@ -745,6 +748,10 @@ struct ChainState {
     token: String,
     units: Vec<Unit>,
     safe: bool,
+    /// Why the node is safe, as its status says it.
+    safe_reason: &'static str,
+    /// The loop of the stop button is open (pressed or broken).
+    stop_open: bool,
     requests: u64,
     inject: Injection,
     watch: Watch,
@@ -756,10 +763,24 @@ struct ChainState {
 }
 
 impl ChainState {
+    /// The node goes to its safe state and its feeders, which no longer hear it, to theirs (`FDR-L01`, at once here; a real feeder waits `link_lost_ms`). One that holds a fault keeps it.
+    fn enter_safe(&mut self, reason: &'static str) {
+        self.safe = true;
+        self.safe_reason = reason;
+        for u in self.units.iter_mut().filter(|u| u.online) {
+            if u.fault.is_none() {
+                u.fault = Some(SIM_LINK_LOST_FAULT);
+                u.cause_gone = true;
+            }
+        }
+    }
+
     fn state_of(&self, i: usize) -> &'static str {
         let u = &self.units[i];
         if !u.online {
             "unknown"
+        } else if u.fault == Some(SIM_LINK_LOST_FAULT) {
+            "safe"
         } else if u.fault.is_some() {
             "fault"
         } else if u.remaining == Some(0) {
@@ -796,7 +817,7 @@ impl ChainState {
             "{{\"node\":\"feeders-sim\",\"version\":\"sim\",\"slots\":{},\"online\":{online},\"safe\":{},\"safe_reason\":\"{}\",\"server_lost_ms\":{},\"bus\":\"rs485\",\"selfcheck\":\"{check}\",\"feeders\":[{}]}}",
             self.units.len(),
             self.safe,
-            if self.safe { "server_lost" } else { "none" },
+            if self.safe { self.safe_reason } else { "none" },
             self.watch.limit,
             feeders.join(",")
         )
@@ -828,6 +849,12 @@ impl ChainState {
             },
             ("POST", "/api/feeder/ack") => match call.get("slot") {
                 None => {
+                    if !self.safe {
+                        return json_ok("{\"ok\":true,\"why\":\"not_held\"}".into());
+                    }
+                    if self.stop_open {
+                        return refuse(409, "stop_pressed");
+                    }
                     self.safe = false;
                     json_ok("{\"ok\":true,\"why\":\"cleared\"}".into())
                 }
@@ -836,6 +863,9 @@ impl ChainState {
                         Ok(i) => i,
                         Err(e) => return e,
                     };
+                    if self.safe {
+                        return error(409, "safe_state");
+                    }
                     let u = &mut self.units[i];
                     if u.fault.is_some() && !u.cause_gone {
                         return refuse(409, "still_active");
@@ -908,6 +938,8 @@ impl SimFeeders {
                 slots.clamp(1, 32)
             ],
             safe: false,
+            safe_reason: "server_lost",
+            stop_open: false,
             requests: 0,
             inject: Injection::none(),
             watch: Watch::new(SIM_SERVER_LOST_MS),
@@ -941,8 +973,8 @@ impl SimFeeders {
     /// Time passes: a node that has heard a question with the token and then none for longer than its watch is safe.
     pub fn elapse(&self, ms: u32) {
         let mut s = self.state();
-        if s.watch.elapse(ms) {
-            s.safe = true;
+        if s.watch.elapse(ms) && !s.safe {
+            s.enter_safe("server_lost");
         }
     }
 
@@ -985,8 +1017,23 @@ impl SimFeeders {
         }
     }
 
+    /// The node loses the server and goes to its safe state (or, with `false`, is out of it; its feeders stay as they are).
     pub fn set_safe(&self, on: bool) {
-        self.state().safe = on;
+        let mut s = self.state();
+        if on {
+            s.enter_safe("server_lost");
+        } else {
+            s.safe = false;
+        }
+    }
+
+    /// Opens (presses or breaks) or closes the loop of the stop button of the node. An open loop makes it safe at once, and it takes no acknowledgement until the loop is closed.
+    pub fn set_stop_button(&self, open: bool) {
+        let mut s = self.state();
+        s.stop_open = open;
+        if open {
+            s.enter_safe("stop_input");
+        }
     }
 
     pub fn requests(&self) -> u64 {
