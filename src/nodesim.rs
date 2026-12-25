@@ -867,6 +867,9 @@ impl ChainState {
                         return error(409, "safe_state");
                     }
                     let u = &mut self.units[i];
+                    if !u.online {
+                        return refuse(503, "offline");
+                    }
                     if u.fault.is_some() && !u.cause_gone {
                         return refuse(409, "still_active");
                     }

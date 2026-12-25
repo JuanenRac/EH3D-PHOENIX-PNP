@@ -1215,6 +1215,31 @@ impl PnpApp {
             let said = format!("{}: {}", tr(Text::NodeFeeders, lang), e.localized(lang));
             ui.label(RichText::new(said).color(col(pal.warn)));
         }
+        // each feeder in its safe state has its own button: one position for each press
+        if !self.s.bench.safe_feeders.is_empty() {
+            ui.label(RichText::new(tr(Text::NodeFeederSafeHelp, lang)).color(col(pal.warn)));
+            let can = self.s.bench.can_confirm_feeder();
+            let mut pressed = None;
+            ui.horizontal_wrapped(|ui| {
+                for slot in &self.s.bench.safe_feeders {
+                    let word = format!("{} {slot}", tr(Text::NodeFeederConfirm, lang));
+                    if ui.add_enabled(can, egui::Button::new(word)).clicked() {
+                        pressed = Some(*slot);
+                    }
+                }
+            });
+            if let Some(slot) = pressed {
+                self.s.bench.confirm_feeder(slot);
+            }
+        }
+        if let Some((slot, e)) = &self.s.bench.feeder_refused {
+            let said = format!(
+                "{} ({slot}): {}",
+                tr(Text::NodeFeederRefused, lang),
+                e.localized(lang)
+            );
+            ui.label(RichText::new(said).color(col(pal.warn)));
+        }
         ui.label(RichText::new(tr(Text::NodeStopHelp, lang)).color(col(pal.dim)));
         // Esc in the background: off until the person turns it on, with the warning in front of the box
         ui.checkbox(
