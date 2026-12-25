@@ -193,7 +193,9 @@ pub fn parse_window_args(args: &[String], max_files: usize) -> Result<WindowArgs
                 let path = iter.next().ok_or("--open needs a file")?;
                 add_file(&mut parsed, path, max_files)?;
             }
-            other if other.starts_with("--") => return Err(format!("unknown option {other}")),
+            other if other.len() > 1 && other.starts_with('-') => {
+                return Err(format!("unknown option {other}"))
+            }
             other => add_file(&mut parsed, other, max_files)?,
         }
     }
@@ -226,6 +228,15 @@ pub fn parse_window_args(args: &[String], max_files: usize) -> Result<WindowArgs
         return Err("--window, --steps, --view, --tool and --show need --shot".to_owned());
     }
     Ok(parsed)
+}
+
+/// The files of a run that only opens the window: bare file names and `--open FILE`. An option that is unknown, or one of the picture that would do nothing here, is a wrong use.
+pub fn parse_open_args(args: &[String]) -> Result<Vec<PathBuf>, String> {
+    let parsed = parse_window_args(args, usize::MAX)?;
+    if parsed.lang.is_some() {
+        return Err("--lang needs --shot".to_owned());
+    }
+    Ok(parsed.files)
 }
 
 fn add_file(parsed: &mut WindowArgs, path: &str, max_files: usize) -> Result<(), String> {

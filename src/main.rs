@@ -254,7 +254,8 @@ fn written_another_way(part: &Part, feeders: &[Feeder]) -> String {
 /// Opens the window with the files named. Without the window in this build, no command shows the help and `gui` says why it cannot open.
 #[cfg(feature = "gui")]
 fn open_window(files: &[String]) -> Result<(), String> {
-    let paths: Vec<std::path::PathBuf> = files.iter().map(std::path::PathBuf::from).collect();
+    let paths = eh3d_phoenix_pnp::gui::shot::parse_open_args(files)
+        .map_err(|e| format!("{e} (see help)"))?;
     eh3d_phoenix_pnp::gui::window::run(&paths)
         .map_err(|e| format!("the window could not open: {e}"))
 }
