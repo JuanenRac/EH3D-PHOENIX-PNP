@@ -4,6 +4,12 @@ All notable changes to this project are documented here.
 
 ## [Unreleased]
 
+**No macOS binaries in this release:** GitHub does not assign macOS machines at present. They come back when it does.
+
+### Security
+
+- **The checks and the reading of an `.eh3d` file always apply to the same content:** this version is built against EH3D-COMMON 0.5.3. Open `.eh3d` files with this version or a newer one.
+
 ### Fixed
 
 - **The window no longer takes an unknown option for a file (a change that scripts will notice):** `phoenix-pnp gui` and `phoenix-pnp-gui` open bare file names and `--open FILE`; an unknown option, or one of the picture given without `--shot`, ends with the exit code 2 (`phoenix-pnp-gui` also writes the reason in `last_error.txt`). A file whose name starts with `-` is opened with `--open`.
