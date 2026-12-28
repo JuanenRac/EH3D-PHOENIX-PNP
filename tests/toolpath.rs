@@ -732,16 +732,23 @@ fn the_places_are_not_used_when_the_size_of_the_bodies_is_not_in_the_tables() {
 }
 
 #[test]
-fn the_places_are_not_used_for_a_head_with_two_nozzles() {
+fn a_head_with_two_nozzles_uses_the_places_and_follows_every_nozzle_when_it_picks_in_batches() {
     let table = "package,height_mm,body_long_mm,body_short_mm\nPA,5,2,1\nPB,5,2,1\n";
-    let two = marlin_text().replace("nozzles = 1", "nozzles = 2");
-    assert!(two.contains("nozzles = 2"));
-    let o = two_tall_parts(
-        "far_two_nozzles",
-        "z_check_uses_positions = yes\n",
-        table,
-        &two,
+    let settings = "z_check_uses_positions = yes\n";
+    // one part is carried at a time, so the path of that part is the only one that counts
+    let one = tall_profile().replace("nozzles = 1", "nozzles = 2\nnozzle_select = T{index}");
+    assert!(one.contains("nozzles = 2"));
+    let o = two_tall_parts("far_two_nozzles", settings, table, &one);
+    assert_eq!(o.status.code(), Some(0), "{}", out(&o));
+    // with batch_pick the second part is held while the head goes to put the first one down, and then passes over it
+    let base = one
+        .replace("release = blow", "release = none")
+        .replace("interlock = blow | off | xy", "")
+        .replace("batch_pick = no", "");
+    let batches = format!(
+        "{base}\nactuator = v1 | M42 P7 S255 | M42 P7 S0\nactuator = v2 | M42 P8 S255 | M42 P8 S0\nnozzle_valve = 1 | v1\nnozzle_valve = 2 | v2\nsafe_stop = M42 P7 S0\nsafe_stop = M42 P8 S0\nbatch_pick = yes\n"
     );
+    let o = two_tall_parts("far_batches", settings, table, &batches);
     assert_eq!(o.status.code(), Some(1), "{}", out(&o));
     assert!(String::from_utf8_lossy(&o.stderr).contains("PHOENIX-PNP-062"));
 }
