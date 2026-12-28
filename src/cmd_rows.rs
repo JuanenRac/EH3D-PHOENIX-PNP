@@ -19,7 +19,7 @@ use eh3d_phoenix_pnp::msg8::{num, say};
 use eh3d_phoenix_pnp::parts::parse_all;
 use eh3d_phoenix_pnp::{dispenser, gerberpaste, pasteplan, reelcode, stencil};
 
-/// `gerber-paste LAYER [--mirror] [--offset X,Y] [--order layer|nearest] [--parts FILE] [--svg FILE] [--out F]`: the openings of the paste layer of a Gerber file and, with
+/// `gerber-paste LAYER [--mirror] [--offset X,Y] [--order layer|nearest] [--strokes] [--parts FILE] [--svg FILE] [--out F]`: the openings of the paste layer of a Gerber file and, with
 /// `paste_dispenser = yes`, the pulses of the generic dispenser for them (simulated: nothing is sent to a machine). `--out` writes the pulses when the dispenser is on and the openings
 /// when it is off.
 pub fn gerber_paste(mut args: Vec<String>) -> Result<(), String> {
@@ -30,6 +30,7 @@ pub fn gerber_paste(mut args: Vec<String>) -> Result<(), String> {
     let offset = flag(&mut args, "--offset")?;
     let order = flag(&mut args, "--order")?;
     let mirror = switch(&mut args, "--mirror");
+    let strokes = switch(&mut args, "--strokes");
     finish(&args, 1)?;
     let path = args
         .first()
@@ -48,9 +49,10 @@ pub fn gerber_paste(mut args: Vec<String>) -> Result<(), String> {
         Some("nearest") => true,
         Some(o) => return Err(format!("--order '{o}' needs layer or nearest (see help)")),
     };
-    let mut found = gerberpaste::parse(
+    let mut found = gerberpaste::parse_with(
         &read_text(&path, cfg.max_file_bytes)?,
         cfg.stencil_thickness_mm,
+        gerberpaste::Options { strokes },
     )
     .map_err(|e| e.localized(lang))?;
     pasteplan::place(&mut found, &to);
@@ -193,6 +195,29 @@ fn report_layer(found: &gerberpaste::GerberPaste, cfg: &MachineConfig, lang: Lan
         );
     }
     let stats = pasteplan::stats(found, cfg.stencil_thickness_mm, cfg.stencil_area_ratio_min);
+    if stats.forms[5] + stats.forms[6] > 0 {
+        let line: [&str; 8] = [
+            "also {p} polygons and {s} drawn strokes",
+            "además {p} polígonos y {s} trazos dibujados",
+            "außerdem {p} Vielecke und {s} gezeichnete Striche",
+            "ainsi que {p} polygones et {s} traits dessinés",
+            "inoltre {p} poligoni e {s} tratti disegnati",
+            "ほかに多角形 {p} 個、描画した線 {s} 本",
+            "另有 {p} 个多边形和 {s} 条绘制线段",
+            "além de {p} polígonos e {s} traços desenhados",
+        ];
+        println!(
+            "{}",
+            say(
+                lang,
+                &line,
+                &[
+                    ("p", stats.forms[5].to_string()),
+                    ("s", stats.forms[6].to_string())
+                ]
+            )
+        );
+    }
     let line: [&str; 8] = [
         "shapes: {c} circles, {q} rectangles, {o} obrounds, {u} rounded rectangles, {g} regions; {a} mm2 of openings, {v} mm3 of paste at {t} mm",
         "formas: {c} círculos, {q} rectángulos, {o} oblongas, {u} rectángulos redondeados, {g} regiones; {a} mm2 de aperturas, {v} mm3 de pasta con {t} mm",

@@ -23,6 +23,8 @@ pub enum Kind {
     Mixed,
     /// A grid with the parts half a pitch apart (at least 0.8 mm).
     Dense,
+    /// Chips of a fine pitch (LQFP, QFN, SOIC, SOT-23) among small passives, turned in the four directions, at least 12 mm apart.
+    Fine,
 }
 
 impl Kind {
@@ -31,6 +33,7 @@ impl Kind {
             "grid" => Some(Kind::Grid),
             "mixed" => Some(Kind::Mixed),
             "dense" => Some(Kind::Dense),
+            "fine" => Some(Kind::Fine),
             _ => None,
         }
     }
@@ -40,6 +43,7 @@ impl Kind {
             Kind::Grid => "grid",
             Kind::Mixed => "mixed",
             Kind::Dense => "dense",
+            Kind::Fine => "fine",
         }
     }
 }
@@ -91,6 +95,16 @@ const MIX: [(&str, &str, usize); 7] = [
     ("REG", "SOT-23", 40),
 ];
 
+/// The kinds of part of a board of chips of a fine pitch, with their share (per thousand).
+const MIX_FINE: [(&str, &str, usize); 6] = [
+    ("MCU48", "LQFP-48", 150),
+    ("MCU", "QFN-32", 150),
+    ("EEPROM", "SOIC-8", 100),
+    ("REG", "SOT-23", 100),
+    ("100n", "C_0402", 300),
+    ("10k", "R_0402", 200),
+];
+
 /// Makes the tables. A count over `MAX_PARTS` or under 1, and a pitch that is not above 0.2 mm, are refused.
 pub fn make(spec: &Spec) -> Result<Board, String> {
     if spec.count == 0 || spec.count > MAX_PARTS {
@@ -102,6 +116,7 @@ pub fn make(spec: &Spec) -> Result<Board, String> {
     let mut rng = Rng(spec.seed);
     let pitch = match spec.kind {
         Kind::Dense => (spec.pitch_mm / 2.0).max(0.8),
+        Kind::Fine => spec.pitch_mm.max(12.0),
         _ => spec.pitch_mm,
     };
     // the places: cells of a grid, taken in an order that the seed shuffles for a mixed board
@@ -146,12 +161,24 @@ pub fn make(spec: &Spec) -> Result<Board, String> {
                 let side = if rng.below(4) == 0 { "bottom" } else { "top" };
                 (pick.0, pick.1, rot, side)
             }
+            Kind::Fine => {
+                let mut roll = rng.below(1000);
+                let mut pick = MIX_FINE[0];
+                for m in MIX_FINE {
+                    if roll < m.2 {
+                        pick = m;
+                        break;
+                    }
+                    roll -= m.2;
+                }
+                (pick.0, pick.1, [0, 90, 180, 270][rng.below(4)], "top")
+            }
         };
         let letter = match package {
             p if p.starts_with("R_") => 'R',
             p if p.starts_with("C_") => 'C',
             p if p.starts_with("LED") => 'D',
-            p if p.starts_with("QFN") => 'U',
+            p if p.starts_with("QFN") || p.starts_with("LQFP") || p.starts_with("SOIC") => 'U',
             _ => 'Q',
         };
         let (x, y) = at(cell);
@@ -187,5 +214,100 @@ pub fn make(spec: &Spec) -> Result<Board, String> {
             origin * 2.0 + cols as f64 * pitch,
             origin * 2.0 + rows as f64 * pitch,
         ),
+    })
+}
+
+/// The rails of a made-up panel and the gap between its boards (mm).
+const RAIL_MM: f64 = 5.0;
+const GAP_MM: f64 = 3.0;
+
+/// A made-up panel of two designs, each in two variants.
+#[derive(Debug, Clone, PartialEq)]
+pub struct PanelBoards {
+    pub first: Board,
+    /// The second design: the same kind from the next seed, with three quarters of the parts.
+    pub second: Board,
+    /// The feeders that hold the parts of the four units.
+    pub feeders_csv: String,
+    /// The composition that `panel-compose` reads: the sheet, the rails and four units, each with its variant (`full` or `lite`).
+    pub composition: String,
+}
+
+fn kinds_of(parts_csv: &str) -> impl Iterator<Item = (&str, &str)> {
+    parts_csv.lines().skip(1).filter_map(|line| {
+        let mut fields = line.split(',').skip(1);
+        Some((fields.next()?, fields.next()?))
+    })
+}
+
+/// Makes the two designs and the panel that holds two units of each. `first_file` and `second_file` are the names the composition gives the tables of parts, which lie beside it.
+pub fn panel(spec: &Spec, first_file: &str, second_file: &str) -> Result<PanelBoards, String> {
+    for name in [first_file, second_file] {
+        if name.is_empty() || name.contains(['"', '\\', '/']) || name.chars().any(char::is_control)
+        {
+            return Err(format!(
+                "'{name}' is not a name of a file that a panel can hold"
+            ));
+        }
+    }
+    let first = make(spec)?;
+    let second = make(&Spec {
+        seed: spec.seed.wrapping_add(1),
+        count: (spec.count * 3 / 4).max(1),
+        ..spec.clone()
+    })?;
+    let mut kinds: Vec<((&str, &str), usize)> = Vec::new();
+    // two units of each design
+    for kind in kinds_of(&first.parts_csv).chain(kinds_of(&second.parts_csv)) {
+        match kinds.iter_mut().find(|k| k.0 == kind) {
+            Some(k) => k.1 += 2,
+            None => kinds.push((kind, 2)),
+        }
+    }
+    let mut feeders_csv = String::from("id,value,package,x,y,count\n");
+    for (n, ((value, package), uses)) in kinds.iter().enumerate() {
+        feeders_csv.push_str(&format!(
+            "F{},{value},{package},-20,{},{}\n",
+            n + 1,
+            10 + 10 * n,
+            uses + 10
+        ));
+    }
+    let width = 2.0 * RAIL_MM + 3.0 * GAP_MM + 2.0 * first.size.0.max(second.size.0);
+    let height = 2.0 * RAIL_MM + 3.0 * GAP_MM + first.size.1 + second.size.1;
+    let left = RAIL_MM + GAP_MM;
+    let right = left + first.size.0.max(second.size.0) + GAP_MM;
+    let top_row = left + first.size.1 + GAP_MM;
+    let units: Vec<String> = [
+        ("A", "first", left, left, "full"),
+        ("B", "first", right, left, "lite"),
+        ("C", "second", left, top_row, "full"),
+        ("D", "second", right, top_row, "lite"),
+    ]
+    .iter()
+    .map(|(id, board, x, y, variant)| {
+        format!(
+            "    {{ \"id\": \"{id}\", \"board\": \"{board}\", \"x\": {}, \"y\": {}, \"rotation\": 0, \"variant\": \"{variant}\" }}",
+            num(*x),
+            num(*y)
+        )
+    })
+    .collect();
+    let composition = format!(
+        "{{\n  \"schema_version\": 1,\n  \"panel\": {{ \"width\": {}, \"height\": {}, \"rails\": {{ \"left\": {r}, \"right\": {r}, \"top\": {r}, \"bottom\": {r} }} }},\n  \"boards\": {{\n    \"first\": {{ \"file\": \"{first_file}\", \"width\": {}, \"height\": {} }},\n    \"second\": {{ \"file\": \"{second_file}\", \"width\": {}, \"height\": {} }}\n  }},\n  \"units\": [\n{}\n  ]\n}}\n",
+        num(width),
+        num(height),
+        num(first.size.0),
+        num(first.size.1),
+        num(second.size.0),
+        num(second.size.1),
+        units.join(",\n"),
+        r = num(RAIL_MM)
+    );
+    Ok(PanelBoards {
+        first,
+        second,
+        feeders_csv,
+        composition,
     })
 }

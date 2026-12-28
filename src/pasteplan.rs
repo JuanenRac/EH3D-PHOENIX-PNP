@@ -102,8 +102,8 @@ pub fn order_nearest(layer: &mut GerberPaste) -> bool {
 /// The figures of a layer.
 #[derive(Debug, Clone, PartialEq, Default)]
 pub struct Stats {
-    /// How many openings of each shape, in the order circle, rect, obround, roundrect, region.
-    pub forms: [usize; 5],
+    /// How many openings of each shape, in the order circle, rect, obround, roundrect, region, polygon, stroke.
+    pub forms: [usize; 7],
     pub area_mm2: f64,
     /// The area times the thickness of the stencil: what the openings hold when they are full.
     pub volume_mm3: f64,
@@ -120,6 +120,8 @@ pub fn stats(layer: &GerberPaste, thickness_mm: f64, ratio_min: f64) -> Stats {
             Form::Obround => 2,
             Form::RoundRect => 3,
             Form::Region => 4,
+            Form::Polygon => 5,
+            Form::Stroke => 6,
         };
         s.forms[k] += 1;
         s.area_mm2 += shape.area_mm2;

@@ -15,7 +15,8 @@ use std::collections::HashMap;
 
 pub const MAX_FEEDERS: usize = 10_000;
 const REQUIRED: [&str; 6] = ["id", "value", "package", "x", "y", "count"];
-const OPTIONAL: [&str; 12] = [
+const OPTIONAL: [&str; 13] = [
+    "skip",
     "priority",
     "kind",
     "cols",
@@ -132,6 +133,8 @@ pub struct FeederSpec {
     pub slot: Option<String>,
     /// The order of the cells of a tray (not used by the other kinds).
     pub fill: TrayFill,
+    /// The cells of a tray that are never used (column, row; from 0): broken, or left empty.
+    pub skip: Vec<(u32, u32)>,
 }
 
 impl FeederSpec {
@@ -146,13 +149,16 @@ impl FeederSpec {
             warn_below: 0,
             slot: None,
             fill: TrayFill::Rows,
+            skip: Vec::new(),
         }
     }
 
     /// How many parts the feeder held when it was full: the cells of a tray, else the count it was given.
     pub fn capacity(&self) -> u32 {
         match self.kind {
-            FeederKind::Tray { cols, rows, .. } => cols.saturating_mul(rows),
+            FeederKind::Tray { cols, rows, .. } => cols
+                .saturating_mul(rows)
+                .saturating_sub(self.skip.len() as u32),
             _ => self.base.count,
         }
     }
@@ -175,7 +181,15 @@ impl FeederSpec {
             } => {
                 let used = self.capacity().saturating_sub(self.base.count);
                 let cell = used.saturating_add(taken);
-                let (col, row) = self.fill.cell(cell, cols, rows);
+                let (col, row) = if self.skip.is_empty() {
+                    self.fill.cell(cell, cols, rows)
+                } else {
+                    (0..cols.saturating_mul(rows))
+                        .map(|i| self.fill.cell(i, cols, rows))
+                        .filter(|c| !self.skip.contains(c))
+                        .nth(cell as usize)
+                        .unwrap_or_else(|| self.fill.cell(cell, cols, rows))
+                };
                 let (dx, dy) =
                     rotate_xy(pitch_x * f64::from(col), pitch_y * f64::from(row), rotation);
                 (origin.0 + dx, origin.1 + dy)
@@ -230,7 +244,8 @@ pub fn normalize(f: &mut FeederSpec) {
             rotation,
         } => {
             let (cols, rows) = (cols.clamp(1, 1000), rows.clamp(1, 1000));
-            f.base.count = f.base.count.min(cols * rows);
+            f.skip.retain(|c| c.0 < cols && c.1 < rows);
+            f.base.count = f.base.count.min(cols * rows - f.skip.len() as u32);
             FeederKind::Tray {
                 cols,
                 rows,
@@ -434,7 +449,41 @@ pub fn from_csv_with(text: &str, default_fill: TrayFill) -> Result<Vec<FeederSpe
             other => TrayFill::parse(other)
                 .ok_or_else(|| bad(row, format!("fill '{other}' is not rows, columns or snake")))?,
         };
+        let skip = match (&kind, cell("skip")) {
+            (_, "") => Vec::new(),
+            (&FeederKind::Tray { cols, rows, .. }, text) => {
+                let mut skip: Vec<(u32, u32)> = Vec::new();
+                for word in text.split([' ', ';']).filter(|w| !w.is_empty()) {
+                    let place = word
+                        .split_once(':')
+                        .and_then(|(c, r)| Some((c.parse::<u32>().ok()?, r.parse::<u32>().ok()?)))
+                        .filter(|(c, r)| (1..=cols).contains(c) && (1..=rows).contains(r))
+                        .map(|(c, r)| (c - 1, r - 1))
+                        .filter(|p| !skip.contains(p))
+                        .ok_or_else(|| {
+                            bad(
+                                row,
+                                format!("skip '{word}' is not a cell column:row of the tray, or is given twice"),
+                            )
+                        })?;
+                    skip.push(place);
+                }
+                if base.count > cols * rows - skip.len() as u32 {
+                    return Err(bad(
+                        row,
+                        format!(
+                            "count {} is more than the {} cells of the tray that are used",
+                            base.count,
+                            cols * rows - skip.len() as u32
+                        ),
+                    ));
+                }
+                skip
+            }
+            _ => return Err(bad(row, "skip is for a tray".to_string())),
+        };
         out.push(FeederSpec {
+            skip,
             base,
             priority,
             kind,
@@ -516,7 +565,21 @@ pub fn to_csv(feeders: &[FeederSpec]) -> String {
             f.fill.name()
         ));
     }
-    out
+    if feeders.iter().all(|f| f.skip.is_empty()) {
+        return out;
+    }
+    // the column of the cells left empty is written only when a tray has one, so other tables are as before
+    let skips = std::iter::once("skip".to_string()).chain(feeders.iter().map(|f| {
+        f.skip
+            .iter()
+            .map(|c| format!("{}:{}", c.0 + 1, c.1 + 1))
+            .collect::<Vec<_>>()
+            .join(" ")
+    }));
+    out.lines()
+        .zip(skips)
+        .map(|(line, skip)| format!("{line},{skip}\n"))
+        .collect()
 }
 
 #[derive(Debug, Clone, PartialEq)]

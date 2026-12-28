@@ -6,7 +6,7 @@
 // EH3D-PHOENIX-PNP - the reading and the handling of a paste layer.
 // Copyright (C) 2026 JuanenRac (Electro Hobby 3D). GPL-3.0-or-later.
 
-use eh3d_phoenix_pnp::gerberpaste::{parse, Form, GerberPaste};
+use eh3d_phoenix_pnp::gerberpaste::{parse, parse_with, Form, GerberPaste, Options};
 use eh3d_phoenix_pnp::parts::{Part, Side};
 use eh3d_phoenix_pnp::pasteplan::{self, Placement};
 use std::process::Command;
@@ -150,7 +150,7 @@ fn the_openings_are_mirrored_moved_and_ordered_by_the_nearest() {
 fn the_areas_the_volume_the_thin_openings_and_the_picture_are_told() {
     let g = read("%ADD10C,1*%\n%ADD11R,0.2X0.2*%\nD10*\nX0Y0D03*\nD11*\nX3000000Y0D03*\n");
     let s = pasteplan::stats(&g, 0.12, 0.66);
-    assert_eq!(s.forms, [1, 1, 0, 0, 0]);
+    assert_eq!(s.forms, [1, 1, 0, 0, 0, 0, 0]);
     assert!(close(s.area_mm2, std::f64::consts::PI / 4.0 + 0.04));
     assert!(close(s.volume_mm3, s.area_mm2 * 0.12));
     assert_eq!(s.thin.len(), 1);
@@ -234,4 +234,75 @@ fn the_panel_of_the_window_reads_the_layer_it_names_for_its_picture() {
     assert!(!s.load_paste_layer("no-such-file.gbr"));
     assert!(s.paste_layer.is_none());
     let _ = std::fs::remove_file(&file);
+}
+
+#[test]
+fn a_polygon_aperture_is_an_opening_and_one_with_a_hole_is_left_out() {
+    let g = read("%ADD10P,2X4*%\n%ADD11P,2X4X45*%\n%ADD12P,2X6X0X0.5*%\nD10*\nX0Y0D03*\nD11*\nX5000000Y0D03*\nD12*\nX9000000Y0D03*\n");
+    assert_eq!((g.apertures.len(), g.skipped), (2, 1));
+    assert_eq!(g.shapes[0].form, Form::Polygon);
+    // a square on its corner: the diameter is the diagonal; turned by 45 degrees it lies flat
+    assert!(close(g.apertures[0].w, 2.0) && close(g.shapes[0].area_mm2, 2.0));
+    assert!(close(g.apertures[1].w, std::f64::consts::SQRT_2));
+    assert!(parse(&format!("{HEAD}%ADD10P,2X2*%\n"), 0.12).is_err());
+}
+
+#[test]
+fn a_macro_of_one_solid_shape_is_read_with_its_variables() {
+    let macros = "%AMOUT*\n0 a comment*\n$3=$1x2*\n4,1,4,\n0,0,\n$3,0,\n$3,$2,\n0,$2,\n0,0,0*%\n%AMLINE*\n20,1,$1,0,0,2,0,90*%\n%AMDOT*\n1,1,$1,(1+2)/3,0*%\n%AMHEX*\n5,1,6,0,0,2,0*%\n%AMTWO*\n1,1,1,0,0*\n1,1,1,2,0*%\n%AMOFF*\n1,0,1,0,0*%\n";
+    let g = read(&format!(
+        "{macros}%ADD10OUT,1X0.5*%\n%ADD11LINE,0.4*%\n%ADD12DOT,0.6*%\n%ADD13HEX*%\n%ADD14TWO*%\n%ADD15OFF*%\nD10*\nX0Y0D03*\nD11*\nX10000000Y0D03*\nD12*\nX20000000Y0D03*\nD13*\nX30000000Y0D03*\nD14*\nX40000000Y0D03*\nD15*\nX50000000Y0D03*\n"
+    ));
+    assert_eq!((g.apertures.len(), g.skipped), (4, 2), "{:?}", g.apertures);
+    let a = &g.apertures;
+    assert!(close(a[0].w, 2.0) && close(a[0].h, 0.5) && close(a[0].x, 1.0));
+    // the line from (0,0) to (2,0) is turned by 90 degrees about the origin of the macro
+    assert!(close(a[1].w, 0.4) && close(a[1].h, 2.0) && close(a[1].y, 1.0));
+    assert!(close(a[2].w, 0.6) && close(a[2].x, 21.0));
+    assert!(close(g.shapes[3].area_mm2, 3.0 * 3.0f64.sqrt() / 2.0));
+}
+
+#[test]
+fn an_expression_of_a_macro_that_cannot_be_worked_out_leaves_the_flash_out() {
+    let deep = "(".repeat(100);
+    for expr in ["1/0", "1+", "abc", deep.as_str()] {
+        let g = read(&format!(
+            "%AMBAD*\n1,1,{expr},0,0*%\n%ADD10BAD*%\nD10*\nX0Y0D03*\n"
+        ));
+        assert_eq!((g.apertures.len(), g.skipped), (0, 1), "{expr}");
+    }
+}
+
+#[test]
+fn drawn_lines_are_openings_only_when_they_are_asked_for() {
+    let body = format!("{HEAD}%ADD10C,0.5*%\n%ADD11R,1X1*%\nD10*\nX0Y0D02*\nX2000000Y0D01*\nD11*\nX4000000Y0D01*\nM02*\n");
+    let plain = parse(&body, 0.12).unwrap();
+    assert_eq!((plain.apertures.len(), plain.drawn), (0, 2));
+    let g = parse_with(&body, 0.12, Options { strokes: true }).unwrap();
+    // only the line of the round aperture
+    assert_eq!((g.apertures.len(), g.drawn), (1, 1));
+    assert_eq!(g.shapes[0].form, Form::Stroke);
+    let a = &g.apertures[0];
+    assert!(close(a.x, 1.0) && close(a.w, 2.5) && close(a.h, 0.5));
+    assert!(close(
+        g.shapes[0].area_mm2,
+        1.0 + std::f64::consts::PI / 16.0
+    ));
+}
+
+#[test]
+fn the_arcs_of_a_single_quadrant_region_find_their_centre() {
+    // a quarter of a disc of radius 1 around the origin, drawn anticlockwise from (1,0) to (0,1) with offsets that have no sign
+    let g = read("G74*\nG36*\nX0Y0D02*\nG01*\nX1000000Y0D01*\nG03*\nX0Y1000000I1000000J0D01*\nG01*\nX0Y0D01*\nG37*\n");
+    assert!(
+        (g.shapes[0].area_mm2 - std::f64::consts::PI / 4.0).abs() < 0.01,
+        "{}",
+        g.shapes[0].area_mm2
+    );
+    let e = parse(
+        &format!("{HEAD}G74*\nG36*\nX0Y0D02*\nG03*\nX5000000Y0I1000000J0D01*\nG37*\n"),
+        0.12,
+    )
+    .unwrap_err();
+    assert!(e.to_string().contains("centre"), "{e}");
 }

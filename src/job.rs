@@ -25,7 +25,7 @@ use crate::planner::AdvancedPlan;
 use crate::recipe::{Params, Recipe, Step};
 use crate::rotation::glob_match;
 use crate::sim::{BacklashStats, SimActuator, SimCamera, SimFeeder, SimMachine, SimOp, SimVacuum};
-use crate::vision::VisionConfig;
+use crate::vision::{Profiles, VisionConfig};
 use serde_json::{json, Value};
 use std::collections::{BTreeMap, HashMap};
 
@@ -304,6 +304,8 @@ pub struct Stats {
 
 #[derive(Debug, Clone)]
 pub struct Job {
+    /// The settings of the look for a package or a part, when a table of them was given.
+    vision_profiles: Option<Profiles>,
     plan: AdvancedPlan,
     feeders: Vec<FeederSpec>,
     cfg: MachineConfig,
@@ -465,6 +467,7 @@ impl Job {
         let corrections = vec![None; cfg.nozzles];
         let held_from = vec![None; cfg.nozzles];
         Ok(Job {
+            vision_profiles: None,
             plan,
             windows: vec![Vec::new(); feeders.len()],
             taken: vec![0; feeders.len()],
@@ -631,6 +634,11 @@ impl Job {
     /// The settings of the vision pipeline for the simulated camera. They count only when the configuration says `vision = pipeline`; otherwise the camera reports its offset directly.
     pub fn set_vision(&mut self, settings: VisionConfig) {
         self.camera.set_vision(settings);
+    }
+
+    /// Each look is then made with the settings of the part that is looked at (the package and the value of its feeder). Like `set_vision`, it counts only with `vision = pipeline`.
+    pub fn set_vision_profiles(&mut self, profiles: Profiles) {
+        self.vision_profiles = Some(profiles);
     }
 
     /// Takes the offsets of the placement that were learned, `(package, dx, dy)`, out of the places: the head goes to the place of a part less the offset of its package. A package with no
@@ -1325,6 +1333,11 @@ impl Job {
 
     /// One look of the camera at the part on `nozzle`, which came from the feeder `f`: the reading, or the error of a look that gave none (counted for the feeder).
     fn look_once(&mut self, nozzle: usize, f: usize) -> Result<Offset, PnpError> {
+        if let Some(profiles) = &self.vision_profiles {
+            let part = &self.feeders[f].base;
+            self.camera
+                .set_vision(profiles.for_part(&part.package, &part.value));
+        }
         match self.camera.measure(nozzle) {
             Ok(o) => Ok(o),
             Err(e) if e.code == Code::SimFault => {

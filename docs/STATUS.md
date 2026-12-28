@@ -28,6 +28,8 @@ The job of the driver takes each part at the angle it lies at in its feeder, app
 
 The official state of each capability is in `REQUIREMENTS.md`. The register has 241 requirements: 190 implemented, 50 prototype, 1 planned and 0 validated. By progress: 190 done, 50 partial, 0 pending and 1 blocked. This page never states a state that `REQUIREMENTS.md` does not.
 
+Made-up pictures and tables only: `vision-test --loose` says which parts of a picture of loose parts can be picked, `--vision-profiles` gives each package and part its own settings of the look, `place-learn --feeders` with `--pick-offsets` moves the pick of a feeder (off by default; not in the job of the driver), a tray may leave cells out (`skip`), `test-board-gen` writes a board of fine-pitch chips or a panel of two designs in two variants, and `gerber-paste` reads polygons, macros of one shape, single quadrant arcs and, with `--strokes`, drawn lines. None of it has met a real camera, feeder, board or stencil.
+
 ## Open questions
 
 * Whether a live camera will be a layer of this program or only of the vision program; today the camera is a model.

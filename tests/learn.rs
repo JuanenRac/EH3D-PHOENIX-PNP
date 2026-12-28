@@ -803,3 +803,22 @@ fn simulate_takes_the_learned_offsets_only_when_they_are_allowed_and_valid() {
     );
     let _ = std::fs::remove_dir_all(&dir);
 }
+
+#[test]
+fn the_offsets_of_the_pick_are_kept_apart_from_the_ones_of_the_place() {
+    use eh3d_phoenix_pnp::learn::{parse_pick_readings, LearnSettings, Learned};
+    let readings =
+        parse_pick_readings("feeder,dx_mm,dy_mm\nF1,0.2,-0.1\nF1,0.2,-0.1\nF1,0.2,-0.1\n").unwrap();
+    let mut learned = Learned::new();
+    let settings = LearnSettings {
+        cap_mm: 0.5,
+        outlier_k: 3.0,
+        min_readings: 3,
+        memory: 50,
+    };
+    learned.learn(&readings, &settings, false).unwrap();
+    let text = learned.to_pick_text();
+    assert_eq!(Learned::parse_picks(&text).unwrap(), learned);
+    assert!(Learned::parse(&text).is_err());
+    assert!(Learned::parse_picks(&learned.to_text()).is_err());
+}

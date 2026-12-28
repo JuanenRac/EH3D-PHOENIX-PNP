@@ -127,6 +127,11 @@ pub fn parse_readings(text: &str) -> Result<Vec<Reading>, PnpError> {
     Ok(out)
 }
 
+/// Reads readings of the pick: the columns `feeder,dx_mm,dy_mm`, how far from the axis of the nozzle the camera saw the part after it was taken. The same limits as `parse_readings`.
+pub fn parse_pick_readings(text: &str) -> Result<Vec<Reading>, PnpError> {
+    parse_readings(text)
+}
+
 /// How the learning is done.
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub struct LearnSettings {
@@ -413,6 +418,15 @@ impl Learned {
 
     /// The file: the offsets as JSON with the check number.
     pub fn to_text(&self) -> String {
+        self.text_of("place-offsets")
+    }
+
+    /// The same for the offsets of the pick, whose names are feeders. The kind keeps the two files from being taken for each other.
+    pub fn to_pick_text(&self) -> String {
+        self.text_of("pick-offsets")
+    }
+
+    fn text_of(&self, kind: &str) -> String {
         let rows: Vec<Value> = self
             .rows
             .iter()
@@ -422,7 +436,7 @@ impl Learned {
             .collect();
         let doc = json!({
             "schema_version": SCHEMA_VERSION,
-            "kind": "place-offsets",
+            "kind": kind,
             "packages": rows,
             "check": self.check()
         });
@@ -432,6 +446,15 @@ impl Learned {
     /// Reads the file back. One that is not JSON, is of another kind or a newer version, has a package twice, a number that is not finite or beyond `MAX_READING_MM`, or a check number that
     /// does not match the rows is refused with its reason, and so is one that is too big.
     pub fn parse(text: &str) -> Result<Learned, PnpError> {
+        Learned::parse_kind(text, "place-offsets")
+    }
+
+    /// Reads back a file of offsets of the pick (`to_pick_text`), with the same checks.
+    pub fn parse_picks(text: &str) -> Result<Learned, PnpError> {
+        Learned::parse_kind(text, "pick-offsets")
+    }
+
+    fn parse_kind(text: &str, kind: &str) -> Result<Learned, PnpError> {
         if text.len() > 4 * 1024 * 1024 {
             return Err(bad("the file of the learned offsets is bigger than 4 MiB"));
         }
@@ -449,10 +472,10 @@ impl Learned {
             }
             _ => return Err(bad("schema_version of the learned offsets is not 1")),
         }
-        if v.get("kind").and_then(Value::as_str) != Some("place-offsets") {
-            return Err(bad(
-                "this is not a file of learned offsets (kind is not place-offsets)",
-            ));
+        if v.get("kind").and_then(Value::as_str) != Some(kind) {
+            return Err(bad(format!(
+                "this is not a file of learned offsets (kind is not {kind})"
+            )));
         }
         let packages = v
             .get("packages")

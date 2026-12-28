@@ -15,7 +15,7 @@ use crate::cmd_nodes::fail;
 use crate::cmd_tools::language_and_config;
 use crate::commands::read_text;
 use eh3d_phoenix_pnp::assist::{self, Answer, Assist, Order};
-use eh3d_phoenix_pnp::error::Lang;
+use eh3d_phoenix_pnp::error::{Code, Lang, PnpError};
 use eh3d_phoenix_pnp::feeders::from_csv as feeders_csv;
 use eh3d_phoenix_pnp::lookmove::{self, Params, Sim};
 use eh3d_phoenix_pnp::msg8::{num as show, say};
@@ -451,7 +451,8 @@ pub fn vacuum_calibrate(mut args: Vec<String>) -> Result<(), String> {
     }
 }
 
-/// `test-board-gen KIND PARTS_OUT FEEDERS_OUT [--seed S] [--count N] [--pitch MM]`: the tables of a board made up from a seed (`grid`, `mixed` or `dense`).
+/// `test-board-gen KIND PARTS_OUT FEEDERS_OUT [--seed S] [--count N] [--pitch MM] [--panel SPEC_OUT --parts-b FILE]`: the tables of a board made up from a seed (`grid`, `mixed`, `dense` or
+/// `fine`). With `--panel` it also makes a second design (`--parts-b`) and the composition of a panel of two units of each, in the variants `full` and `lite`, with feeders for all four.
 pub fn test_board_gen(mut args: Vec<String>) -> Result<(), String> {
     let (lang, cfg) = language_and_config(&mut args)?;
     let seed = match flag(&mut args, "--seed")? {
@@ -466,6 +467,8 @@ pub fn test_board_gen(mut args: Vec<String>) -> Result<(), String> {
         Some(v) => num(&v, "--pitch")?,
         None => cfg.testboard_pitch_mm,
     };
+    let panel_out = flag(&mut args, "--panel")?;
+    let parts_b = flag(&mut args, "--parts-b")?;
     let dry = switch(&mut args, "--print");
     finish(&args, 3)?;
     if args.len() < 3 && !dry {
@@ -474,13 +477,53 @@ pub fn test_board_gen(mut args: Vec<String>) -> Result<(), String> {
         );
     }
     let kind = Kind::parse(args.first().ok_or("test-board-gen needs the kind")?)
-        .ok_or("the kind is grid, mixed or dense")?;
-    let board = testboard::make(&Spec {
+        .ok_or("the kind is grid, mixed, dense or fine")?;
+    let spec = Spec {
         kind,
         seed,
         count,
         pitch_mm: pitch,
-    })?;
+    };
+    if panel_out.is_some() || parts_b.is_some() {
+        let (Some(panel_out), Some(parts_b)) = (&panel_out, &parts_b) else {
+            return Err("--panel and --parts-b go together".into());
+        };
+        if dry {
+            return Err("--print does not write a panel".into());
+        }
+        // the composition names the tables by their names, so they have to lie beside it
+        let folder = std::path::Path::new(panel_out).parent();
+        let name = |file: &str| {
+            let path = std::path::Path::new(file);
+            (path.parent() == folder)
+                .then(|| path.file_name().and_then(|n| n.to_str()))
+                .flatten()
+                .map(str::to_string)
+                .ok_or_else(|| format!("{file} has to be in the folder of {panel_out}"))
+        };
+        let made = testboard::panel(&spec, &name(&args[1])?, &name(parts_b)?)?;
+        let files = [args[1].as_str(), parts_b, &args[2], panel_out];
+        if let Some(there) = files.iter().find(|f| std::path::Path::new(f).exists()) {
+            return Err(PnpError::new(Code::ReportExists, *there).localized(lang));
+        }
+        let texts = [
+            &made.first.parts_csv,
+            &made.second.parts_csv,
+            &made.feeders_csv,
+            &made.composition,
+        ];
+        for (text, file) in texts.iter().zip(files) {
+            deliver(text, Some(file), &[], lang)?;
+        }
+        println!(
+            "{} panel: 2 designs of {} and {} parts, 4 units in the variants full and lite",
+            kind.name(),
+            made.first.parts,
+            made.second.parts
+        );
+        return Ok(());
+    }
+    let board = testboard::make(&spec)?;
     if dry {
         print!("{}{}", board.parts_csv, board.feeders_csv);
     } else {
