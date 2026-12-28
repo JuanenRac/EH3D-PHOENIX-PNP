@@ -50,6 +50,8 @@ pub struct UiSettings {
     pub dock: String,
     /// The lines of the limits of the panel «Attachments» (`attachments.max_mb`, `viewer.max_*_mb`), kept as they were written.
     pub panel: String,
+    /// The lines of the keys the person changed (`key.<name of the entry> = <shortcut>`), kept as they were written.
+    pub keys: String,
     /// The seconds a command of the panels of the driver and the assistants may run before it is stopped.
     pub command_timeout_s: u16,
     /// Whether a window that was left far outside the screen is brought back when the program starts (`keep_window_on_screen`, on by default).
@@ -135,6 +137,7 @@ impl Default for UiSettings {
             col_widths: BTreeMap::new(),
             dock: String::new(),
             panel: String::new(),
+            keys: String::new(),
             command_timeout_s: DEFAULT_COMMAND_SECONDS,
             keep_window_on_screen: true,
             global_stop_key: false,
@@ -186,6 +189,13 @@ impl UiSettings {
                 if s.dock.len() + t.len() < MAX_DOCK_BYTES && !t.chars().any(char::is_control) {
                     s.dock.push_str(t);
                     s.dock.push('\n');
+                }
+                continue;
+            }
+            if t.starts_with(super::userkeys::PREFIX) {
+                if s.keys.len() + t.len() < MAX_PANEL_BYTES && !t.chars().any(char::is_control) {
+                    s.keys.push_str(t);
+                    s.keys.push('\n');
                 }
                 continue;
             }
@@ -296,7 +306,7 @@ impl UiSettings {
             widths.push_str(&format!("col_{k} = {w}\n"));
         }
         format!(
-            "# EH3D-PHOENIX-PNP window settings\nlanguage = {}\ntheme = {}\nlayer_parts = {}\nlayer_feeders = {}\nlayer_path = {}\nlayer_polarity = {}\nout_dir = {}\nguide_seen = {}\nbrowse_dir = {}\ncommand_timeout_s = {}\nkeep_window_on_screen = {}\nglobal_stop_key = {}\n{widths}{}{}",
+            "# EH3D-PHOENIX-PNP window settings\nlanguage = {}\ntheme = {}\nlayer_parts = {}\nlayer_feeders = {}\nlayer_path = {}\nlayer_polarity = {}\nout_dir = {}\nguide_seen = {}\nbrowse_dir = {}\ncommand_timeout_s = {}\nkeep_window_on_screen = {}\nglobal_stop_key = {}\n{widths}{}{}{}",
             self.lang.code(),
             self.theme.key(),
             word(self.layers.parts),
@@ -311,6 +321,7 @@ impl UiSettings {
             word(self.global_stop_key),
             self.dock,
             self.panel,
+            self.keys,
         )
     }
 }
@@ -361,6 +372,17 @@ pub fn load() -> UiSettings {
         .unwrap_or_default()
 }
 
+/// `s` with the lines a person writes by hand (the keys and the limits of the attachments) as the file holds them now: the program never changes those lines, so what was edited while
+/// the window was open is not written over.
+pub fn keep_hand_lines(s: &UiSettings, on_disk: &str) -> UiSettings {
+    let disk = UiSettings::parse(on_disk);
+    UiSettings {
+        keys: disk.keys,
+        panel: disk.panel,
+        ..s.clone()
+    }
+}
+
 /// Writes the settings; a failure is not an error of the program (the window works without them).
 pub fn save(s: &UiSettings) -> bool {
     let Some(path) = env_path() else {
@@ -372,7 +394,11 @@ pub fn save(s: &UiSettings) -> bool {
         }
     }
     let tmp = path.with_extension("tmp");
-    std::fs::write(&tmp, s.to_text())
+    let text = match std::fs::read_to_string(&path) {
+        Ok(on_disk) => keep_hand_lines(s, &on_disk).to_text(),
+        Err(_) => s.to_text(),
+    };
+    std::fs::write(&tmp, text)
         .and_then(|()| std::fs::rename(&tmp, &path))
         .is_ok()
 }
