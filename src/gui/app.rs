@@ -15,6 +15,7 @@ use super::jobtab::JobFilter;
 use super::jog::JogPanel;
 use super::log::{Level, Log};
 use super::nodeview::Bench;
+use super::outside;
 use super::problems::{self, Fix, Problem};
 use super::queuetab::QueueTab;
 use super::samples::SampleFile;
@@ -243,6 +244,8 @@ pub struct AppState {
     /// The tool that is running on a thread of its own and what it gives back.
     tool_job: Option<(Tool, Receiver<Toolbox>)>,
     queue_job: Option<QueueJob>,
+    /// The output files this window has written, to notice that one was changed outside.
+    seen: outside::Seen,
 }
 
 impl AppState {
@@ -293,6 +296,7 @@ impl AppState {
             stop_told: None,
             tool_job: None,
             queue_job: None,
+            seen: outside::Seen::default(),
         }
     }
 
@@ -1540,6 +1544,20 @@ impl AppState {
                 ));
             }
         }
+        // a file that was written before and that another program saved since is not written over without a second save
+        let changed: Vec<&str> = files
+            .iter()
+            .map(|(name, _)| *name)
+            .filter(|name| self.seen.changed(&dir.join(name)))
+            .collect();
+        if !changed.is_empty() {
+            for name in &changed {
+                self.seen.remember(&dir.join(name));
+            }
+            let said = outside::refusal(&changed.join(", "), self.ui.lang);
+            self.log.warn(said.clone());
+            return Err(said);
+        }
         for (name, text) in &files {
             let target = dir.join(name);
             let tmp = dir.join(format!("{name}.tmp"));
@@ -1549,6 +1567,7 @@ impl AppState {
                     let _ = std::fs::remove_file(&tmp);
                     format!("{name}: {e}")
                 })?;
+            self.seen.remember(&target);
         }
         self.log.info(format!(
             "{}: {}",

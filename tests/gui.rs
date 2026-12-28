@@ -13,17 +13,19 @@ use eh3d_phoenix_pnp::feeding::{self, FeederKind, TrayFill};
 use eh3d_phoenix_pnp::fiducial::FitMode;
 use eh3d_phoenix_pnp::gui::app::{AppState, FidEdit, Tab};
 use eh3d_phoenix_pnp::gui::browse::{self, Browser, Purpose};
+use eh3d_phoenix_pnp::gui::docking;
 use eh3d_phoenix_pnp::gui::log::{diagnostics, Level, Log, MAX_LINES};
 use eh3d_phoenix_pnp::gui::problems::{self, Fix};
 use eh3d_phoenix_pnp::gui::samples;
 use eh3d_phoenix_pnp::gui::session::{Next, Session};
-use eh3d_phoenix_pnp::gui::settings::{settings_path, Layers, UiSettings};
+use eh3d_phoenix_pnp::gui::settings::{keep_hand_lines, settings_path, Layers, UiSettings};
 use eh3d_phoenix_pnp::gui::tables::{
     board_rows, feeder_rows, fiducial_rows, kind_rows, mark_state, natural_cmp, package_rows,
     part_rows, plan_rows, sort_parts, CellEdit, MarkState, PartColumn, Selection, SortState,
 };
 use eh3d_phoenix_pnp::gui::texts::{table, tr, Text};
 use eh3d_phoenix_pnp::gui::theme::ThemeId;
+use eh3d_phoenix_pnp::gui::userkeys;
 use eh3d_phoenix_pnp::gui::view::{
     outline, package_size, polarity_mark, Bounds, Scene, Transform, Viewport,
 };
@@ -763,6 +765,7 @@ fn the_settings_are_written_and_read_back() {
         dock: "dock.version = 1\ndock.current = 1\n".to_string(),
         command_timeout_s: 90,
         panel: "attachments.max_mb = 8\n".to_string(),
+        keys: "key.tools.plan = Ctrl+F5\n".to_string(),
         keep_window_on_screen: false,
         global_stop_key: true,
     };
@@ -2037,4 +2040,101 @@ fn the_jog_keys_move_the_head_in_steps() {
     .unwrap();
     assert!(p.move_line(&out, 1000.0).is_err());
     assert!(target_after((0.0, 0.0, 0.0), Jog::Step(1.0)).is_none());
+}
+
+fn menu_key<A>(items: &[eh3d_dock::menu::Item<A>], id: &str) -> Option<String> {
+    use eh3d_dock::menu::Item;
+    items.iter().find_map(|item| match item {
+        Item::Entry(e) if e.id == id => e.shortcut.as_ref().map(ToString::to_string),
+        Item::Submenu(m) => menu_key(&m.items, id),
+        _ => None,
+    })
+}
+
+#[test]
+fn the_keys_of_the_entries_can_be_changed_and_a_line_that_clashes_is_refused() {
+    let frame = userkeys::frame_keys("");
+    let key = |bar: &eh3d_dock::menu::MenuBar<docking::Cmd>, id: &str| {
+        bar.menus.iter().find_map(|m| menu_key(&m.items, id))
+    };
+    // two entries may swap their keys, a key may be taken away and the last line of an entry counts
+    let mut bar = docking::menu_bar();
+    let text = "key.tools.plan = F6\nkey.tools.start = F5\nkey.tools.pause = none\n\
+                key.tools.step = Ctrl+K\nkey.tools.step = Ctrl+L\n";
+    assert!(userkeys::apply(&mut bar, text, &frame).is_empty());
+    assert_eq!(key(&bar, "tools.plan").as_deref(), Some("F6"));
+    assert_eq!(key(&bar, "tools.start").as_deref(), Some("F5"));
+    assert_eq!(key(&bar, "tools.pause"), None);
+    assert_eq!(key(&bar, "tools.step").as_deref(), Some("Ctrl+L"));
+    // what would break something is refused and the usual key stays
+    let mut bar = docking::menu_bar();
+    let text = "key.tools.plan = F6\nkey.tools.start = Ctrl+M\nkey.tools.pause = P\n\
+                key.tools.step = Ctrl+Left\nkey.tools.reset = Banana\nkey.nothing = Ctrl+K\n";
+    let why: Vec<userkeys::Why> = userkeys::apply(&mut bar, text, &frame)
+        .iter()
+        .map(|r| r.why)
+        .collect();
+    assert_eq!(why.len(), 6, "{why:?}");
+    for expected in [
+        userkeys::Why::Alone,
+        userkeys::Why::Reserved,
+        userkeys::Why::Unreadable,
+        userkeys::Why::Unknown,
+        userkeys::Why::Taken,
+    ] {
+        assert!(why.contains(&expected), "{expected:?}");
+    }
+    assert_eq!(key(&bar, "tools.plan").as_deref(), Some("F5"));
+    assert_eq!(key(&bar, "tools.start").as_deref(), Some("F6"));
+    assert_eq!(key(&bar, "tools.pause").as_deref(), Some("F7"));
+    // the log says it in the language of the window
+    let refused = userkeys::Refused {
+        line: "key.x = P".to_string(),
+        why: userkeys::Why::Alone,
+    };
+    let mut said: Vec<String> = ["en", "es", "it", "de", "fr", "pt", "zh", "ja"]
+        .iter()
+        .map(|c| userkeys::message(&refused, c))
+        .collect();
+    assert!(said.iter().all(|s| s.contains("key.x = P")));
+    said.sort();
+    said.dedup();
+    assert_eq!(said.len(), 8);
+}
+
+#[test]
+fn the_lines_written_by_hand_in_the_settings_are_not_written_over() {
+    let mine = UiSettings {
+        guide_seen: true,
+        keys: "key.tools.plan = F9\n".to_string(),
+        ..UiSettings::default()
+    };
+    let on_disk = "key.tools.plan = Ctrl+F5\nattachments.max_mb = 8\nguide_seen = no\n";
+    let kept = keep_hand_lines(&mine, on_disk);
+    assert_eq!(kept.keys, "key.tools.plan = Ctrl+F5\n");
+    assert_eq!(kept.panel, "attachments.max_mb = 8\n");
+    assert!(kept.guide_seen, "the rest is what the window holds");
+}
+
+#[test]
+fn a_report_that_was_changed_outside_is_not_written_over_without_a_second_save() {
+    let dir = temp_dir("outside");
+    let mut a = AppState::new(UiSettings::default());
+    a.load_sample(&samples::mini());
+    a.ui.out_dir = dir.to_string_lossy().into_owned();
+    a.save_outputs().unwrap();
+    a.save_outputs().unwrap();
+    std::fs::write(dir.join("report.txt"), "my notes").unwrap();
+    let said = a.save_outputs().unwrap_err();
+    assert!(said.contains("report.txt"), "{said}");
+    assert_eq!(
+        std::fs::read_to_string(dir.join("report.txt")).unwrap(),
+        "my notes"
+    );
+    a.save_outputs().unwrap();
+    assert_ne!(
+        std::fs::read_to_string(dir.join("report.txt")).unwrap(),
+        "my notes"
+    );
+    let _ = std::fs::remove_dir_all(&dir);
 }

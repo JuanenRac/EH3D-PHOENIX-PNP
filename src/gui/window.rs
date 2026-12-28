@@ -31,6 +31,7 @@ use super::tables::{
 use super::texts::{tr, Text};
 use super::theme::{Palette, Rgb, ThemeId};
 use super::toolbox::{self, Tool};
+use super::userkeys;
 use super::view::{Bounds, Point, Transform};
 use super::wizard::Step;
 use super::workspace::FileKind;
@@ -4385,7 +4386,13 @@ impl PnpWindow {
         PnpWindow::from_app(PnpApp::new(ui, paths))
     }
 
-    fn from_app(app: PnpApp) -> PnpWindow {
+    fn from_app(mut app: PnpApp) -> PnpWindow {
+        let mut bar = docking::menu_bar();
+        let frame = userkeys::frame_keys(&app.s.ui.dock);
+        for refused in userkeys::apply(&mut bar, &app.s.ui.keys, &frame) {
+            let said = userkeys::message(&refused, app.s.ui.lang.code());
+            app.s.log.warn(said);
+        }
         let seen_tab = app.s.tab;
         let saved_layout = app.s.ui.dock.clone();
         let shared = Rc::new(RefCell::new(app));
@@ -4413,7 +4420,7 @@ impl PnpWindow {
         PnpWindow {
             app: shared,
             dock,
-            bar: docking::menu_bar(),
+            bar,
             seen_tab,
             seen_workspace,
             window_checked: false,
