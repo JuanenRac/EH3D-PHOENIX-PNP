@@ -6,6 +6,10 @@ All notable changes to this project are documented here.
 
 ### Added
 
+- **Strips and trays in the job of the driver (`driver_moving_feeders`, off by default):** `driver-run` and `toolpath-hash` take parts from strip and tray feeders and pick each one at its own place. Tried on the simulated controller only. Test in `tests/toolpath.rs`.
+- **Using another feeder once when a pick stops a job:** a new choice of the person in the window, in eight languages, takes the part from another feeder of the same kind and leaves the first one on. It is counted in the work report. Tests in `tests/report.rs`.
+- **The check by places for a head that picks in batches:** with `z_check_uses_positions` the path of every nozzle that carries a part is followed at its own offset, and a head with several nozzles no longer keeps the careful way (without `batch_pick` one part is carried at a time). Simulated only. Test in `tests/batchpick.rs`.
+- **`feeder-return` takes parts back into trays and strips:** a tray fills the cells emptied last, a strip moves its next place back.
 - **Orders to the nodes from the command line (`node-order`, `node-job`; off by default):** one order, or the orders of a whole job, to a head node and a feeder node named by `node_head_address` and `node_feeder_address`, asked on a second link while an order is waited for, and stopped by a line on the input. What moves needs `node_orders = on` and `--confirm`; no axis is moved. Tried against nodes on a computer only; no real node has answered. Tests in `tests/nodeorder.rs`.
 - **Picking in batches with a head of several nozzles (`batch_pick`, off by default):** the parts of a batch are picked, the nozzles turned and then placed. It needs a valve for each nozzle (`nozzle_valve`), no blow-off and a `safe_stop` that switches them off, and a head where only the selected nozzle goes down. Tried on the simulated controller only. Tests in `tests/batchpick.rs`.
 - **A test that a job of three nozzles saved while two hold a part resumes as the one that never stopped.**

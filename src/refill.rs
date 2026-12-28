@@ -14,6 +14,7 @@ use crate::deplete::{csv_cell, place};
 use crate::error::{Code, PnpError};
 use crate::feeding::{from_csv, FeederKind};
 use crate::parts::{detect_delimiter, read_records};
+use crate::units::rotate_xy;
 use std::collections::BTreeSet;
 
 /// The most rows of a table of refills.
@@ -209,12 +210,15 @@ pub struct Returned {
     pub id: String,
     pub before: u32,
     pub after: u32,
+    /// For a strip, the next place before and after: it goes back along the strip by one pitch for each part.
+    pub moved: Option<((f64, f64), (f64, f64))>,
     /// The table of feeders with the new count.
     pub csv: String,
 }
 
-/// The table of feeders with `parts` given back to the feeder `id`: a part that was taken and not placed returns to its reel and the count keeps being right. Only a tape, a tube or a bulk
-/// feeder takes parts back, because each of them picks at one place; the next place of a strip or of a tray follows its count, and this does not move it.
+/// The table of feeders with `parts` given back to the feeder `id`: a part that was taken and not placed goes back where it was and the count keeps being right. A tape, a tube or a bulk
+/// feeder only counts it. A tray takes it back in the cell that was emptied last (the count moves the next cell back, so a tray never holds more than its cells). A strip moves its next
+/// place back one pitch for each part; the parts are taken to go back to the places they came out of.
 pub fn give_back(feeders_text: &str, id: &str, parts: u32) -> Result<Returned, PnpError> {
     if !(1..=MAX_COUNT).contains(&parts) {
         return Err(bad(format!(
@@ -236,26 +240,45 @@ pub fn give_back(feeders_text: &str, id: &str, parts: u32) -> Result<Returned, P
         )));
     };
     let spec = &specs[i];
-    if !matches!(
-        spec.kind,
-        FeederKind::Tape | FeederKind::Tube | FeederKind::Bulk
-    ) {
-        return Err(bad(format!(
-            "the feeder {id} is a {}: only a tape, a tube or a bulk feeder takes a part back",
-            spec.kind.name()
-        )));
-    }
     let before = spec.base.count;
     let Some(after) = before.checked_add(parts).filter(|n| *n <= MAX_COUNT) else {
         return Err(bad(format!(
             "the feeder {id} would hold more than {MAX_COUNT} parts"
         )));
     };
+    let mut moved = None;
+    match spec.kind {
+        FeederKind::Tray { cols, rows, .. } if after > cols.saturating_mul(rows) => {
+            return Err(bad(format!(
+                "the feeder {id} is a tray of {} cells and would hold {after} parts",
+                cols.saturating_mul(rows)
+            )));
+        }
+        FeederKind::Strip { pitch, rotation } => {
+            let (dx, dy) = rotate_xy(pitch * f64::from(parts), 0.0, rotation);
+            let from = (spec.base.x, spec.base.y);
+            let to = (from.0 - dx, from.1 - dy);
+            if !(to.0.abs() <= MAX_PLACE_MM && to.1.abs() <= MAX_PLACE_MM) {
+                return Err(bad(format!(
+                    "the next place of the strip {id} would leave the limits of a feeder"
+                )));
+            }
+            let column = |name: &str| header.iter().position(|h| h == name);
+            let (Some(cx), Some(cy)) = (column("x"), column("y")) else {
+                return Err(bad("the table of feeders has no columns x and y"));
+            };
+            records[i + 1][cx] = place(to.0);
+            records[i + 1][cy] = place(to.1);
+            moved = Some((from, to));
+        }
+        _ => {}
+    }
     records[i + 1][c_count] = after.to_string();
     Ok(Returned {
         id: id.to_string(),
         before,
         after,
+        moved,
         csv: written(&records, delim),
     })
 }

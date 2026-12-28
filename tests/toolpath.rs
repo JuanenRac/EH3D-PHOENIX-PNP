@@ -732,16 +732,23 @@ fn the_places_are_not_used_when_the_size_of_the_bodies_is_not_in_the_tables() {
 }
 
 #[test]
-fn the_places_are_not_used_for_a_head_with_two_nozzles() {
+fn a_head_with_two_nozzles_uses_the_places_and_follows_every_nozzle_when_it_picks_in_batches() {
     let table = "package,height_mm,body_long_mm,body_short_mm\nPA,5,2,1\nPB,5,2,1\n";
-    let two = marlin_text().replace("nozzles = 1", "nozzles = 2");
-    assert!(two.contains("nozzles = 2"));
-    let o = two_tall_parts(
-        "far_two_nozzles",
-        "z_check_uses_positions = yes\n",
-        table,
-        &two,
+    let settings = "z_check_uses_positions = yes\n";
+    // one part is carried at a time, so the path of that part is the only one that counts
+    let one = tall_profile().replace("nozzles = 1", "nozzles = 2\nnozzle_select = T{index}");
+    assert!(one.contains("nozzles = 2"));
+    let o = two_tall_parts("far_two_nozzles", settings, table, &one);
+    assert_eq!(o.status.code(), Some(0), "{}", out(&o));
+    // with batch_pick the second part is held while the head goes to put the first one down, and then passes over it
+    let base = one
+        .replace("release = blow", "release = none")
+        .replace("interlock = blow | off | xy", "")
+        .replace("batch_pick = no", "");
+    let batches = format!(
+        "{base}\nactuator = v1 | M42 P7 S255 | M42 P7 S0\nactuator = v2 | M42 P8 S255 | M42 P8 S0\nnozzle_valve = 1 | v1\nnozzle_valve = 2 | v2\nsafe_stop = M42 P7 S0\nsafe_stop = M42 P8 S0\nbatch_pick = yes\n"
     );
+    let o = two_tall_parts("far_batches", settings, table, &batches);
     assert_eq!(o.status.code(), Some(1), "{}", out(&o));
     assert!(String::from_utf8_lossy(&o.stderr).contains("PHOENIX-PNP-062"));
 }
@@ -2038,4 +2045,51 @@ fn a_tip_that_hangs_lower_takes_room_off_the_height_of_travel_and_a_shorter_one_
         .unwrap_err()
         .to_string();
     assert!(e.contains("PHOENIX-PNP-062"), "{e}");
+}
+
+#[test]
+fn strips_and_trays_are_taken_only_when_asked_and_each_part_at_its_own_place() {
+    let table = "id,value,package,x,y,count,kind,cols,rows,pitch_x,pitch_y,pitch\n\
+F1,10k,R_0603,-40,10,100,strip,,,,,4\n\
+F2,100n,C_0603,-20,20,2,tray,2,1,5,5,\n\
+F3,MCU,QFN-32,-20,40,10,tape,,,,,\n\
+F4,LED,LED_0603,-20,50,50,tape,,,,,\n";
+    // off by default: the refusal of before
+    let (o, work) = job_with_feeders("toolpath-hash", table, &[]);
+    assert_eq!(o.status.code(), Some(1), "{}", out(&o));
+    assert!(String::from_utf8_lossy(&o.stderr).contains("tape, tube and bulk feeders only"));
+    let _ = std::fs::remove_dir_all(&work);
+
+    let dir = temp("moving");
+    let cfg = dir.join("machine.cfg");
+    std::fs::write(&cfg, "driver_moving_feeders = yes\n").unwrap();
+    let script = dir.join("lines.gcode");
+    let (o, work) = job_with_feeders(
+        "toolpath-hash",
+        table,
+        &["--config", p(&cfg), "--script-out", p(&script)],
+    );
+    assert_eq!(
+        o.status.code(),
+        Some(0),
+        "{}",
+        String::from_utf8_lossy(&o.stderr)
+    );
+    let lines = std::fs::read_to_string(&script).unwrap();
+    // three resistors along the strip and two capacitors in the two cells of the tray, once each
+    for place in [
+        "X-40.000 Y10.000",
+        "X-36.000 Y10.000",
+        "X-32.000 Y10.000",
+        "X-20.000 Y20.000",
+        "X-15.000 Y20.000",
+    ] {
+        assert_eq!(
+            lines.lines().filter(|l| l.contains(place)).count(),
+            1,
+            "{place}\n{lines}"
+        );
+    }
+    let _ = std::fs::remove_dir_all(&work);
+    let _ = std::fs::remove_dir_all(&dir);
 }

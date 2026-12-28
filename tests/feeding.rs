@@ -603,12 +603,22 @@ F3,LED,L,5,5,10,low,strip,,,,,2,0,no,,\n";
     same[0].base.count = 101;
     assert_eq!(after, same);
     assert_eq!(give_back(&r.csv, "F1", 4).unwrap().after, 105);
-    // the next place of a strip and of a tray follows the count, so they take nothing back
-    for id in ["F2", "F3"] {
-        let e = give_back(table, id, 1).unwrap_err();
-        assert_eq!(e.code, Code::FeederBadRow, "{id}");
-        assert!(e.detail.contains("takes a part back"), "{}", e.detail);
-    }
+    // a tray takes a part back in the cell that was emptied last, and never more parts than it has cells
+    let tray = give_back(table, "F2", 1).unwrap();
+    assert_eq!((tray.after, tray.moved), (6, None));
+    assert_eq!(from_csv(&tray.csv).unwrap()[1].pick_point(0), (0.0, 0.0));
+    let e = give_back(table, "F2", 2).unwrap_err();
+    assert_eq!(e.code, Code::FeederBadRow);
+    assert!(e.detail.contains("tray of 6 cells"), "{}", e.detail);
+    // a strip moves its next place back one pitch for each part
+    let strip = give_back(table, "F3", 2).unwrap();
+    assert_eq!(strip.moved, Some(((5.0, 5.0), (1.0, 5.0))));
+    let strip = from_csv(&strip.csv).unwrap();
+    assert_eq!(
+        (strip[2].base.count, strip[2].pick_point(0)),
+        (12, (1.0, 5.0))
+    );
+    assert_eq!(strip[2].pick_point(2), before[2].pick_point(0));
     assert!(give_back(table, "F9", 1).is_err());
     assert!(give_back(table, "F1", 0).is_err());
     assert!(give_back(table, "F1", MAX_COUNT).is_err());
@@ -645,6 +655,9 @@ F3,LED,L,5,5,10,low,strip,,,,,2,0,no,,\n";
     assert_eq!(std::fs::read_to_string(&feeders).unwrap(), table);
     assert!(!run(&["F1", "--parts", "many"]).status.success());
     assert!(!run(&[]).status.success());
+    let o = run(&["F3"]);
+    assert!(String::from_utf8_lossy(&o.stdout)
+        .contains("F3: next place of the strip 5.000,5.000 -> 3.000,5.000"));
     let o = run(&["F1", "--lang", "es"]);
     assert!(String::from_utf8_lossy(&o.stdout).contains("(1 devueltas)"));
     let _ = std::fs::remove_dir_all(&dir);

@@ -153,7 +153,7 @@ pub struct WorkReport {
     pub boards: Vec<Group>,
     pub histograms: Vec<Histogram>,
     pub codes: Vec<(Code, u32)>,
-    pub actions: [u32; 4],
+    pub actions: [u32; 5],
     pub put_aside: Vec<(String, String)>,
     pub left_out: Vec<(String, String)>,
     /// The specification sheet of the machine, when the settings give at least one field of it.
@@ -453,6 +453,7 @@ enum K {
     ActSkip,
     ActDefer,
     ActSwitchOff,
+    ActOtherFeeder,
     NoneWord,
     Simulated,
     Range,
@@ -554,6 +555,7 @@ fn word(k: K, lang: Lang) -> &'static str {
         K::ActRetry => ["retry", "reintentar", "wiederholen", "réessayer", "riprovare", "再試行", "重试", "tentar de novo"],
         K::ActSkip => ["skip", "saltar", "auslassen", "ignorer", "saltare", "スキップ", "跳过", "saltar"],
         K::ActDefer => ["defer", "aplazar", "zurückstellen", "mettre de côté", "mettere da parte", "保留", "搁置", "adiar"],
+        K::ActOtherFeeder => ["use another feeder once", "usar otro alimentador una vez", "einmal eine andere Zuführung nehmen", "prendre une fois un autre alimentateur", "usare una volta un altro alimentatore", "一度だけ別のフィーダーを使う", "本次改用其他供料器", "usar outro alimentador uma vez"],
         K::ActSwitchOff => ["switch off the feeder", "apagar el alimentador", "Zuführung abschalten", "éteindre l'alimentateur", "spegnere l'alimentatore", "フィーダーを停止", "关闭供料器", "desligar o alimentador"],
         K::NoneWord => ["none", "ninguno", "keine", "aucun", "nessuno", "なし", "无", "nenhum"],
         K::Simulated => ["Simulated: nothing here was measured on a machine.", "Simulado: nada de esto se midió en una máquina.", "Simuliert: nichts davon wurde an einer Maschine gemessen.", "Simulé : rien de ceci n'a été mesuré sur une machine.", "Simulato: nulla di questo è stato misurato su una macchina.", "シミュレーション: 実機での測定値ではありません。", "模拟结果：这些数据均非在真实机器上测得。", "Simulado: nada disto foi medido numa máquina."],
@@ -991,6 +993,11 @@ impl WorkReport {
             ] {
                 s.pairs.push((word(k, lang).to_string(), n.to_string()));
             }
+            // told only when it was done, as it came after the other four
+            if self.actions[4] > 0 {
+                let k = word(K::ActOtherFeeder, lang).to_string();
+                s.pairs.push((k, self.actions[4].to_string()));
+            }
             out.push(s);
         }
         let mut note = section("");
@@ -1126,6 +1133,9 @@ impl WorkReport {
             "put_aside": self.put_aside.iter().map(|(r, why)| json!({"reference": r, "reason": why})).collect::<Vec<_>>(),
             "left_out": self.left_out.iter().map(|(r, why)| json!({"reference": r, "reason": why})).collect::<Vec<_>>()
         });
+        if self.actions[4] > 0 {
+            doc["actions"]["other_feeder"] = json!(self.actions[4]);
+        }
         if let Some(machine) = &self.machine {
             doc["machine"] = machine.json();
         }
@@ -1189,9 +1199,15 @@ impl WorkReport {
         row("time", "place", format!("{:.3}", self.seconds_place));
         row("time", "travel", format!("{:.3}", self.seconds_travel));
         row("time", "tip_change", format!("{:.3}", self.seconds_tip));
-        for (k, n) in ["retry", "skip", "defer", "switch_off_feeder"]
-            .iter()
-            .zip(self.actions)
+        for (k, n) in [
+            "retry",
+            "skip",
+            "defer",
+            "switch_off_feeder",
+            "other_feeder",
+        ]
+        .iter()
+        .zip(self.actions)
         {
             if n > 0 {
                 row("action", k, n.to_string());
@@ -1401,12 +1417,13 @@ pub fn write_new(path: &str, text: &str) -> Result<(), PnpError> {
 }
 
 /// The names of the actions of the person, for the interface.
-pub fn action_names() -> [&'static str; 4] {
+pub fn action_names() -> [&'static str; 5] {
     [
         Action::Retry.name(),
         Action::Skip.name(),
         Action::Defer.name(),
         Action::SwitchOffFeeder.name(),
+        Action::OtherFeeder.name(),
     ]
 }
 
@@ -1477,6 +1494,7 @@ pub fn words_complete() -> bool {
         ActSkip,
         ActDefer,
         ActSwitchOff,
+        ActOtherFeeder,
         NoneWord,
         Simulated,
         Range,

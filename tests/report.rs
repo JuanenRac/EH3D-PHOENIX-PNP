@@ -267,7 +267,7 @@ fn retry_goes_on_with_the_step_that_failed() {
     assert_eq!(j.run(None).unwrap(), Phase::Finished);
     let r = build(&j, &none());
     assert_eq!((r.placed, r.skipped, r.deferred), (6, 0, 0));
-    assert_eq!(r.actions, [1, 0, 0, 0]);
+    assert_eq!(r.actions, [1, 0, 0, 0, 0]);
     // the part picked again is not a pick at the first attempt: five were, one needed the retry
     assert_eq!((r.first_try, r.retried, r.lost), (5, 1, 0));
 }
@@ -293,7 +293,7 @@ fn skip_leaves_the_part_out_and_the_job_goes_on() {
         "{}",
         r.left_out[0].1
     );
-    assert_eq!(r.actions, [0, 1, 0, 0]);
+    assert_eq!(r.actions, [0, 1, 0, 0, 0]);
     assert_eq!((r.first_try, r.retried, r.lost), (5, 0, 1));
     // the errors: the fault that was made and the pick that stopped the job
     assert_eq!(r.codes, vec![(Code::PickFailed, 1), (Code::SimFault, 1)]);
@@ -318,7 +318,7 @@ fn defer_puts_the_part_aside_with_the_reason_of_the_person() {
         .1
         .starts_with("by the person, after: PHOENIX-PNP-022"));
     let r = build(&j, &none());
-    assert_eq!(r.actions, [0, 0, 1, 0]);
+    assert_eq!(r.actions, [0, 0, 1, 0, 0]);
     assert_eq!(r.put_aside, aside);
 }
 
@@ -356,7 +356,7 @@ fn switching_off_the_feeder_hands_the_parts_to_another_feeder_of_the_kind() {
     // the parts that the other feeder took over are placed from it, not from the feeder that was planned
     assert_eq!(off.placed, 0);
     assert_eq!(r.feeders.iter().map(|x| x.placed).sum::<u32>(), 6);
-    assert_eq!(r.actions, [0, 0, 0, 1]);
+    assert_eq!(r.actions, [0, 0, 0, 1, 0]);
     assert!(j
         .machine()
         .events
@@ -373,7 +373,7 @@ fn an_action_that_does_not_fit_the_job_is_refused_and_changes_nothing() {
     }
     assert_eq!(running.phase(), Phase::Ready);
     assert_eq!(running.stats().skipped, 0);
-    assert_eq!(running.trace().actions, [0; 4]);
+    assert_eq!(running.trace().actions, [0; 5]);
     // once a feeder is off, the job runs again and cannot be asked to switch it off a second time
     let mut j = stopped(TWO_OF_EACH);
     j.act(Action::SwitchOffFeeder).unwrap();
@@ -433,7 +433,7 @@ fn a_state_with_the_decisions_of_the_person_comes_back_with_them() {
     again.restore_state(&saved).unwrap();
     assert_eq!(again.stats().skipped, 1);
     assert!(again.status().contains(&Status::Skipped));
-    assert_eq!(build(&again, &none()).actions, [0, 1, 0, 0]);
+    assert_eq!(build(&again, &none()).actions, [0, 1, 0, 0, 0]);
     assert_eq!(again.trace(), j.trace());
     // a damaged trace is refused and changes nothing
     let damaged = saved.replace("\"first_try\"", "\"first_tri\"");
@@ -805,4 +805,62 @@ fn the_report_gives_each_feeder_the_parts_it_placed_and_the_seconds_of_its_picks
     );
     let es = r.text(Lang::Es);
     assert!(es.contains("Por alimentador"), "{es}");
+}
+
+#[test]
+fn another_feeder_gives_the_failed_part_once_and_the_first_one_stays_on() {
+    let mut j = stopped(TWO_OF_EACH);
+    let failure = j.failure().unwrap();
+    assert!(j.another_feeder(&failure));
+    j.act(Action::OtherFeeder).unwrap();
+    // kept in the state, for a person who saves before the job goes on
+    let saved = j.save_state();
+    let mut again = job_with(PARTS, TWO_OF_EACH, STOPS);
+    again.restore_state(&saved).unwrap();
+    assert_eq!(again.trace().actions, [0, 0, 0, 0, 1]);
+    assert_eq!(again.save_state(), saved);
+    again.resume();
+    assert_eq!(again.run(None).unwrap(), Phase::Finished);
+    assert_eq!(j.run(None).unwrap(), Phase::Finished);
+    for done in [&j, &again] {
+        let stats = done.stats();
+        assert_eq!(stats.placed, 6);
+        assert!(stats.feeders.iter().all(|f| !f.disabled));
+        // one part came from the second feeder of its kind, the others from the first
+        let first = stats
+            .feeders
+            .iter()
+            .find(|f| f.id == failure.feeder)
+            .unwrap();
+        let second = stats
+            .feeders
+            .iter()
+            .find(|f| f.id == format!("{}b", failure.feeder))
+            .unwrap();
+        assert_eq!(second.picked, 1);
+        assert!(first.picked >= 1, "the feeder is used again after the pick");
+    }
+    let r = build(&j, &none());
+    assert_eq!(r.json()["actions"]["other_feeder"], 1);
+    assert!(r.csv_sections().contains("action,other_feeder,1"));
+}
+
+#[test]
+fn another_feeder_is_refused_when_there_is_none() {
+    let mut j = stopped(FEEDERS);
+    let failure = j.failure().unwrap();
+    assert!(!j.another_feeder(&failure));
+    let before = j.save_state();
+    assert_eq!(
+        j.act(Action::OtherFeeder).unwrap_err().code,
+        Code::JobActionBad
+    );
+    assert_eq!(j.save_state(), before);
+    // a job where it was never done says nothing of it, as before
+    assert!(!before.contains("actions_other_feeder"));
+    j.act(Action::Retry).unwrap();
+    j.run(None).unwrap();
+    assert!(build(&j, &none()).json()["actions"]
+        .get("other_feeder")
+        .is_none());
 }

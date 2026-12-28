@@ -73,14 +73,17 @@ pub enum Action {
     Defer,
     /// Switch the feeder of the failed step off, and try the step again with another one.
     SwitchOffFeeder,
+    /// Try the failed pick once with another feeder of the same kind; the feeder stays on for the parts after it.
+    OtherFeeder,
 }
 
 impl Action {
-    pub const ALL: [Action; 4] = [
+    pub const ALL: [Action; 5] = [
         Action::Retry,
         Action::Skip,
         Action::Defer,
         Action::SwitchOffFeeder,
+        Action::OtherFeeder,
     ];
 
     /// The name used in the reports.
@@ -90,6 +93,7 @@ impl Action {
             Action::Skip => "skip",
             Action::Defer => "defer",
             Action::SwitchOffFeeder => "switch_off_feeder",
+            Action::OtherFeeder => "other_feeder",
         }
     }
 
@@ -99,6 +103,7 @@ impl Action {
             Action::Skip => 1,
             Action::Defer => 2,
             Action::SwitchOffFeeder => 3,
+            Action::OtherFeeder => 4,
         }
     }
 }
@@ -141,7 +146,7 @@ pub struct Trace {
     /// How many times each error was raised, by the number of its code.
     pub codes: BTreeMap<u16, u32>,
     /// How many times the person did each of the actions of [`Action::ALL`].
-    pub actions: [u32; 4],
+    pub actions: [u32; 5],
 }
 
 impl Trace {
@@ -333,6 +338,8 @@ pub struct Job {
     picking_from: Option<usize>,
     /// The part whose pick an error stopped, so that the pick tried again is not counted as one at the first attempt.
     stopped_pick: Option<usize>,
+    /// The feeder that the next pick passes over, once (`Action::OtherFeeder`).
+    pass_once: Option<usize>,
     /// The recipe the job follows, when it has one.
     recipe: Option<Recipe>,
     /// The parameters of the recipe for the part that is being picked or placed.
@@ -485,6 +492,7 @@ impl Job {
             place_offsets: Vec::new(),
             picking_from: None,
             stopped_pick: None,
+            pass_once: None,
             recipe: None,
             now: Params::default(),
         })
@@ -723,7 +731,7 @@ impl Job {
 
     /// What the person decides for a job that an error stopped. `Retry` clears the error and the step is tried again; `Skip` and `Defer` take the part out of the job (left out, or
     /// put aside to be placed by hand) and the job goes on with the next step; `SwitchOffFeeder` switches the feeder of the failed step off and tries the step again, so that another
-    /// feeder of the same kind takes over. A job that is not stopped by an error refuses all of them.
+    /// feeder of the same kind takes over; `OtherFeeder` does the same for this one pick and leaves the feeder on. A job that is not stopped by an error refuses all of them.
     pub fn act(&mut self, action: Action) -> Result<(), PnpError> {
         let Some(failure) = self.failure() else {
             return Err(PnpError::new(
@@ -731,6 +739,15 @@ impl Job {
                 "the job is not stopped by an error",
             ));
         };
+        if action == Action::OtherFeeder && !self.another_feeder(&failure) {
+            return Err(PnpError::new(
+                Code::JobActionBad,
+                format!(
+                    "no other feeder can give {} in place of '{}'",
+                    failure.reference, failure.feeder
+                ),
+            ));
+        }
         // the person has looked at the feeder: the faults that stopped the job are not counted again
         if failure.error.code == Code::FeederFaultWindow && action != Action::SwitchOffFeeder {
             if let Some(&f) = self.index.get(&failure.feeder) {
@@ -770,6 +787,10 @@ impl Job {
                 self.paused = false;
                 self.error = None;
             }
+            Action::OtherFeeder => {
+                self.pass_once = self.index.get(&failure.feeder).copied();
+                self.resume();
+            }
             Action::SwitchOffFeeder => {
                 let f =
                     self.index.get(&failure.feeder).copied().ok_or_else(|| {
@@ -792,6 +813,20 @@ impl Job {
         }
         self.trace.actions[action.slot()] += 1;
         Ok(())
+    }
+
+    /// Whether `OtherFeeder` can be taken: the stop is in a pick, not at the limit of faults of a feeder (that one is looked at or switched off), and another feeder of the same kind
+    /// is on and has parts.
+    pub fn another_feeder(&self, failure: &Failure) -> bool {
+        if !failure.at_pick || failure.error.code == Code::FeederFaultWindow {
+            return false;
+        }
+        let Some(&used) = self.index.get(&failure.feeder) else {
+            return false;
+        };
+        let key = self.feeders[used].base.key();
+        (0..self.feeders.len())
+            .any(|j| j != used && self.feeders[j].base.key() == key && self.usable(j))
     }
 
     pub fn plan(&self) -> &AdvancedPlan {
@@ -1118,14 +1153,18 @@ impl Job {
             }
         }
         let planned = self.index[&pl.feeder];
-        let f = if self.usable(planned) {
+        let passed = self.pass_once.take();
+        let f = if self.usable(planned) && passed != Some(planned) {
             Some(planned)
         } else {
-            let left: Vec<u32> = self
+            let mut left: Vec<u32> = self
                 .devices
                 .iter()
                 .map(|d| if d.is_enabled() { d.remaining() } else { 0 })
                 .collect();
+            if let Some(j) = passed {
+                left[j] = 0;
+            }
             choose(
                 &self.feeders,
                 &left,
@@ -1781,7 +1820,7 @@ impl Job {
             "first_try": t.first_try,
             "retried": t.retried,
             "lost": t.lost,
-            "actions": t.actions,
+            "actions": t.actions[..4],
             "codes": codes,
             "readings": readings
         });
@@ -1803,6 +1842,13 @@ impl Job {
         }
         if let Some(i) = self.stopped_pick {
             doc["stopped_pick"] = json!(i);
+        }
+        // kept apart from the four actions, so that a state with neither is read by the versions before them
+        if t.actions[4] > 0 {
+            doc["trace"]["actions_other_feeder"] = json!(t.actions[4]);
+        }
+        if let Some(f) = self.pass_once {
+            doc["pass_once"] = json!(self.feeders[f].base.id);
         }
         if self.cfg.vacuum {
             let (rng, picks, places) = self.vacuum.save();
@@ -2041,10 +2087,16 @@ impl Job {
             let actions = t
                 .get("actions")
                 .and_then(Value::as_array)
-                .filter(|a| a.len() == trace.actions.len())
+                .filter(|a| a.len() == 4)
                 .ok_or_else(|| state_bad("the actions of the person are not four numbers"))?;
             for (slot, a) in trace.actions.iter_mut().zip(actions) {
                 *slot = a
+                    .as_u64()
+                    .and_then(|n| u32::try_from(n).ok())
+                    .ok_or_else(|| state_bad("an action of the person is not a number"))?;
+            }
+            if let Some(a) = t.get("actions_other_feeder") {
+                trace.actions[4] = a
                     .as_u64()
                     .and_then(|n| u32::try_from(n).ok())
                     .ok_or_else(|| state_bad("an action of the person is not a number"))?;
@@ -2339,6 +2391,10 @@ impl Job {
                 .collect(),
             _ => vec![None; self.held_from.len()],
         };
+        self.pass_once = v
+            .get("pass_once")
+            .and_then(Value::as_str)
+            .and_then(|id| self.index.get(id).copied());
         self.stopped_pick = v
             .get("stopped_pick")
             .and_then(Value::as_u64)
