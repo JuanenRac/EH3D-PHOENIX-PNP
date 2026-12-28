@@ -393,7 +393,7 @@ fn test_board_gen_writes_fine_boards_and_a_panel_of_two_designs_that_composes() 
     let panel = dir.join("out.json");
     let o = run(&["panel-compose", p(&spec), "--out", p(&panel)]);
     assert!(o.status.success(), "{}{}", out(&o), err(&o));
-    let o = run(&["check", "--panel", p(&panel), p(&feeders)]);
+    let o = run(&["preflight", "--panel", p(&panel), p(&feeders)]);
     assert!(o.status.success(), "{}{}", out(&o), err(&o));
     // nothing is written over, and the two options go together
     let o = run(&[
@@ -477,10 +477,10 @@ fn what_is_learned_of_the_pick_of_a_feeder_moves_its_pick() {
     ]);
     assert!(o.status.success(), "{}{}", out(&o), err(&o));
     let (plain, moved) = (dir.join("plain.json"), dir.join("moved.json"));
-    let o = run(&["plan", p(&parts), p(&feeders), p(&plain)]);
+    let o = run(&["job-export", p(&parts), p(&feeders), p(&plain)]);
     assert!(o.status.success(), "{}{}", out(&o), err(&o));
     let o = run(&[
-        "plan",
+        "job-export",
         p(&parts),
         p(&feeders),
         p(&moved),
@@ -496,7 +496,7 @@ fn what_is_learned_of_the_pick_of_a_feeder_moves_its_pick() {
     assert!(!plain.contains("-19.7"), "{plain}");
     // off by default
     let o = run(&[
-        "plan",
+        "job-export",
         p(&parts),
         p(&feeders),
         p(&dir.join("no.json")),
