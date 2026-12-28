@@ -429,7 +429,8 @@ fn a_feeder_that_reaches_its_limit_of_faults_opens_the_dialog_with_the_four_acti
     let d = error_dialog(a.session.job()).unwrap();
     assert_eq!(d.failure.error.code, Code::FeederFaultWindow);
     for action in Action::ALL {
-        assert!(d.allows(action));
+        // another feeder for one pick is not offered at the limit of faults: that feeder is looked at or switched off
+        assert_eq!(d.allows(action), action != Action::OtherFeeder);
     }
     // the text of the error is in the language of the window
     assert!(d
