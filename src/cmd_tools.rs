@@ -305,7 +305,8 @@ pub fn package_kicad(mut args: Vec<String>) -> Result<(), String> {
 /// `place-learn READINGS --state F [--residual] [--dry-run]`, `place-learn --state F --show` and `place-learn --state F --forget PACKAGE`: the offset of the placement of each package, learned
 /// from readings (`package,dx_mm,dy_mm`: how far a part ended from its place) and kept in the file of `--state`, which is written beside and renamed. Learning is off until `place_learn` is on
 /// (showing and forgetting are not). The strays are left out, a package with too few readings is not touched, and no offset is larger than `place_learn_cap_mm`. `--residual` says that the
-/// readings were taken on parts placed with the offsets already applied. `--dry-run` shows what would change and writes nothing.
+/// readings were taken on parts placed with the offsets already applied. `--dry-run` shows what would change and writes nothing. With `--feeders` the readings are `feeder,dx_mm,dy_mm` (where the
+/// camera saw a part against the axis of the nozzle), and the file is the one `--pick-offsets` takes to move the pick of each feeder.
 pub fn place_learn(mut args: Vec<String>) -> Result<(), String> {
     let (lang, cfg) = language_and_config(&mut args)?;
     let state = flag(&mut args, "--state")?
@@ -314,10 +315,24 @@ pub fn place_learn(mut args: Vec<String>) -> Result<(), String> {
     let show = switch(&mut args, "--show");
     let residual = switch(&mut args, "--residual");
     let dry = switch(&mut args, "--dry-run");
+    // `--feeders`: the names of the readings are feeders and what is learned is where to pick
+    let picks = switch(&mut args, "--feeders");
     finish(&args, 1)?;
     let l = |e: PnpError| e.localized(lang);
+    let text_of = |learned: &Learned| {
+        if picks {
+            learned.to_pick_text()
+        } else {
+            learned.to_text()
+        }
+    };
     let mut learned = if Path::new(&state).exists() {
-        Learned::parse(&read_text(&state, cfg.max_file_bytes)?).map_err(l)?
+        let text = read_text(&state, cfg.max_file_bytes)?;
+        if picks {
+            Learned::parse_picks(&text).map_err(l)?
+        } else {
+            Learned::parse(&text).map_err(l)?
+        }
     } else {
         Learned::new()
     };
@@ -336,7 +351,7 @@ pub fn place_learn(mut args: Vec<String>) -> Result<(), String> {
             return Err(format!("nothing is learned of the package '{name}'"));
         }
         if !dry {
-            write_atomic(&state, &learned.to_text())?;
+            write_atomic(&state, &text_of(&learned))?;
         }
         println!("{}", learned.summary());
         return Ok(());
@@ -360,7 +375,7 @@ pub fn place_learn(mut args: Vec<String>) -> Result<(), String> {
     if dry {
         println!("{changed} packages would change; nothing was written (--dry-run)");
     } else if changed > 0 {
-        write_atomic(&state, &learned.to_text())?;
+        write_atomic(&state, &text_of(&learned))?;
         println!("{changed} packages learned; written to {state}");
     } else {
         println!("nothing was learned; {state} was not written");

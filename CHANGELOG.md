@@ -6,6 +6,16 @@ All notable changes to this project are documented here.
 
 ### Added
 
+- **Cells of a tray left empty (`skip` in the table of feeders):** a tray may name the cells that are never used (`column:row`), and the parts, the refills and `feeder-return` count only the others. Test in `tests/feeding.rs`.
+- **Where to pick from a feeder, learned (`place-learn --feeders`, `--pick-offsets`; off by default):** readings of how far from the nozzle the camera saw the parts of a feeder are learned with the same outlier and cap rules as the offsets of placement, kept in a file of their own kind, and move the pick of that feeder in `simulate`, `schedule`, `preflight`, `job-export` and the other commands that share their options (not in `plan` or the job of the driver). Simulated only. Tests in `tests/learn.rs` and `tests/importcli.rs`.
+- **Settings of the look for each package and part (`--vision-profiles` of `simulate`, `--profiles` of `vision-test`):** a table `package,value,key,setting`; a part wins over its package, which wins over the camera. Simulated pictures only. Tests in `tests/vision.rs` and `tests/importcli.rs`.
+- **Loose parts from the command line (`vision-test --loose N`):** a made-up picture of parts lying loose and which of them can be picked. Simulated only; the job does not pick from it. Tests in `tests/vision.rs` and `tests/importcli.rs`.
+- **A panel of two designs in two variants from `test-board-gen` (`--panel`, `--parts-b`):** the two tables of parts, the feeders of the four units and the composition that `panel-compose` reads. Test in `tests/importcli.rs`.
+- **Made-up boards of fine-pitch chips (`test-board-gen fine`):** LQFP, QFN, SOIC and SOT-23 among small passives.
+- **Drawn lines of a paste layer as openings (`gerber-paste --strokes`, off by default):** straight lines of a round aperture; each segment is an opening of its own, so those of a polyline overlap. Test in `tests/paste.rs`.
+- **Arcs of a region in single quadrant mode (`G74`) are read** instead of refusing the layer. Test in `tests/paste.rs`.
+- **Aperture macros that draw one solid shape are read (changes behaviour):** circle, vector line, centre line, outline and regular polygon, with variables and arithmetic; their flashes were counted and left out before. A macro of several shapes is still left out. Tests in `tests/paste.rs`.
+- **Regular polygon apertures of a paste layer are read (changes behaviour):** their flashes were left out before; one with a hole still is. Tests in `tests/paste.rs`.
 - **Strips and trays in the job of the driver (`driver_moving_feeders`, off by default):** `driver-run` and `toolpath-hash` take parts from strip and tray feeders and pick each one at its own place. Tried on the simulated controller only. Test in `tests/toolpath.rs`.
 - **Using another feeder once when a pick stops a job:** a new choice of the person in the window, in eight languages, takes the part from another feeder of the same kind and leaves the first one on. It is counted in the work report. Tests in `tests/report.rs`.
 - **The check by places for a head that picks in batches:** with `z_check_uses_positions` the path of every nozzle that carries a part is followed at its own offset, and a head with several nozzles no longer keeps the careful way (without `batch_pick` one part is carried at a time). Simulated only. Test in `tests/batchpick.rs`.

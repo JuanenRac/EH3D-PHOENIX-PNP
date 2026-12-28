@@ -531,6 +531,138 @@ impl VisionConfig {
     }
 }
 
+/// The most rows of a table of vision profiles.
+pub const MAX_PROFILE_ROWS: usize = 5000;
+
+/// Settings of the look that differ for a package or for one part (a value in a package). The table has the columns `package,value,key,setting`: the key is one of the vision file (all
+/// but `schema_version` and `mm_per_px`, which belong to the camera), an empty value stands for every part of the package. A row of a part wins over a row of its package, which wins
+/// over the settings of the camera. Every mix the table can give is checked when it is read.
+#[derive(Debug, Clone, PartialEq)]
+pub struct Profiles {
+    base: VisionConfig,
+    /// `(package, value, key, setting, line)`, the package and the value in lower case.
+    rows: Vec<(String, String, String, String, usize)>,
+}
+
+impl Profiles {
+    pub fn parse(text: &str, base: &VisionConfig) -> Result<Profiles, PnpError> {
+        if text.len() > MAX_VISION_BYTES {
+            return Err(PnpError::new(
+                Code::FileTooBig,
+                format!("the vision profiles are larger than {MAX_VISION_BYTES} bytes"),
+            ));
+        }
+        let text = text.trim_start_matches('\u{feff}');
+        let kept: Vec<&str> = text
+            .lines()
+            .map(|l| {
+                if l.trim_start().starts_with('#') {
+                    ""
+                } else {
+                    l
+                }
+            })
+            .collect();
+        let kept = kept.join("\n");
+        let wrong = |line: usize, what: String| {
+            PnpError::new(Code::ConfigSyntax, format!("line {line}: {what}"))
+        };
+        let head = kept.lines().find(|l| !l.trim().is_empty()).unwrap_or("");
+        let records =
+            crate::parts::read_records_numbered(&kept, crate::parts::detect_delimiter(head))
+                .map_err(|(line, e)| wrong(line, e))?;
+        let mut records = records.into_iter();
+        let header: Vec<String> = records
+            .next()
+            .map(|r| r.1.iter().map(|h| h.trim().to_ascii_lowercase()).collect())
+            .unwrap_or_default();
+        if header != ["package", "value", "key", "setting"] {
+            return Err(wrong(1, "the header is package,value,key,setting".into()));
+        }
+        let mut profiles = Profiles {
+            base: base.clone(),
+            rows: Vec::new(),
+        };
+        for (line, record) in records {
+            let [package, value, key, setting] = record.as_slice() else {
+                return Err(wrong(line, format!("{} fields, not 4", record.len())));
+            };
+            let (package, value) = (
+                package.trim().to_ascii_lowercase(),
+                value.trim().to_ascii_lowercase(),
+            );
+            let key = key.trim().to_ascii_lowercase();
+            if package.is_empty() {
+                return Err(wrong(line, "the package is empty".into()));
+            }
+            if key == "schema_version" || key == "mm_per_px" {
+                return Err(wrong(
+                    line,
+                    format!("'{key}' belongs to the camera, not to a part"),
+                ));
+            }
+            if profiles
+                .rows
+                .iter()
+                .any(|r| r.0 == package && r.1 == value && r.2 == key)
+            {
+                return Err(wrong(
+                    line,
+                    format!("'{key}' is written twice for this part"),
+                ));
+            }
+            if profiles.rows.len() >= MAX_PROFILE_ROWS {
+                return Err(wrong(line, format!("more than {MAX_PROFILE_ROWS} rows")));
+            }
+            base.clone().set(&key, setting.trim(), line)?;
+            profiles
+                .rows
+                .push((package, value, key, setting.trim().to_string(), line));
+        }
+        for row in &profiles.rows {
+            profiles.for_part(&row.0, &row.1).validate()?;
+        }
+        Ok(profiles)
+    }
+
+    /// The settings of the look at a part of `package` and `value` (any case).
+    pub fn for_part(&self, package: &str, value: &str) -> VisionConfig {
+        let (package, value) = (
+            package.trim().to_ascii_lowercase(),
+            value.trim().to_ascii_lowercase(),
+        );
+        let mut cfg = self.base.clone();
+        let of_package = self
+            .rows
+            .iter()
+            .filter(|r| r.0 == package && r.1.is_empty());
+        let of_part = self
+            .rows
+            .iter()
+            .filter(|r| r.0 == package && !r.1.is_empty() && r.1 == value);
+        for row in of_package.chain(of_part) {
+            // every row was taken when the table was read
+            let _ = cfg.set(&row.2, &row.3, row.4);
+        }
+        cfg
+    }
+}
+
+/// Draws several parts that lie loose in one picture: each at its place and turn, over one background. `evidence = simulator`.
+pub fn render_loose(cfg: &VisionConfig, truths: &[Offset], rng: &mut Rng) -> Image {
+    let mut out = Image::new(cfg.image_width, cfg.image_height, cfg.sim_background);
+    let ground = i32::from(cfg.sim_background);
+    for truth in truths {
+        let one = render(cfg, *truth, rng);
+        for (kept, seen) in out.pixels.iter_mut().zip(&one.pixels) {
+            if (i32::from(*seen) - ground).abs() > (i32::from(*kept) - ground).abs() {
+                *kept = *seen;
+            }
+        }
+    }
+    out
+}
+
 /// A picture in grey levels, row by row, the first row on top.
 #[derive(Debug, Clone, PartialEq)]
 pub struct Image {

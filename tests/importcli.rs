@@ -361,6 +361,65 @@ fn test_board_gen_writes_a_board_the_other_commands_read() {
 }
 
 #[test]
+fn test_board_gen_writes_fine_boards_and_a_panel_of_two_designs_that_composes() {
+    let dir = temp("panelboard");
+    let (parts, feeders) = (dir.join("first.csv"), dir.join("feeders.csv"));
+    let (spec, second) = (dir.join("panel.json"), dir.join("second.csv"));
+    let o = run(&[
+        "test-board-gen",
+        "fine",
+        p(&parts),
+        p(&feeders),
+        "--count",
+        "20",
+        "--panel",
+        p(&spec),
+        "--parts-b",
+        p(&second),
+    ]);
+    assert!(o.status.success(), "{}{}", out(&o), err(&o));
+    assert!(
+        out(&o).contains("2 designs of 20 and 15 parts"),
+        "{}",
+        out(&o)
+    );
+    let first = std::fs::read_to_string(&parts).unwrap();
+    assert!(first.contains("LQFP-48"), "{first}");
+    let composition = std::fs::read_to_string(&spec).unwrap();
+    assert!(
+        composition.contains("\"variant\": \"lite\""),
+        "{composition}"
+    );
+    let panel = dir.join("out.json");
+    let o = run(&["panel-compose", p(&spec), "--out", p(&panel)]);
+    assert!(o.status.success(), "{}{}", out(&o), err(&o));
+    let o = run(&["preflight", "--panel", p(&panel), p(&feeders)]);
+    assert!(o.status.success(), "{}{}", out(&o), err(&o));
+    // nothing is written over, and the two options go together
+    let o = run(&[
+        "test-board-gen",
+        "fine",
+        p(&parts),
+        p(&feeders),
+        "--panel",
+        p(&spec),
+        "--parts-b",
+        p(&second),
+    ]);
+    assert_eq!(o.status.code(), Some(1));
+    let o = run(&[
+        "test-board-gen",
+        "fine",
+        p(&dir.join("x")),
+        p(&dir.join("y")),
+        "--panel",
+        p(&dir.join("z")),
+    ]);
+    assert_eq!(o.status.code(), Some(1));
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
+#[test]
 fn every_new_command_without_its_files_answers_with_an_error_line() {
     for cmd in [
         "import-openpnp",
@@ -383,4 +442,94 @@ fn every_new_command_without_its_files_answers_with_an_error_line() {
             "{cmd}"
         );
     }
+}
+
+#[test]
+fn what_is_learned_of_the_pick_of_a_feeder_moves_its_pick() {
+    let dir = temp("pick");
+    let file = |name: &str, text: &str| {
+        let path = dir.join(name);
+        std::fs::write(&path, text).unwrap();
+        path
+    };
+    let parts = file(
+        "parts.csv",
+        "ref,val,package,x,y,rot,side\nR1,10k,R_0402,10,10,0,top\n",
+    );
+    let feeders = file(
+        "feeders.csv",
+        "id,value,package,x,y,count\nF1,10k,R_0402,-20,10,5\n",
+    );
+    let readings = file(
+        "readings.csv",
+        "feeder,dx_mm,dy_mm\nF1,0.3,0.1\nF1,0.3,0.1\nF1,0.3,0.1\nF1,0.3,0.1\nF1,0.3,0.1\n",
+    );
+    let config = file("machine.cfg", "place_learn = on\nplace_learn_apply = on\n");
+    let state = dir.join("picks.json");
+    let o = run(&[
+        "place-learn",
+        p(&readings),
+        "--state",
+        p(&state),
+        "--feeders",
+        "--config",
+        p(&config),
+    ]);
+    assert!(o.status.success(), "{}{}", out(&o), err(&o));
+    let (plain, moved) = (dir.join("plain.json"), dir.join("moved.json"));
+    let o = run(&["job-export", p(&parts), p(&feeders), p(&plain)]);
+    assert!(o.status.success(), "{}{}", out(&o), err(&o));
+    let o = run(&[
+        "job-export",
+        p(&parts),
+        p(&feeders),
+        p(&moved),
+        "--pick-offsets",
+        p(&state),
+        "--config",
+        p(&config),
+    ]);
+    assert!(o.status.success(), "{}{}", out(&o), err(&o));
+    let plain = std::fs::read_to_string(&plain).unwrap();
+    let moved = std::fs::read_to_string(&moved).unwrap();
+    assert!(moved.contains("-19.7"), "{moved}");
+    assert!(!plain.contains("-19.7"), "{plain}");
+    // off by default
+    let o = run(&[
+        "job-export",
+        p(&parts),
+        p(&feeders),
+        p(&dir.join("no.json")),
+        "--pick-offsets",
+        p(&state),
+    ]);
+    assert!(!o.status.success());
+    let o = run(&["vision-test", "--loose", "2", "--seed", "4"]);
+    assert!(out(&o).contains("loose parts"), "{}{}", out(&o), err(&o));
+    let profiles = file(
+        "profiles.csv",
+        "package,value,key,setting\nP,,threshold,90\n",
+    );
+    let o = run(&["vision-test", "--profiles", p(&profiles), "--package", "P"]);
+    assert!(out(&o).contains("threshold 90"), "{}{}", out(&o), err(&o));
+    let pipeline = file("vision.cfg", "vision = pipeline\n");
+    let o = run(&[
+        "simulate",
+        p(&parts),
+        p(&feeders),
+        "--config",
+        p(&pipeline),
+        "--vision-profiles",
+        p(&profiles),
+    ]);
+    assert!(o.status.success(), "{}{}", out(&o), err(&o));
+    let o = run(&[
+        "simulate",
+        p(&parts),
+        p(&feeders),
+        "--vision-profiles",
+        p(&profiles),
+    ]);
+    assert!(!o.status.success());
+    let _ = std::fs::remove_dir_all(&dir);
 }

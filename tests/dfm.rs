@@ -605,9 +605,9 @@ fn the_apertures_are_read_from_a_gerber_file() {
     use eh3d_phoenix_pnp::gerberpaste::{parse, MAX_GERBER_BYTES};
     let layer = "G04 paste layer*\n%FSLAX24Y24*%\n%MOMM*%\n%ADD10C,0.5*%\n%ADD11R,0.6X0.5*%\n%ADD12O,1.2X0.4*%\n%ADD13P,1.0X6*%\nD10*\nX10000Y20000D03*\nD11*\nX15000Y20000D03*\nX20000D03*\nD12*\nX-5000Y-2500D03*\nD13*\nX0Y0D03*\nG01*\nX0Y0D02*\nX50000Y0D01*\nM02*\n";
     let g = parse(layer, 0.12).unwrap();
-    // a circle, a rectangle twice (the second flash keeps the Y of the first) and an obround; the polygon is counted and left out, and the line is not an opening
-    assert_eq!(g.apertures.len(), 4);
-    assert_eq!(g.skipped, 1);
+    // a circle, a rectangle twice (the second flash keeps the Y of the first), an obround and a polygon of six corners; the line is not an opening
+    assert_eq!(g.apertures.len(), 5);
+    assert_eq!(g.skipped, 0);
     let a = &g.apertures;
     assert_eq!((a[0].x, a[0].y, a[0].w, a[0].h), (1.0, 2.0, 0.5, 0.5));
     assert_eq!((a[1].x, a[1].y, a[1].w, a[1].h), (1.5, 2.0, 0.6, 0.5));

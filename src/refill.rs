@@ -151,12 +151,12 @@ pub fn refill(feeders_text: &str, refills: &[Refill]) -> Result<Refilled, PnpErr
             )));
         };
         let spec = &specs[i];
-        if let FeederKind::Tray { cols, rows, .. } = spec.kind {
-            if r.count > cols * rows {
+        if let FeederKind::Tray { .. } = spec.kind {
+            if r.count > spec.capacity() {
                 return Err(bad(format!(
                     "the feeder {} is a tray of {} cells and the refill says {} parts",
                     r.id,
-                    cols * rows,
+                    spec.capacity(),
                     r.count
                 )));
             }
@@ -248,10 +248,10 @@ pub fn give_back(feeders_text: &str, id: &str, parts: u32) -> Result<Returned, P
     };
     let mut moved = None;
     match spec.kind {
-        FeederKind::Tray { cols, rows, .. } if after > cols.saturating_mul(rows) => {
+        FeederKind::Tray { .. } if after > spec.capacity() => {
             return Err(bad(format!(
                 "the feeder {id} is a tray of {} cells and would hold {after} parts",
-                cols.saturating_mul(rows)
+                spec.capacity()
             )));
         }
         FeederKind::Strip { pitch, rotation } => {

@@ -6,9 +6,10 @@
 // EH3D-PHOENIX-PNP - the openings of the paste layer of a Gerber file.
 // Copyright (C) 2026 JuanenRac (Electro Hobby 3D). GPL-3.0-or-later.
 //! Reads the openings that a paste layer (RS-274X and its X2 attributes, the Gerber format of the public specification) holds: the format of the numbers (`FS`), the unit (`MO`), the
-//! definitions of the apertures (`AD`: circle, rectangle and obround, and the `RoundRect` and `RotRect` macros that KiCad writes), the flashes (`D03`), the regions (`G36`/`G37`), step and
-//! repeat (`SR`), the turn, mirror and scale of an aperture (`LR`, `LM`, `LS`), the polarity (`LP`) and the component and pin of each opening (`TO.C`, `TO.P`). A flash with a polygon or
-//! another macro is counted and left out; drawn lines and arcs outside a region are not openings of pads and are counted and left out too; a flash or a region of clear polarity is not an
+//! definitions of the apertures (`AD`: circle, rectangle, obround and regular polygon, the `RoundRect` and `RotRect` macros that KiCad writes and any other macro that draws one solid
+//! shape), the flashes (`D03`), the regions (`G36`/`G37`), step and repeat (`SR`), the turn, mirror and scale of an aperture (`LR`, `LM`, `LS`), the polarity (`LP`) and the component
+//! and pin of each opening (`TO.C`, `TO.P`). A flash with a macro of several shapes or with a polygon that has a hole is counted and left out; drawn lines and arcs outside a region are
+//! not openings of pads and are counted and left out too, unless `Options::strokes` asks for the straight lines of a round aperture; a flash or a region of clear polarity is not an
 //! opening and nothing is cut out of the openings before it; an opening given twice at the same place is kept once. What would move the openings (incremental coordinates, a negative image,
 //! an offset, a scale or a mirror of the whole image, an aperture block) is refused with its reason. The text is data from the outside, so its size and the number of openings are limited.
 //! It reads and says; it changes nothing.
@@ -35,6 +36,17 @@ pub enum Form {
     Obround,
     RoundRect,
     Region,
+    /// A regular polygon (`P`) or the polygon of a macro.
+    Polygon,
+    /// A straight line drawn with a round aperture (only with `Options::strokes`).
+    Stroke,
+}
+
+/// What a person asks of the reading of a layer.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub struct Options {
+    /// Take the straight lines drawn with a round aperture as openings.
+    pub strokes: bool,
 }
 
 impl Form {
@@ -45,6 +57,8 @@ impl Form {
             Form::Obround => "obround",
             Form::RoundRect => "roundrect",
             Form::Region => "region",
+            Form::Polygon => "polygon",
+            Form::Stroke => "stroke",
         }
     }
 }
@@ -63,7 +77,7 @@ pub struct GerberPaste {
     pub apertures: Vec<Aperture>,
     /// The shape of each opening, in the order of `apertures`.
     pub shapes: Vec<Shape>,
-    /// The flashes that were left out because their aperture is a polygon or a macro that is not read.
+    /// The flashes that were left out because their aperture is a macro or a polygon that is not read.
     pub skipped: usize,
     /// The lines and arcs drawn outside a region, which are left out.
     pub drawn: usize,
@@ -161,6 +175,241 @@ fn obround(w: f64, h: f64) -> Def {
         core,
         radius,
     }
+}
+
+/// The centre of an arc of a single quadrant, whose offsets have no sign: of the four places they can mean, the one that makes an arc of at most a quarter turn with both ends at the same
+/// distance. None when no place does.
+fn quadrant_centre(
+    start: (f64, f64),
+    end: (f64, f64),
+    off: (f64, f64),
+    anticlockwise: bool,
+) -> Option<(f64, f64)> {
+    let mut best: Option<(f64, (f64, f64))> = None;
+    for (sx, sy) in [(1.0, 1.0), (-1.0, 1.0), (-1.0, -1.0), (1.0, -1.0)] {
+        let c = (start.0 + sx * off.0.abs(), start.1 + sy * off.1.abs());
+        let a0 = (start.1 - c.1).atan2(start.0 - c.0);
+        let a1 = (end.1 - c.1).atan2(end.0 - c.0);
+        let sweep = if anticlockwise { a1 - a0 } else { a0 - a1 }.rem_euclid(std::f64::consts::TAU);
+        if sweep > std::f64::consts::FRAC_PI_2 + 0.01 {
+            continue;
+        }
+        let radius = off.0.hypot(off.1);
+        let differ = ((end.0 - c.0).hypot(end.1 - c.1) - radius).abs();
+        if best.is_none_or(|b| differ < b.0) {
+            best = Some((differ, c));
+        }
+    }
+    best.filter(|b| b.0 <= 0.01).map(|b| b.1)
+}
+
+/// The corners of a regular polygon of a diameter around a centre, the first one at `turn` degrees.
+fn polygon(centre: (f64, f64), diameter: f64, corners: u32, turn: f64) -> Vec<(f64, f64)> {
+    (0..corners)
+        .map(|k| {
+            let a = turn.to_radians() + f64::from(k) * std::f64::consts::TAU / f64::from(corners);
+            (
+                centre.0 + diameter / 2.0 * a.cos(),
+                centre.1 + diameter / 2.0 * a.sin(),
+            )
+        })
+        .collect()
+}
+
+/// The most corners of the outline of a macro and the deepest an expression of a macro is nested.
+const MAX_MACRO_CORNERS: usize = 1000;
+const MAX_DEPTH: u32 = 32;
+
+/// A value of an expression of a macro: numbers, variables `$n`, `+`, `-`, `x`, `/` and parentheses.
+struct Expr<'a> {
+    text: &'a [u8],
+    at: usize,
+    vars: &'a HashMap<u32, f64>,
+}
+
+impl Expr<'_> {
+    fn sum(&mut self, depth: u32) -> Option<f64> {
+        let mut v = self.product(depth)?;
+        while let Some(op @ (b'+' | b'-')) = self.text.get(self.at).copied() {
+            self.at += 1;
+            let w = self.product(depth)?;
+            v = if op == b'+' { v + w } else { v - w };
+        }
+        Some(v)
+    }
+
+    fn product(&mut self, depth: u32) -> Option<f64> {
+        let mut v = self.value(depth)?;
+        while let Some(op @ (b'x' | b'X' | b'/')) = self.text.get(self.at).copied() {
+            self.at += 1;
+            let w = self.value(depth)?;
+            v = if op == b'/' { v / w } else { v * w };
+        }
+        Some(v)
+    }
+
+    fn digits(&mut self, dot: bool) -> &str {
+        let from = self.at;
+        while self
+            .text
+            .get(self.at)
+            .is_some_and(|c| c.is_ascii_digit() || (dot && *c == b'.'))
+        {
+            self.at += 1;
+        }
+        std::str::from_utf8(&self.text[from..self.at]).unwrap_or("")
+    }
+
+    fn value(&mut self, depth: u32) -> Option<f64> {
+        if depth > MAX_DEPTH {
+            return None;
+        }
+        match self.text.get(self.at).copied()? {
+            b'-' => {
+                self.at += 1;
+                Some(-self.value(depth + 1)?)
+            }
+            b'+' => {
+                self.at += 1;
+                self.value(depth + 1)
+            }
+            b'(' => {
+                self.at += 1;
+                let v = self.sum(depth + 1)?;
+                (self.text.get(self.at) == Some(&b')')).then(|| {
+                    self.at += 1;
+                    v
+                })
+            }
+            b'$' => {
+                self.at += 1;
+                let n: u32 = self.digits(false).parse().ok()?;
+                // a variable that was never given is zero, as the specification says
+                Some(self.vars.get(&n).copied().unwrap_or(0.0))
+            }
+            _ => self.digits(true).parse().ok(),
+        }
+    }
+}
+
+fn evaluate(text: &str, vars: &HashMap<u32, f64>) -> Option<f64> {
+    let mut e = Expr {
+        text: text.as_bytes(),
+        at: 0,
+        vars,
+    };
+    let v = e.sum(0)?;
+    (e.at == text.len() && v.is_finite() && v.abs() < 1.0e6).then_some(v)
+}
+
+/// The aperture that a macro draws with the parameters of its definition: only one solid shape is read (a circle, a vector line, a centre line, an outline or a regular polygon). None for
+/// anything else, so that the flashes are counted as left out rather than given a wrong area.
+fn from_macro(body: &[String], params: &[&str]) -> Option<Def> {
+    let mut vars = HashMap::new();
+    for (i, p) in params.iter().enumerate() {
+        if !p.is_empty() {
+            vars.insert(u32::try_from(i + 1).ok()?, p.parse::<f64>().ok()?);
+        }
+    }
+    let mut shape: Option<Def> = None;
+    for statement in body {
+        if let Some(rest) = statement.strip_prefix('$') {
+            let (n, expr) = rest.split_once('=')?;
+            let v = evaluate(expr, &vars)?;
+            vars.insert(n.parse().ok()?, v);
+            continue;
+        }
+        // a comment is the primitive 0
+        if statement.starts_with('0') {
+            continue;
+        }
+        if shape.is_some() {
+            return None;
+        }
+        shape = Some(primitive(statement, &vars)?);
+    }
+    shape
+}
+
+fn primitive(statement: &str, vars: &HashMap<u32, f64>) -> Option<Def> {
+    let fields: Vec<&str> = statement.split(',').collect();
+    if fields.len() > 2 * MAX_MACRO_CORNERS + 6 {
+        return None;
+    }
+    let v: Vec<f64> = fields
+        .iter()
+        .map(|f| evaluate(f, vars))
+        .collect::<Option<Vec<_>>>()?;
+    let code = *v.first()?;
+    // the exposure has to be on: a shape that only takes away is not an opening
+    if v.get(1) != Some(&1.0) {
+        return None;
+    }
+    let (core, radius, turn, form) = if code == 1.0 && (v.len() == 5 || v.len() == 6) {
+        let turn = v.get(5).copied().unwrap_or(0.0);
+        (vec![(v[3], v[4])], v[2] / 2.0, turn, Form::Circle)
+    } else if code == 20.0 && v.len() == 8 {
+        let (w, a, b) = (v[2], (v[3], v[4]), (v[5], v[6]));
+        let long = (b.0 - a.0).hypot(b.1 - a.1);
+        if w <= 0.0 || long <= 0.0 {
+            return None;
+        }
+        let n = (-(b.1 - a.1) / long * w / 2.0, (b.0 - a.0) / long * w / 2.0);
+        let core = vec![
+            (a.0 - n.0, a.1 - n.1),
+            (b.0 - n.0, b.1 - n.1),
+            (b.0 + n.0, b.1 + n.1),
+            (a.0 + n.0, a.1 + n.1),
+        ];
+        (core, 0.0, v[7], Form::Rect)
+    } else if code == 21.0 && v.len() == 7 {
+        if v[2] <= 0.0 || v[3] <= 0.0 {
+            return None;
+        }
+        let core = rectangle(v[2], v[3])
+            .into_iter()
+            .map(|p| (p.0 + v[4], p.1 + v[5]))
+            .collect();
+        (core, 0.0, v[6], Form::Rect)
+    } else if code == 4.0 && v.len() >= 3 {
+        let n = v[2];
+        if n.fract() != 0.0 || !(3.0..=MAX_MACRO_CORNERS as f64).contains(&n) {
+            return None;
+        }
+        // the first corner is written again at the end
+        let n = n as usize;
+        if v.len() != 3 + 2 * (n + 1) + 1 {
+            return None;
+        }
+        let core = (0..n).map(|k| (v[3 + 2 * k], v[4 + 2 * k])).collect();
+        (core, 0.0, v[v.len() - 1], Form::Polygon)
+    } else if code == 5.0 && v.len() == 7 {
+        if v[2].fract() != 0.0 || !(3.0..=12.0).contains(&v[2]) || v[5] <= 0.0 {
+            return None;
+        }
+        (
+            polygon((v[3], v[4]), v[5], v[2] as u32, 0.0),
+            0.0,
+            v[6],
+            Form::Polygon,
+        )
+    } else {
+        return None;
+    };
+    let area = polygon_area(&core) + perimeter(&core) * radius + radius * radius;
+    if radius < 0.0 || area <= 1.0e-12 {
+        return None;
+    }
+    // every primitive turns about the origin of the macro
+    let (s, c) = turn.to_radians().sin_cos();
+    Some(Def {
+        form,
+        core: core
+            .into_iter()
+            .map(|(x, y): (f64, f64)| (x * c - y * s, x * s + y * c))
+            .collect(),
+        radius,
+    })
 }
 
 /// The area of a polygon (the shoelace).
@@ -262,7 +511,9 @@ struct Reader {
     decimals: Option<(i32, i32)>,
     unit: Option<f64>,
     defs: HashMap<i64, Option<Def>>,
-    macros: HashSet<String>,
+    /// The statements of each aperture macro, without spaces.
+    macros: HashMap<String, Vec<String>>,
+    options: Options,
     current: Option<i64>,
     x: i64,
     y: i64,
@@ -356,8 +607,6 @@ impl Reader {
                 "IN" => Some(25.4),
                 _ => return Err(bad(format!("the unit '{rest}' is not MM or IN"))),
             };
-        } else if let Some(rest) = cmd.strip_prefix("AM") {
-            self.macros.insert(rest.to_string());
         } else if let Some(rest) = cmd.strip_prefix("ADD") {
             self.define(cmd, rest)?;
         } else if let Some(rest) = cmd.strip_prefix("LP") {
@@ -432,7 +681,31 @@ impl Reader {
                 })
             }
             // the macros of KiCad: the radius and the four corners of a rounded rectangle, or the sides and the turn of a turned one
-            "RoundRect" if self.macros.contains(name) && p.len() >= 9 => {
+            "P" => {
+                if p.len() < 2 {
+                    return Err(bad(format!(
+                        "the aperture '{cmd}' needs a diameter and a number of corners"
+                    )));
+                }
+                let diameter = size(p[0])?;
+                let corners = number(p[1])?;
+                if corners.fract() != 0.0 || !(3.0..=12.0).contains(&corners) {
+                    return Err(bad(format!(
+                        "the aperture '{cmd}' needs from 3 to 12 corners"
+                    )));
+                }
+                let turn = match p.get(2) {
+                    Some(t) => number(t)?,
+                    None => 0.0,
+                };
+                // a polygon with a hole would be given a wrong amount of paste
+                (p.len() < 4).then(|| Def {
+                    form: Form::Polygon,
+                    core: polygon((0.0, 0.0), diameter, corners as u32, turn),
+                    radius: 0.0,
+                })
+            }
+            "RoundRect" if self.macros.contains_key(name) && p.len() >= 9 => {
                 let radius = number(p[0])?.max(0.0);
                 let mut corners = Vec::with_capacity(4);
                 for k in 0..4 {
@@ -448,7 +721,7 @@ impl Reader {
                     radius,
                 })
             }
-            "RotRect" if self.macros.contains(name) && p.len() >= 3 => {
+            "RotRect" if self.macros.contains_key(name) && p.len() >= 3 => {
                 let (w, h) = (size(p[0])?, size(p[1])?);
                 let (s, c) = number(p[2])?.to_radians().sin_cos();
                 Some(Def {
@@ -460,7 +733,7 @@ impl Reader {
                     radius: 0.0,
                 })
             }
-            _ => None,
+            _ => self.macros.get(name).and_then(|body| from_macro(body, &p)),
         };
         self.defs.insert(code, def);
         Ok(())
@@ -578,10 +851,7 @@ impl Reader {
         }
         match self.last_op {
             1 if self.region.is_some() => self.edge(from, (i, j)),
-            1 => {
-                self.out.drawn += 1;
-                Ok(())
-            }
+            1 => self.stroke(from),
             2 => self.close_contour(),
             3 if self.region.is_some() => Err(bad("a flash is inside a region")),
             3 => self.flash(),
@@ -589,26 +859,54 @@ impl Reader {
         }
     }
 
+    /// A line drawn outside a region: an opening only when it is asked for, straight and drawn with a round aperture; else counted and left out.
+    fn stroke(&mut self, from: (i64, i64)) -> Result<(), PnpError> {
+        let round = self
+            .current
+            .and_then(|a| self.defs.get(&a))
+            .and_then(Option::as_ref)
+            .filter(|d| d.form == Form::Circle)
+            .map(|d| d.radius);
+        let (Some(radius), true, true) = (round, self.options.strokes, self.interpolation == 1)
+        else {
+            self.out.drawn += 1;
+            return Ok(());
+        };
+        if self.clear {
+            self.out.cleared += 1;
+            return Ok(());
+        }
+        let start = self.mm(from.0, from.1)?;
+        let end = self.mm(self.x, self.y)?;
+        let k = self.scale * self.unit.unwrap_or(1.0);
+        let mut core = vec![(0.0, 0.0)];
+        if start != end {
+            core.push((end.0 - start.0, end.1 - start.1));
+        }
+        self.add(Form::Stroke, core, radius * k, start)
+    }
+
     /// A side of the contour of a region, straight or an arc.
     fn edge(&mut self, from: (i64, i64), ij: (i64, i64)) -> Result<(), PnpError> {
         let start = self.mm(from.0, from.1)?;
         let end = self.mm(self.x, self.y)?;
         let mut add = Vec::new();
-        if self.interpolation != 1 {
-            if self.single_quadrant {
-                return Err(bad(
-                    "an arc of a region in single quadrant mode (G74) is not read",
-                ));
-            }
+        if self.interpolation != 1 && !(self.single_quadrant && start == end) {
             let off = self.mm(ij.0, ij.1)?;
-            let centre = (start.0 + off.0, start.1 + off.1);
+            let centre = if self.single_quadrant {
+                quadrant_centre(start, end, off, self.interpolation == 3).ok_or_else(|| {
+                    bad("an arc of a region in single quadrant mode (G74) has no centre")
+                })?
+            } else {
+                (start.0 + off.0, start.1 + off.1)
+            };
             let radius = off.0.hypot(off.1);
             let a0 = (start.1 - centre.1).atan2(start.0 - centre.0);
             let a1 = (end.1 - centre.1).atan2(end.0 - centre.0);
             let ccw = self.interpolation == 3;
             let mut sweep = if ccw { a1 - a0 } else { a0 - a1 };
             sweep = sweep.rem_euclid(std::f64::consts::TAU);
-            if sweep < 1.0e-9 {
+            if sweep < 1.0e-9 && !self.single_quadrant {
                 sweep = std::f64::consts::TAU;
             }
             let steps = (sweep / (std::f64::consts::PI / 36.0)).ceil().max(1.0) as u32;
@@ -713,10 +1011,21 @@ impl Reader {
             })
             .collect();
         let radius = def.radius * k;
+        let form = def.form;
+        self.add(form, core, radius, at)
+    }
+
+    /// An opening of a core polygon grown by a radius, both in millimetres, around a place.
+    fn add(
+        &mut self,
+        form: Form,
+        core: Vec<(f64, f64)>,
+        radius: f64,
+        at: (f64, f64),
+    ) -> Result<(), PnpError> {
         let area = polygon_area(&core)
             + perimeter(&core) * radius
             + std::f64::consts::PI * radius * radius;
-        let form = def.form;
         let (x0, y0, x1, y1) = bounds(&core);
         let (x0, y0, x1, y1) = (x0 - radius, y0 - radius, x1 + radius, y1 + radius);
         let (cx, cy) = ((x0 + x1) / 2.0, (y0 + y1) / 2.0);
@@ -815,6 +1124,15 @@ impl Reader {
 
 /// Reads the openings of a paste layer; `thickness_mm` is the thickness of the stencil for the area ratio of each opening.
 pub fn parse(text: &str, thickness_mm: f64) -> Result<GerberPaste, PnpError> {
+    parse_with(text, thickness_mm, Options::default())
+}
+
+/// The same, with what the person asks of the reading.
+pub fn parse_with(
+    text: &str,
+    thickness_mm: f64,
+    options: Options,
+) -> Result<GerberPaste, PnpError> {
     if text.len() > MAX_GERBER_BYTES {
         return Err(bad(format!(
             "the file has {} bytes, more than the {MAX_GERBER_BYTES} allowed",
@@ -828,7 +1146,8 @@ pub fn parse(text: &str, thickness_mm: f64) -> Result<GerberPaste, PnpError> {
         decimals: None,
         unit: None,
         defs: HashMap::new(),
-        macros: HashSet::new(),
+        macros: HashMap::new(),
+        options,
         current: None,
         x: 0,
         y: 0,
@@ -850,11 +1169,15 @@ pub fn parse(text: &str, thickness_mm: f64) -> Result<GerberPaste, PnpError> {
     let clock = crate::parts::ReadClock::start();
     'file: for (n, part) in text.split('%').enumerate() {
         let extended = n % 2 == 1;
-        // the body of a macro is made of commands of its own: only its name is kept
-        let mut in_macro = false;
+        // the body of a macro is made of commands of its own: they are kept until the macro is used
+        let mut in_macro: Option<String> = None;
         for raw in part.split('*') {
             clock.check()?;
-            if in_macro {
+            if let Some(name) = &in_macro {
+                let statement: String = raw.chars().filter(|c| !c.is_whitespace()).collect();
+                if !statement.is_empty() {
+                    r.macros.entry(name.clone()).or_default().push(statement);
+                }
                 continue;
             }
             // an attribute keeps the spaces of its names
@@ -876,7 +1199,11 @@ pub fn parse(text: &str, thickness_mm: f64) -> Result<GerberPaste, PnpError> {
                     r.attribute(&cmd);
                     continue;
                 }
-                in_macro = cmd.starts_with("AM");
+                if let Some(name) = cmd.strip_prefix("AM") {
+                    in_macro = Some(name.to_string());
+                    r.macros.insert(name.to_string(), Vec::new());
+                    continue;
+                }
                 r.extended(&cmd)?;
                 continue;
             }

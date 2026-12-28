@@ -945,3 +945,44 @@ fn the_place_of_a_changer_is_full_when_enough_of_it_is_the_colour_of_a_nozzle() 
     assert!(slot_occupied(&cfg, &img, (0, 0, 10, 10), 1.5).is_err());
     assert!(slot_occupied(&cfg, &img, (0, 0, 10, 10), f64::NAN).is_err());
 }
+
+#[test]
+fn the_settings_of_the_look_are_the_ones_of_the_part_then_of_its_package() {
+    use eh3d_phoenix_pnp::vision::{Profiles, VisionConfig};
+    let base = VisionConfig::default();
+    let table = "package,value,key,setting\nQFN-32,,threshold,90\nQFN-32,MCU,threshold,70\nqfn-32,,min_area_px,500\n";
+    let p = Profiles::parse(table, &base).unwrap();
+    assert_eq!(p.for_part("qfn-32", "mcu").threshold, 70);
+    assert_eq!(p.for_part("QFN-32", "other").threshold, 90);
+    assert_eq!(p.for_part("QFN-32", "MCU").min_area_px, 500);
+    assert_eq!(p.for_part("0402", "10k"), base);
+    for wrong in [
+        "package,key,setting\n",
+        "package,value,key,setting\n,,threshold,1\n",
+        "package,value,key,setting\nA,,mm_per_px,1\n",
+        "package,value,key,setting\nA,,threshold,900\n",
+        "package,value,key,setting\nA,,nothing,1\n",
+        "package,value,key,setting\nA,,threshold,1\na,,threshold,2\n",
+        "package,value,key,setting\nA,,min_area_px,9000\n",
+    ] {
+        assert!(Profiles::parse(wrong, &base).is_err(), "{wrong}");
+    }
+}
+
+#[test]
+fn parts_that_lie_loose_in_one_picture_are_drawn_and_found() {
+    use eh3d_phoenix_pnp::vision::{find_loose_parts, render_loose, VisionConfig};
+    let cfg = VisionConfig::default();
+    let at = |dx_mm: f64, dy_mm: f64| Offset {
+        dx_mm,
+        dy_mm,
+        rotation_deg: 0.0,
+    };
+    let picture = render_loose(
+        &cfg,
+        &[at(-1.5, 1.5), at(1.5, -1.5)],
+        &mut eh3d_phoenix_pnp::sim::Rng::new(1),
+    );
+    let found = find_loose_parts(&cfg, &picture).unwrap();
+    assert_eq!((found.pickable.len(), found.touching), (2, 0));
+}

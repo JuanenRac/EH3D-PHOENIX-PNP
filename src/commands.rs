@@ -13,6 +13,7 @@ use crate::cmd_nodes::fail;
 use eh3d_phoenix_pnp::asidesheet;
 use eh3d_phoenix_pnp::catalog::Catalog;
 use eh3d_phoenix_pnp::compare;
+use eh3d_phoenix_pnp::config::VisionMode;
 use eh3d_phoenix_pnp::config::{MachineConfig, OrderStrategy, MAX_CONFIG_BYTES};
 use eh3d_phoenix_pnp::error::{Code, Lang, Notice, PnpError};
 use eh3d_phoenix_pnp::exchange;
@@ -31,6 +32,7 @@ use eh3d_phoenix_pnp::loadsheet;
 use eh3d_phoenix_pnp::marks;
 use eh3d_phoenix_pnp::model::Machine;
 use eh3d_phoenix_pnp::model::Offset;
+use eh3d_phoenix_pnp::msg8::say;
 use eh3d_phoenix_pnp::nozzlelife;
 use eh3d_phoenix_pnp::nozzles;
 use eh3d_phoenix_pnp::panel::Panel;
@@ -50,7 +52,10 @@ use eh3d_phoenix_pnp::shiftplan;
 use eh3d_phoenix_pnp::sim::Rng;
 use eh3d_phoenix_pnp::slots;
 use eh3d_phoenix_pnp::tapesteps;
-use eh3d_phoenix_pnp::vision::{measure_image, render, wrap, VisionConfig, MAX_VISION_BYTES};
+use eh3d_phoenix_pnp::vision::{
+    find_loose_parts, measure_image, render, render_loose, wrap, Profiles, VisionConfig,
+    MAX_VISION_BYTES,
+};
 use std::cell::RefCell;
 use std::fs;
 use std::path::{Path, PathBuf};
@@ -435,18 +440,36 @@ struct Prepared {
 /// Reads everything a plan needs; `extra` is how many more words the command takes.
 fn prepare(mut args: Vec<String>, extra: usize) -> Result<Prepared, String> {
     let c = common(&mut args)?;
+    let pick_offsets = flag(&mut args, "--pick-offsets")?;
     let used = usize::from(c.panel.is_none());
     finish(&args, used + 1 + extra)?;
     let (parts, used, dnp) = load_parts(&args, &c)?;
     let lang = c.lang;
     let feeders_path = args.get(used).ok_or("a file of feeders is needed")?;
-    let feeders = feeding::from_csv_with(
+    let mut feeders = feeding::from_csv_with(
         &read_text(feeders_path, c.cfg.max_file_bytes)?,
         c.cfg.tray_fill,
     )
     .map_err(|e| e.localized(lang))?;
-    let picks = feeding::assign(&parts, &feeders, Some(c.opts.side));
     let mut inputs = c.inputs.clone();
+    if let Some(file) = &pick_offsets {
+        eh3d_phoenix_pnp::learn::apply_allowed(&c.cfg)?;
+        let learned =
+            eh3d_phoenix_pnp::learn::Learned::parse_picks(&read_text(file, c.cfg.max_file_bytes)?)
+                .map_err(|e| e.localized(lang))?;
+        for (id, dx, dy) in learned.for_job(c.cfg.place_learn_cap_mm) {
+            for f in feeders
+                .iter_mut()
+                .filter(|f| f.base.id.eq_ignore_ascii_case(&id))
+            {
+                // the part was seen this far from the nozzle: the pick goes there
+                f.base.x += dx;
+                f.base.y += dy;
+            }
+        }
+        inputs.push(file.clone());
+    }
+    let picks = feeding::assign(&parts, &feeders, Some(c.opts.side));
     if c.panel.is_none() {
         inputs.push(args[0].clone());
     }
@@ -1149,6 +1172,7 @@ pub fn simulate(mut args: Vec<String>) -> Result<(), String> {
     let feeders_path = flag(&mut args, "--report-feeders")?;
     let life_path = flag(&mut args, "--nozzle-life")?;
     let vision_path = flag(&mut args, "--vision")?;
+    let profiles_path = flag(&mut args, "--vision-profiles")?;
     let recipe_path = flag(&mut args, "--recipe")?;
     let offsets_path = flag(&mut args, "--place-offsets")?;
     let hooks_path = flag(&mut args, "--hooks")?;
@@ -1185,6 +1209,19 @@ pub fn simulate(mut args: Vec<String>) -> Result<(), String> {
                 VisionConfig::parse(&read_text(vp, MAX_VISION_BYTES as u64)?).map_err(l)?;
             inputs.push(vp.clone());
             Some(settings)
+        }
+        None => None,
+    };
+    let profiles = match &profiles_path {
+        Some(pp) => {
+            if p.c.cfg.vision != VisionMode::Pipeline {
+                return Err("--vision-profiles needs vision = pipeline in the settings".into());
+            }
+            let base = vision.clone().unwrap_or_default();
+            let table =
+                Profiles::parse(&read_text(pp, MAX_VISION_BYTES as u64)?, &base).map_err(l)?;
+            inputs.push(pp.clone());
+            Some(table)
         }
         None => None,
     };
@@ -1281,6 +1318,9 @@ pub fn simulate(mut args: Vec<String>) -> Result<(), String> {
     let mut job = Job::new(planned.plan, p.feeders.clone(), p.c.cfg.clone()).map_err(l)?;
     if let Some(settings) = vision {
         job.set_vision(settings);
+    }
+    if let Some(table) = profiles {
+        job.set_vision_profiles(table);
     }
     if let Some(o) = &offsets {
         job.set_place_offsets(o);
@@ -1796,8 +1836,64 @@ fn whole(text: &str, what: &str, lo: f64, hi: f64) -> Result<u64, String> {
     Ok(n as u64)
 }
 
+/// Draws `count` parts strewn over the picture by chance and says what the camera can pick of them.
+fn loose_test(cfg: &VisionConfig, count: usize, seed: u64, lang: Lang) -> Result<(), String> {
+    let mut rng = Rng::new(seed);
+    // the parts stay half a long side inside the picture
+    let span = |side: usize| (side as f64 * cfg.mm_per_px - cfg.sim_part_long_mm).max(0.0);
+    let (wide, high) = (span(cfg.image_width), span(cfg.image_height));
+    let truths: Vec<Offset> = (0..count)
+        .map(|_| Offset {
+            dx_mm: (rng.next_f64() - 0.5) * wide,
+            dy_mm: (rng.next_f64() - 0.5) * high,
+            rotation_deg: rng.next_f64() * 180.0 - 90.0,
+        })
+        .collect();
+    let picture = render_loose(cfg, &truths, &mut rng);
+    let found = find_loose_parts(cfg, &picture).map_err(|e| e.localized(lang))?;
+    println!(
+        "{}",
+        say(
+            lang,
+            &[
+                "simulated picture of {n} loose parts: {p} can be picked, {t} spots touch, {e} are cut by the edge, {u} cannot be read",
+                "imagen simulada de {n} piezas sueltas: {p} se pueden coger, {t} manchas se tocan, {e} quedan cortadas por el borde, {u} no se pueden leer",
+                "simuliertes Bild mit {n} losen Teilen: {p} können gegriffen werden, {t} Flecken berühren sich, {e} sind vom Rand abgeschnitten, {u} nicht lesbar",
+                "image simulée de {n} pièces en vrac : {p} peuvent être saisies, {t} taches se touchent, {e} sont coupées par le bord, {u} illisibles",
+                "immagine simulata di {n} pezzi sfusi: {p} si possono prendere, {t} macchie si toccano, {e} sono tagliate dal bordo, {u} illeggibili",
+                "ばら置き部品 {n} 個の模擬画像: 取れるもの {p}、接触している塊 {t}、端で切れているもの {e}、読めないもの {u}",
+                "{n} 个散料元件的模拟图像：可拾取 {p} 个，粘连斑块 {t} 个，被边缘截断 {e} 个，无法读取 {u} 个",
+                "imagem simulada de {n} peças soltas: {p} podem ser apanhadas, {t} manchas tocam-se, {e} estão cortadas pela margem, {u} não se conseguem ler",
+            ],
+            &[
+                ("n", count.to_string()),
+                ("p", found.pickable.len().to_string()),
+                ("t", found.touching.to_string()),
+                ("e", found.cut_by_edge.to_string()),
+                ("u", found.unreadable.to_string()),
+            ]
+        )
+    );
+    for (i, r) in found.pickable.iter().enumerate() {
+        println!(
+            "pick {}: dx {:.3} mm, dy {:.3} mm, turn {:.2} degrees",
+            i + 1,
+            r.offset.dx_mm,
+            r.offset.dy_mm,
+            r.offset.rotation_deg
+        );
+    }
+    if found.pickable.is_empty() {
+        return Err(crate::cmd_nodes::not_passed(
+            "no part can be picked".to_string(),
+        ));
+    }
+    Ok(())
+}
+
 /// `vision-test`: draws the picture of a part from the size, the turn, the offset and the noise that the options say, measures it with the pipeline of the vision settings
-/// (`--vision FILE`, else the defaults) and prints what was measured with its error against what was true. The exit code is 1 when the pipeline finds no part.
+/// (`--vision FILE`, else the defaults) and prints what was measured with its error against what was true. The exit code is 1 when the pipeline finds no part. With `--profiles FILE`
+/// and `--package P [--value V]` the settings are the ones of that part. With `--loose N` it draws N parts lying loose and says which can be picked (the exit code is 1 when none can).
 pub fn vision_test(mut args: Vec<String>) -> Result<(), String> {
     let lang = match flag(&mut args, "--lang")? {
         Some(l) => Lang::from_code(&l)
@@ -1808,6 +1904,22 @@ pub fn vision_test(mut args: Vec<String>) -> Result<(), String> {
         Some(p) => VisionConfig::parse(&read_text(&p, MAX_VISION_BYTES as u64)?)
             .map_err(|e| e.localized(lang))?,
         None => VisionConfig::default(),
+    };
+    let profiles = flag(&mut args, "--profiles")?;
+    let package = flag(&mut args, "--package")?;
+    let value = flag(&mut args, "--value")?;
+    match (&profiles, &package) {
+        (Some(file), Some(package)) => {
+            cfg = Profiles::parse(&read_text(file, MAX_VISION_BYTES as u64)?, &cfg)
+                .map_err(|e| e.localized(lang))?
+                .for_part(package, value.as_deref().unwrap_or(""));
+        }
+        (None, None) if value.is_none() => {}
+        _ => return Err("--profiles and --package go together (--value is optional)".into()),
+    }
+    let loose = match flag(&mut args, "--loose")? {
+        Some(v) => Some(whole(&v, "--loose", 1.0, 50.0)? as usize),
+        None => None,
     };
     if let Some(v) = flag(&mut args, "--size")? {
         let (w, h) = pair(&v, "--size")?;
@@ -1859,6 +1971,9 @@ pub fn vision_test(mut args: Vec<String>) -> Result<(), String> {
         return Err("--part wants sides from 0.05 to 50 millimetres".into());
     }
     cfg.validate().map_err(|e| e.localized(lang))?;
+    if let Some(count) = loose {
+        return loose_test(&cfg, count, seed, lang);
+    }
     let picture = render(&cfg, truth, &mut Rng::new(seed));
     let reading = measure_image(&cfg, &picture)
         .map_err(|e| crate::cmd_nodes::not_passed(e.localized(lang)))?;

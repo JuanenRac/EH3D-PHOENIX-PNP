@@ -662,3 +662,31 @@ F3,LED,L,5,5,10,low,strip,,,,,2,0,no,,\n";
     assert!(String::from_utf8_lossy(&o.stdout).contains("(1 devueltas)"));
     let _ = std::fs::remove_dir_all(&dir);
 }
+
+#[test]
+fn a_tray_leaves_out_the_cells_it_is_told_to_skip() {
+    let text = "id,value,package,x,y,count,kind,cols,rows,pitch_x,pitch_y,skip\nT,v,P,10,20,3,tray,2,3,5,4,2:1 1:2\n";
+    let feeders = eh3d_phoenix_pnp::feeding::from_csv(text).unwrap();
+    let t = &feeders[0];
+    assert_eq!(t.capacity(), 4);
+    // four cells are used and one of them is taken already: (0,0) is gone, then (1,1), (0,2), (1,2)
+    assert_eq!(t.pick_point(0), (15.0, 24.0));
+    assert_eq!(t.pick_point(1), (10.0, 28.0));
+    assert_eq!(t.pick_point(2), (15.0, 28.0));
+    let again =
+        eh3d_phoenix_pnp::feeding::from_csv(&eh3d_phoenix_pnp::feeding::to_csv(&feeders)).unwrap();
+    assert_eq!(again, feeders);
+    for wrong in [
+        "T,v,P,0,0,6,tray,2,3,5,4,1:1",
+        "T,v,P,0,0,1,tray,2,3,5,4,3:1",
+        "T,v,P,0,0,1,tray,2,3,5,4,1:1 1:1",
+        "T,v,P,0,0,1,tape,,,,,1:1",
+    ] {
+        let text =
+            format!("id,value,package,x,y,count,kind,cols,rows,pitch_x,pitch_y,skip\n{wrong}\n");
+        assert!(
+            eh3d_phoenix_pnp::feeding::from_csv(&text).is_err(),
+            "{wrong}"
+        );
+    }
+}
