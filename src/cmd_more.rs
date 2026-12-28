@@ -324,8 +324,8 @@ pub fn feeder_refill(mut args: Vec<String>) -> Result<(), String> {
 }
 
 /// `feeder-return FEEDERS ID [--parts N] [--out F] [--revision TOKEN]`: the table of feeders after parts that were taken and not placed went back to their reel. N is 1 when it is not
-/// given. The report goes to the screen, or the table to `--out` (never over a file that exists, unless `--revision` holds it to the file as it was). Only a tape, a tube or a bulk feeder
-/// takes parts back.
+/// given. The report goes to the screen, or the table to `--out` (never over a file that exists, unless `--revision` holds it to the file as it was). The next cell of a tray and the next
+/// place of a strip move back with the parts; the new next place of a strip is told.
 pub fn feeder_return(mut args: Vec<String>) -> Result<(), String> {
     let (lang, cfg) = language_and_config(&mut args)?;
     let out = flag(&mut args, "--out")?;
@@ -370,6 +370,31 @@ pub fn feeder_return(mut args: Vec<String>) -> Result<(), String> {
             ]
         )
     );
+    if let Some((from, to)) = result.moved {
+        let row: [&str; 8] = [
+            "{id}: next place of the strip {from} -> {to}",
+            "{id}: siguiente posición de la tira {from} -> {to}",
+            "{id}: nächste Position des Streifens {from} -> {to}",
+            "{id} : prochaine position de la bande découpée {from} -> {to}",
+            "{id}: prossima posizione della striscia {from} -> {to}",
+            "{id}：ストリップの次の位置 {from} -> {to}",
+            "{id}：料条的下一个位置 {from} -> {to}",
+            "{id}: próxima posição da tira {from} -> {to}",
+        ];
+        let at = |p: (f64, f64)| format!("{:.3},{:.3}", p.0, p.1);
+        println!(
+            "{}",
+            eh3d_phoenix_pnp::msg8::say(
+                lang,
+                &row,
+                &[
+                    ("id", result.id.clone()),
+                    ("from", at(from)),
+                    ("to", at(to)),
+                ]
+            )
+        );
+    }
     if let Some(o) = &out {
         match &held_to {
             Some(token) => {

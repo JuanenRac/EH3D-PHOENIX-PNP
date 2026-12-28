@@ -371,7 +371,7 @@ pub fn progress(job: Option<&Job>) -> Progress {
 pub struct ErrorDialog {
     pub failure: Failure,
     /// Whether each action of [`Action::ALL`] can be taken now.
-    pub can: [bool; 4],
+    pub can: [bool; 5],
 }
 
 impl ErrorDialog {
@@ -391,10 +391,11 @@ pub fn action_text(action: Action) -> Text {
         Action::Skip => Text::ActionSkip,
         Action::Defer => Text::ActionDefer,
         Action::SwitchOffFeeder => Text::ActionSwitchOff,
+        Action::OtherFeeder => Text::ActionOtherFeeder,
     }
 }
 
-/// The dialog for a job stopped by an error; none when the job is not stopped. The feeder can be switched off only while it is still on.
+/// The dialog for a job stopped by an error; none when the job is not stopped. The feeder can be switched off only while it is still on, and another one used once only when there is one.
 pub fn error_dialog(job: Option<&Job>) -> Option<ErrorDialog> {
     let job = job?;
     let failure = job.failure()?;
@@ -404,9 +405,10 @@ pub fn error_dialog(job: Option<&Job>) -> Option<ErrorDialog> {
         .iter()
         .find(|f| f.id == failure.feeder)
         .is_some_and(|f| !f.disabled);
+    let other = job.another_feeder(&failure);
     Some(ErrorDialog {
         failure,
-        can: [true, true, true, feeder_on],
+        can: [true, true, true, feeder_on, other],
     })
 }
 

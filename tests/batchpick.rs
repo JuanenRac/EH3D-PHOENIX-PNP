@@ -6,10 +6,13 @@
 //! `batch_pick`: a head with several nozzles picks every part of a batch, turns the nozzles and then places them. Tried on the lines of the script and on the simulated controller.
 
 use eh3d_phoenix_pnp::driver::Session;
+use eh3d_phoenix_pnp::error::Code;
 use eh3d_phoenix_pnp::gcodedriver::DriverProfile;
 use eh3d_phoenix_pnp::gcodesim::{Faults, GcodeSim, SimLink};
 use eh3d_phoenix_pnp::plan::Placement;
-use eh3d_phoenix_pnp::toolpath;
+use eh3d_phoenix_pnp::toolpath::{
+    self, check_heights_at, check_heights_batched, Carried, PlacedPart,
+};
 
 const MARLIN: &str = include_str!("../examples/driver_marlin.cfg");
 
@@ -158,4 +161,58 @@ fn batch_pick_is_refused_when_a_part_could_be_dropped_or_blown_away() {
         let error = DriverProfile::parse(&good.replace(from, to)).unwrap_err();
         assert_eq!(error.key, key, "{from} -> {to}");
     }
+}
+
+/// A part for the check of the heights: a body of 2 by 1 mm.
+fn standing(reference: &str, height_mm: f64, pick: (f64, f64), at: (f64, f64)) -> PlacedPart {
+    PlacedPart {
+        reference: reference.to_string(),
+        height_mm,
+        pick,
+        at,
+        body: Some((2.0, 1.0)),
+        tip_z_mm: 0.0,
+    }
+}
+
+#[test]
+fn the_check_by_places_follows_the_part_of_every_nozzle_of_a_batch() {
+    let second = (20.0, 0.0);
+    let carried = [
+        Carried {
+            batch: 0,
+            offset: (0.0, 0.0),
+        },
+        Carried {
+            batch: 1,
+            offset: (0.0, 0.0),
+        },
+        Carried {
+            batch: 1,
+            offset: second,
+        },
+    ];
+    let job = |tall_at: (f64, f64)| {
+        vec![
+            standing("T1", 6.0, (-50.0, 0.0), tall_at),
+            standing("A1", 2.0, (0.0, 0.0), (0.0, 40.0)),
+            standing("B1", 2.0, (10.0, 0.0), (10.0, 40.0)),
+        ]
+    };
+    // (17, 28) is 7 mm from the straight way of B1, but the head takes B1 along (10, 0) to (20, 40) on its way to put A1 down
+    let beside = job((17.0, 28.0));
+    check_heights_at(10.0, 1.6, 1.0, &beside, true).unwrap();
+    let e = check_heights_batched(10.0, 1.6, 1.0, &beside, &carried).unwrap_err();
+    assert_eq!(e.code, Code::ZHeadWouldHit);
+    assert!(
+        e.detail.starts_with("B1") && e.detail.contains("T1"),
+        "{}",
+        e.detail
+    );
+    // away from every stretch, it lets the job through where the careful check does not
+    let away = job((100.0, 100.0));
+    check_heights_batched(10.0, 1.6, 1.0, &away, &carried).unwrap();
+    assert!(check_heights_at(10.0, 1.6, 1.0, &away, false).is_err());
+    // without the list of how each part is carried every part placed before counts
+    assert!(check_heights_batched(10.0, 1.6, 1.0, &away, &[]).is_err());
 }

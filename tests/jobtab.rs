@@ -258,7 +258,7 @@ fn before_the_first_part_is_done_the_time_left_is_the_time_of_the_plan() {
 // ---- the dialog of the error and its actions
 
 #[test]
-fn the_dialog_names_the_failed_step_and_offers_the_four_actions() {
+fn the_dialog_names_the_failed_step_and_offers_the_actions_that_fit() {
     let mut a = app(FAILS);
     assert!(error_dialog(a.session.job()).is_none());
     a.step();
@@ -267,8 +267,13 @@ fn the_dialog_names_the_failed_step_and_offers_the_four_actions() {
     assert!(d.failure.at_pick);
     assert_eq!(d.failure.nozzle, 0);
     assert!(!d.failure.reference.is_empty() && !d.failure.feeder.is_empty());
+    // there is no second feeder of the kind, so the last action is not offered
     for action in Action::ALL {
-        assert!(d.allows(action), "{action:?}");
+        assert_eq!(
+            d.allows(action),
+            action != Action::OtherFeeder,
+            "{action:?}"
+        );
     }
     // each action has a word in every language
     for action in Action::ALL {

@@ -545,7 +545,7 @@ fn the_person_tries_again_and_the_faults_that_stopped_the_job_are_not_counted_ag
     assert_eq!(j.run(None).unwrap(), Phase::Finished);
     assert_eq!((j.stats().placed, j.stats().deferred), (5, 1));
     assert!(!j.stats().feeders[0].disabled);
-    assert_eq!(j.trace().actions, [1, 0, 0, 0]);
+    assert_eq!(j.trace().actions, [1, 0, 0, 0, 0]);
 }
 
 #[test]

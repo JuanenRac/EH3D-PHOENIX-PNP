@@ -26,7 +26,7 @@ pub const MAX_CONFIG_BYTES: usize = 262_144;
 const MAX_LINE_CHARS: usize = 4096;
 
 /// Every key that the file knows, in the order of the example `examples/machine.cfg`.
-pub const KEYS: [&str; 304] = [
+pub const KEYS: [&str; 305] = [
     "schema_version",
     "language",
     "max_file_bytes",
@@ -77,6 +77,7 @@ pub const KEYS: [&str; 304] = [
     "board_thickness_mm",
     "z_clearance_mm",
     "z_check_uses_positions",
+    "driver_moving_feeders",
     "z_place_per_part",
     "feeder_top_z_mm",
     "z_contact_tolerance_mm",
@@ -589,8 +590,12 @@ pub struct MachineConfig {
     /// driver-run, toolpath-hash: the margin in millimetres that the head keeps above the highest part when it travels.
     pub z_clearance_mm: f64,
     /// driver-run, toolpath-hash: when `yes`, the check of the head against the parts already placed looks at where they stand and only refuses a part whose path from its feeder to its place
-    /// passes near one of them (`no` by default: the highest part placed so far counts wherever it stands). Used only for a head with one nozzle and for parts whose body size is known.
+    /// passes near one of them (`no` by default: the highest part placed so far counts wherever it stands). Used for parts whose body size is known; with `batch_pick` the path is
+    /// followed for every nozzle that carries a part, at its own offset.
     pub z_check_uses_positions: bool,
+    /// driver-run, toolpath-hash: when `yes`, the job may also take parts from strip and tray feeders: each part is picked at its own place, one pitch or one cell after the one before
+    /// (`no` by default: a job with a strip or a tray is refused).
+    pub driver_moving_feeders: bool,
     /// driver-run, toolpath-hash: when `yes`, each part is put down at its own height, measured from the bed of the machine: the thickness of the board (`board_thickness_mm`) plus the height of
     /// that part, and not at the one `z_place_mm` of the driver profile (`no` by default, so that the lines of a job do not change without being asked). The height of travel and the limits of Z
     /// of the profile judge it as any other height.
@@ -1079,6 +1084,7 @@ impl Default for MachineConfig {
             board_thickness_mm: 1.6,
             z_clearance_mm: 1.0,
             z_check_uses_positions: false,
+            driver_moving_feeders: false,
             z_place_per_part: false,
             feeder_top_z_mm: 0.0,
             z_contact_tolerance_mm: 0.5,
@@ -1674,6 +1680,7 @@ impl MachineConfig {
             "board_thickness_mm" => self.board_thickness_mm = n(0.1, 20.0)?,
             "z_clearance_mm" => self.z_clearance_mm = n(0.0, 50.0)?,
             "z_check_uses_positions" => self.z_check_uses_positions = flag(line, key, v)?,
+            "driver_moving_feeders" => self.driver_moving_feeders = flag(line, key, v)?,
             "z_place_per_part" => self.z_place_per_part = flag(line, key, v)?,
             "feeder_top_z_mm" => self.feeder_top_z_mm = n(0.0, 100.0)?,
             "z_contact_tolerance_mm" => self.z_contact_tolerance_mm = n(0.0, 5.0)?,

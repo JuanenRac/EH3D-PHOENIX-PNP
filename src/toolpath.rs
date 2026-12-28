@@ -130,11 +130,21 @@ fn segment_distance(a: (f64, f64), b: (f64, f64), p: (f64, f64)) -> f64 {
 /// holds wherever the origin of the part is inside its body and whatever the angle, and the margin is added to it. Anything that cannot be said (an unknown size, a number that is not one)
 /// is not clear.
 fn path_clears(part: &PlacedPart, other: &PlacedPart, margin_mm: f64) -> bool {
+    segment_clears((part.pick, part.at), part, other, margin_mm)
+}
+
+/// `path_clears` for one straight stretch of the way of `part`.
+fn segment_clears(
+    segment: ((f64, f64), (f64, f64)),
+    part: &PlacedPart,
+    other: &PlacedPart,
+    margin_mm: f64,
+) -> bool {
     let (Some(a), Some(b)) = (part.body, other.body) else {
         return false;
     };
     let reach = a.0.hypot(a.1) + b.0.hypot(b.1) + margin_mm;
-    segment_distance(part.pick, part.at, other.at) > reach
+    segment_distance(segment.0, segment.1, other.at) > reach
 }
 
 /// Whether the parts fit under the height of travel of the driver, with Z measured from the bed of the machine. The top of a part that is put down is the thickness of the board plus its
@@ -164,15 +174,102 @@ pub fn check_heights(
     check_heights_at(z_travel_mm, board_thickness_mm, clearance_mm, &parts, false)
 }
 
+/// How one part of a job with `batch_pick` is carried: its batch and where its nozzle is from the first one.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct Carried {
+    pub batch: usize,
+    pub offset: (f64, f64),
+}
+
+/// A straight stretch of the way of a carried part and how many parts of the list stand on the board while the head goes along it.
+type Stretch = (((f64, f64), (f64, f64)), usize);
+
+/// The way of every part of a job with `batch_pick`: the head goes to each pick of a batch and then to each place, and a part that a nozzle holds goes with it at the offset of its
+/// nozzle, from its own pick to its own place. A batch is a run of parts with the same number, as the steps of the driver take it.
+fn batched_ways(placed: &[PlacedPart], carried: &[Carried]) -> Vec<Vec<Stretch>> {
+    let count = placed.len().min(carried.len());
+    let mut ways = vec![Vec::new(); placed.len()];
+    let mut start = 0;
+    while start < count {
+        let batch = carried[start].batch;
+        let end = (start..count)
+            .find(|i| carried[*i].batch != batch)
+            .unwrap_or(count);
+        let head =
+            |at: (f64, f64), i: usize| (at.0 - carried[i].offset.0, at.1 - carried[i].offset.1);
+        // where the head stops, in order, and how many parts stand on the board on the way there
+        let stops: Vec<((f64, f64), usize)> = (start..end)
+            .map(|i| (head(placed[i].pick, i), start))
+            .chain((start..end).map(|i| (head(placed[i].at, i), i)))
+            .collect();
+        let size = end - start;
+        for (n, way) in ways[start..end].iter_mut().enumerate() {
+            let offset = carried[start + n].offset;
+            let on_part = |h: (f64, f64)| (h.0 + offset.0, h.1 + offset.1);
+            for stop in n + 1..=size + n {
+                way.push((
+                    (on_part(stops[stop - 1].0), on_part(stops[stop].0)),
+                    stops[stop].1,
+                ));
+            }
+        }
+        start = end;
+    }
+    ways
+}
+
+/// `check_heights_at` with the places of the parts for a head that picks in batches: a part placed before does not count only when every stretch of the way of the carried part that the
+/// head goes while it stands keeps clear of it. A part with no way (the lists do not match) always counts.
+pub fn check_heights_batched(
+    z_travel_mm: f64,
+    board_thickness_mm: f64,
+    clearance_mm: f64,
+    placed: &[PlacedPart],
+    carried: &[Carried],
+) -> Result<(), PnpError> {
+    let ways = batched_ways(placed, carried);
+    check_carried(
+        z_travel_mm,
+        board_thickness_mm,
+        clearance_mm,
+        placed,
+        |part, other| {
+            !ways[part].is_empty()
+                && ways[part].iter().all(|(segment, standing)| {
+                    other >= *standing
+                        || segment_clears(*segment, &placed[part], &placed[other], clearance_mm)
+                })
+        },
+    )
+}
+
 /// `check_heights` with the places of the parts. With `use_positions` a part placed before the one that is carried does not count when the path of the carried part, from its feeder to
-/// its place, stays further from it than the length of the diagonal of both bodies and the margin `clearance_mm` (see `path_clears`); a part whose body size is not known always counts. A head with
-/// several nozzles must not use it: the other nozzles carry their own parts at their own offsets, which this does not follow. With `use_positions` off the answer is the one of `check_heights`.
+/// its place, stays further from it than the length of the diagonal of both bodies and the margin `clearance_mm` (see `path_clears`); a part whose body size is not known always counts. A head that
+/// picks in batches must use `check_heights_batched`: its nozzles carry their parts at their own offsets, which this does not follow. With `use_positions` off the answer is the one of
+/// `check_heights`.
 pub fn check_heights_at(
     z_travel_mm: f64,
     board_thickness_mm: f64,
     clearance_mm: f64,
     placed: &[PlacedPart],
     use_positions: bool,
+) -> Result<(), PnpError> {
+    check_carried(
+        z_travel_mm,
+        board_thickness_mm,
+        clearance_mm,
+        placed,
+        |part, other| use_positions && path_clears(&placed[part], &placed[other], clearance_mm),
+    )
+}
+
+/// The check of the height of travel; `clears(part, other)` says that the carried part never comes near the part `other` that stands.
+fn check_carried(
+    z_travel_mm: f64,
+    board_thickness_mm: f64,
+    clearance_mm: f64,
+    placed: &[PlacedPart],
+    clears: impl Fn(usize, usize) -> bool,
 ) -> Result<(), PnpError> {
     // a thousandth of a millimetre of rounding in the sums does not refuse a job that fits exactly
     const SLACK: f64 = 1e-6;
@@ -203,12 +300,12 @@ pub fn check_heights_at(
         let bottom = room - height;
         // the highest of the parts placed before that the carried part would reach and whose place its path does not clear (the first of them among equals)
         let mut in_the_way: Option<&PlacedPart> = None;
-        for other in &placed[..index] {
+        for (before, other) in placed[..index].iter().enumerate() {
             let needed = board_thickness_mm + other.height_mm + clearance_mm;
             if bottom + SLACK >= needed {
                 continue;
             }
-            if use_positions && path_clears(part, other, clearance_mm) {
+            if clears(index, before) {
                 continue;
             }
             if in_the_way.is_none_or(|b| other.height_mm > b.height_mm) {
@@ -663,10 +760,11 @@ pub fn plan_job_local(
         .iter()
         .filter_map(|a| specs.get(a.feeder))
         .find(|f| {
-            !matches!(
-                f.kind,
-                FeederKind::Tape | FeederKind::Tube | FeederKind::Bulk
-            )
+            !cfg.driver_moving_feeders
+                && !matches!(
+                    f.kind,
+                    FeederKind::Tape | FeederKind::Tube | FeederKind::Bulk
+                )
         })
     {
         return Err(say(
@@ -701,6 +799,16 @@ pub fn plan_job_local(
             p.nozzle_pick_deg = spec.tape_rotation;
         }
     }
+    if cfg.driver_moving_feeders {
+        // the parts of a strip and of a tray are picked in the order they are placed, each one at the next place of its feeder
+        let mut taken = vec![0u32; specs.len()];
+        for p in &mut planned.placements {
+            if let Some(n) = specs.iter().position(|f| f.base.id == p.feeder) {
+                p.pick = specs[n].pick_point(taken[n]);
+                taken[n] += 1;
+            }
+        }
+    }
     check_job(&JobView {
         board: &board,
         specs: &specs,
@@ -714,13 +822,33 @@ pub fn plan_job_local(
     // a bent board: how much higher it is at each place (empty without a table of heights)
     let dz = job_height_offsets(&planned.placements, cfg).map_err(|e| e.localized(lang))?;
     let raise = dz.iter().copied().fold(0.0_f64, f64::max);
-    check_heights_at(
-        profile.z_travel,
-        cfg.board_thickness_mm + raise,
-        cfg.z_clearance_mm,
-        &placed,
-        cfg.z_check_uses_positions && profile.nozzles == 1,
-    )
+    let thickness = cfg.board_thickness_mm + raise;
+    if cfg.z_check_uses_positions && profile.batch_pick {
+        let carried: Vec<Carried> = planned
+            .placements
+            .iter()
+            .map(|p| Carried {
+                batch: p.batch,
+                offset: profile.nozzle_offset(p.nozzle),
+            })
+            .collect();
+        check_heights_batched(
+            profile.z_travel,
+            thickness,
+            cfg.z_clearance_mm,
+            &placed,
+            &carried,
+        )
+    } else {
+        // one part is carried at a time, whatever the number of nozzles
+        check_heights_at(
+            profile.z_travel,
+            thickness,
+            cfg.z_clearance_mm,
+            &placed,
+            cfg.z_check_uses_positions,
+        )
+    }
     .map_err(|e| e.localized(lang))?;
     if cfg.z_place_per_part {
         // each part is put down where it is touched: the pick is judged as always, and the place of each part is its own, so only a height that is not a number can fail it
