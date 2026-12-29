@@ -53,7 +53,8 @@ use eh3d_phoenix_pnp::sim::Rng;
 use eh3d_phoenix_pnp::slots;
 use eh3d_phoenix_pnp::tapesteps;
 use eh3d_phoenix_pnp::vision::{
-    find_loose_parts, measure_image, render, render_loose, wrap, Profiles, VisionConfig,
+    find_loose_parts, find_tape_holes, measure_image, measure_joined, plan_shots, render,
+    render_loose, render_tiles, slot_occupied, wrap, Axis, Profiles, VisionConfig, MAX_TILES,
     MAX_VISION_BYTES,
 };
 use std::cell::RefCell;
@@ -1891,9 +1892,228 @@ fn loose_test(cfg: &VisionConfig, count: usize, seed: u64, lang: Lang) -> Result
     Ok(())
 }
 
+/// A part that does not fit in one picture: draws the pictures that `camera-shots` would plan for it, grown by `margin` millimetres on every side, joins them and says what was
+/// measured. The exit code is 1 when the part is not seen whole or its size is more than 4 pixels off the one that was drawn.
+fn composite_test(
+    cfg: &VisionConfig,
+    truth: Offset,
+    margin: f64,
+    seed: u64,
+    lang: Lang,
+) -> Result<(), String> {
+    let (long, short) = (cfg.sim_part_long_mm, cfg.sim_part_short_mm);
+    let (wide, high) = match cfg.nominal_long_axis {
+        Axis::X => (long, short),
+        Axis::Y => (short, long),
+    };
+    let field = (
+        cfg.image_width as f64 * cfg.mm_per_px,
+        cfg.image_height as f64 * cfg.mm_per_px,
+    );
+    let too_many = || format!("the part needs more than {MAX_TILES} pictures of this size");
+    let plan =
+        plan_shots((wide + 2.0 * margin, high + 2.0 * margin), field, 0.2).ok_or_else(too_many)?;
+    let tiles = render_tiles(cfg, &plan, truth, &mut Rng::new(seed)).ok_or_else(too_many)?;
+    let joined = measure_joined(cfg, &tiles).map_err(|e| {
+        if e.code == Code::UnsafeSetting {
+            e.localized(lang)
+        } else {
+            crate::cmd_nodes::not_passed(e.localized(lang))
+        }
+    })?;
+    println!(
+        "{}",
+        say(
+            lang,
+            &[
+                "{n} simulated pictures joined ({c} across, {r} down), the part is seen in {k} of them",
+                "{n} imágenes simuladas unidas ({c} a lo ancho, {r} a lo alto), la pieza se ve en {k} de ellas",
+                "{n} simulierte Bilder zusammengefügt ({c} quer, {r} hoch), das Teil ist in {k} davon zu sehen",
+                "{n} images simulées assemblées ({c} en largeur, {r} en hauteur), la pièce est visible dans {k} d'entre elles",
+                "{n} immagini simulate unite ({c} in larghezza, {r} in altezza), il componente si vede in {k} di esse",
+                "模擬画像 {n} 枚を結合 (横 {c}、縦 {r})、部品が写っているのは {k} 枚",
+                "已拼接 {n} 张模拟图像（横向 {c}，纵向 {r}），其中 {k} 张中可见元件",
+                "{n} imagens simuladas unidas ({c} na largura, {r} na altura), a peça vê-se em {k} delas",
+            ],
+            &[
+                ("n", tiles.len().to_string()),
+                ("c", plan.columns.to_string()),
+                ("r", plan.rows.to_string()),
+                ("k", joined.tiles_with_part.to_string()),
+            ]
+        )
+    );
+    let period = if long / short < cfg.square_ratio {
+        90.0
+    } else {
+        180.0
+    };
+    println!(
+        "true:     dx {:.3} mm, dy {:.3} mm, turn {:.2} degrees, size {long:.3} x {short:.3} mm",
+        truth.dx_mm, truth.dy_mm, truth.rotation_deg
+    );
+    println!(
+        "measured: dx {:.3} mm, dy {:.3} mm, turn {:.2} degrees, size {:.3} x {:.3} mm",
+        joined.offset.dx_mm,
+        joined.offset.dy_mm,
+        joined.offset.rotation_deg,
+        joined.long_mm,
+        joined.short_mm
+    );
+    println!(
+        "error:    dx {:+.3} mm, dy {:+.3} mm, turn {:+.2} degrees",
+        joined.offset.dx_mm - truth.dx_mm,
+        joined.offset.dy_mm - truth.dy_mm,
+        wrap(joined.offset.rotation_deg - truth.rotation_deg, period)
+    );
+    let tolerance = 4.0 * cfg.mm_per_px;
+    if (joined.long_mm - long).abs() > tolerance || (joined.short_mm - short).abs() > tolerance {
+        return Err(crate::cmd_nodes::not_passed(format!(
+            "the size measured is more than {tolerance:.3} mm off the size of the part"
+        )));
+    }
+    Ok(())
+}
+
+/// Draws the sprocket holes of a tape (1.5 mm, `pitch` apart) and reads their pitch. The exit code is 1 when not every hole is seen or the pitch is more than 0.1 mm off.
+fn tape_holes_test(
+    cfg: &VisionConfig,
+    count: usize,
+    pitch: f64,
+    seed: u64,
+    lang: Lang,
+) -> Result<(), String> {
+    let mut cfg = cfg.clone();
+    let width = (((count - 1) as f64 * pitch + 4.0) / cfg.mm_per_px).ceil();
+    if !(16.0..=1024.0).contains(&width) {
+        return Err(format!(
+            "a tape of {count} holes does not fit in a picture of 1024 pixels (try fewer holes or a larger --mm-per-px)"
+        ));
+    }
+    cfg.image_width = width as usize;
+    cfg.sim_part_long_mm = 1.5;
+    cfg.sim_part_short_mm = 1.5;
+    let truths: Vec<Offset> = (0..count)
+        .map(|i| Offset {
+            dx_mm: (i as f64 - (count - 1) as f64 / 2.0) * pitch,
+            dy_mm: 0.0,
+            rotation_deg: 0.0,
+        })
+        .collect();
+    let picture = render_loose(&cfg, &truths, &mut Rng::new(seed));
+    let found = find_tape_holes(&cfg, &picture)
+        .map_err(|e| crate::cmd_nodes::not_passed(e.localized(lang)))?;
+    let seen = found.centres_px.len();
+    let measured = found
+        .pitch_mm
+        .map_or_else(|| "-".to_string(), |p| format!("{p:.3}"));
+    println!(
+        "{}",
+        say(
+            lang,
+            &[
+                "simulated picture of a tape with {n} holes: {s} seen, pitch {p} mm (true {t} mm)",
+                "imagen simulada de una cinta con {n} agujeros: {s} vistos, paso {p} mm (real {t} mm)",
+                "simuliertes Bild eines Gurts mit {n} Löchern: {s} erkannt, Teilung {p} mm (wahr {t} mm)",
+                "image simulée d'une bande de {n} trous : {s} vus, pas {p} mm (réel {t} mm)",
+                "immagine simulata di un nastro con {n} fori: {s} visti, passo {p} mm (reale {t} mm)",
+                "穴 {n} 個のテープの模擬画像: 検出 {s} 個、ピッチ {p} mm (実際 {t} mm)",
+                "含 {n} 个孔的编带模拟图像：识别 {s} 个，孔距 {p} mm（实际 {t} mm）",
+                "imagem simulada de uma fita com {n} furos: {s} vistos, passo {p} mm (real {t} mm)",
+            ],
+            &[
+                ("n", count.to_string()),
+                ("s", seen.to_string()),
+                ("p", measured),
+                ("t", format!("{pitch:.3}")),
+            ]
+        )
+    );
+    if seen != count || found.pitch_mm.is_none_or(|p| (p - pitch).abs() > 0.1) {
+        return Err(crate::cmd_nodes::not_passed(
+            "the holes of the tape were not read".to_string(),
+        ));
+    }
+    Ok(())
+}
+
+/// The side of one place of the changer in the picture, in pixels.
+const CHANGER_PLACE_PX: usize = 64;
+
+/// Draws a nozzle changer (`pattern`: a 1 for a place that holds a nozzle, a 0 for an empty one) and reads which places hold one. The exit code is 1 when the reading is not the
+/// pattern that was drawn.
+fn changer_test(cfg: &VisionConfig, pattern: &str, seed: u64, lang: Lang) -> Result<(), String> {
+    let places = pattern.len();
+    if !(1..=16).contains(&places) || !pattern.chars().all(|c| c == '0' || c == '1') {
+        return Err(
+            "--changer wants 1 to 16 places written with 0 (empty) and 1 (a nozzle)".into(),
+        );
+    }
+    let mut cfg = cfg.clone();
+    cfg.image_width = places * CHANGER_PLACE_PX;
+    cfg.image_height = CHANGER_PLACE_PX;
+    cfg.mask = Default::default();
+    let side = (CHANGER_PLACE_PX as f64 / 2.0 * cfg.mm_per_px).clamp(0.05, 50.0);
+    cfg.sim_part_long_mm = side;
+    cfg.sim_part_short_mm = side;
+    let truths: Vec<Offset> = pattern
+        .chars()
+        .enumerate()
+        .filter(|(_, c)| *c == '1')
+        .map(|(i, _)| Offset {
+            dx_mm: ((i as f64 + 0.5) * CHANGER_PLACE_PX as f64 - cfg.image_width as f64 / 2.0)
+                * cfg.mm_per_px,
+            dy_mm: 0.0,
+            rotation_deg: 0.0,
+        })
+        .collect();
+    let picture = render_loose(&cfg, &truths, &mut Rng::new(seed));
+    let mut read = String::new();
+    for i in 0..places {
+        let place = (
+            i * CHANGER_PLACE_PX,
+            0,
+            (i + 1) * CHANGER_PLACE_PX,
+            CHANGER_PLACE_PX,
+        );
+        let held = slot_occupied(&cfg, &picture, place, 0.1)
+            .map_err(|e| crate::cmd_nodes::not_passed(e.localized(lang)))?;
+        read.push(if held { '1' } else { '0' });
+    }
+    println!(
+        "{}",
+        say(
+            lang,
+            &[
+                "simulated picture of a nozzle changer with {n} places: {p} hold a nozzle, read {r}",
+                "imagen simulada de un cambiador de boquillas con {n} huecos: {p} con boquilla, leído {r}",
+                "simuliertes Bild eines Düsenwechslers mit {n} Plätzen: {p} mit Düse, gelesen {r}",
+                "image simulée d'un changeur de buses à {n} emplacements : {p} avec une buse, lu {r}",
+                "immagine simulata di un cambiatore di ugelli con {n} posti: {p} con ugello, letto {r}",
+                "{n} か所のノズルチェンジャーの模擬画像: ノズルあり {p} か所、読み取り {r}",
+                "含 {n} 个位置的吸嘴更换器模拟图像：{p} 个有吸嘴，读取结果 {r}",
+                "imagem simulada de um trocador de bicos com {n} lugares: {p} com bico, lido {r}",
+            ],
+            &[
+                ("n", places.to_string()),
+                ("p", read.matches('1').count().to_string()),
+                ("r", read.clone()),
+            ]
+        )
+    );
+    if read != pattern {
+        return Err(crate::cmd_nodes::not_passed(format!(
+            "the places read {read} are not the ones drawn {pattern}"
+        )));
+    }
+    Ok(())
+}
+
 /// `vision-test`: draws the picture of a part from the size, the turn, the offset and the noise that the options say, measures it with the pipeline of the vision settings
 /// (`--vision FILE`, else the defaults) and prints what was measured with its error against what was true. The exit code is 1 when the pipeline finds no part. With `--profiles FILE`
 /// and `--package P [--value V]` the settings are the ones of that part. With `--loose N` it draws N parts lying loose and says which can be picked (the exit code is 1 when none can).
+/// With `--composite` the part is measured from several pictures joined, with `--tape-holes N` the holes of a tape are read and with `--changer PATTERN` the places of a nozzle
+/// changer. All of it is made in memory: there is no camera.
 pub fn vision_test(mut args: Vec<String>) -> Result<(), String> {
     let lang = match flag(&mut args, "--lang")? {
         Some(l) => Lang::from_code(&l)
@@ -1921,6 +2141,35 @@ pub fn vision_test(mut args: Vec<String>) -> Result<(), String> {
         Some(v) => Some(whole(&v, "--loose", 1.0, 50.0)? as usize),
         None => None,
     };
+    let composite = switch(&mut args, "--composite");
+    let holes = match flag(&mut args, "--tape-holes")? {
+        Some(v) => Some(whole(&v, "--tape-holes", 2.0, 20.0)? as usize),
+        None => None,
+    };
+    let changer = flag(&mut args, "--changer")?;
+    let modes = usize::from(loose.is_some())
+        + usize::from(composite)
+        + usize::from(holes.is_some())
+        + usize::from(changer.is_some());
+    if modes > 1 {
+        return Err("--loose, --composite, --tape-holes and --changer do not go together".into());
+    }
+    let pitch = flag(&mut args, "--pitch")?;
+    if pitch.is_some() && holes.is_none() {
+        return Err("--pitch goes with --tape-holes".into());
+    }
+    let margin = flag(&mut args, "--margin")?;
+    if margin.is_some() && !composite {
+        return Err("--margin goes with --composite".into());
+    }
+    // the picture of a tape or of a changer is made to the size of what it shows
+    if holes.is_some() || changer.is_some() {
+        for name in ["--size", "--part", "--dx", "--dy", "--turn"] {
+            if args.iter().any(|a| a == name) {
+                return Err(format!("{name} does not go with --tape-holes or --changer"));
+            }
+        }
+    }
     if let Some(v) = flag(&mut args, "--size")? {
         let (w, h) = pair(&v, "--size")?;
         for side in [w, h] {
@@ -1973,6 +2222,29 @@ pub fn vision_test(mut args: Vec<String>) -> Result<(), String> {
     cfg.validate().map_err(|e| e.localized(lang))?;
     if let Some(count) = loose {
         return loose_test(&cfg, count, seed, lang);
+    }
+    if composite {
+        let margin = match &margin {
+            Some(v) => num(v, "--margin")?,
+            None => 1.0,
+        };
+        if !(0.0..=10.0).contains(&margin) {
+            return Err("--margin is not from 0 to 10 millimetres".into());
+        }
+        return composite_test(&cfg, truth, margin, seed, lang);
+    }
+    if let Some(count) = holes {
+        let pitch = match &pitch {
+            Some(v) => num(v, "--pitch")?,
+            None => 4.0,
+        };
+        if !(2.0..=40.0).contains(&pitch) {
+            return Err("--pitch is not from 2 to 40 millimetres".into());
+        }
+        return tape_holes_test(&cfg, count, pitch, seed, lang);
+    }
+    if let Some(pattern) = &changer {
+        return changer_test(&cfg, pattern, seed, lang);
     }
     let picture = render(&cfg, truth, &mut Rng::new(seed));
     let reading = measure_image(&cfg, &picture)

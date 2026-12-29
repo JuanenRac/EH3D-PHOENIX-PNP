@@ -947,6 +947,88 @@ fn the_place_of_a_changer_is_full_when_enough_of_it_is_the_colour_of_a_nozzle() 
 }
 
 #[test]
+fn a_part_bigger_than_the_picture_is_measured_from_the_joined_pictures() {
+    use eh3d_phoenix_pnp::vision::{measure_joined, render_tiles, MAX_TILES};
+    let cfg = VisionConfig {
+        sim_part_long_mm: 20.0,
+        sim_part_short_mm: 10.0,
+        ..VisionConfig::default()
+    };
+    // the picture is 6.4 mm wide; the plan leaves 1 mm around the part
+    let plan = plan_shots((22.0, 12.0), (6.4, 6.4), 0.2).unwrap();
+    for (dx, dy, turn) in [(0.0, 0.0, 0.0), (0.4, -0.3, 2.0), (-0.6, 0.5, -3.0)] {
+        let truth = Offset {
+            dx_mm: dx,
+            dy_mm: dy,
+            rotation_deg: turn,
+        };
+        let tiles = render_tiles(&cfg, &plan, truth, &mut Rng::new(3)).unwrap();
+        assert_eq!(tiles.len(), plan.shots.len());
+        let joined = measure_joined(&cfg, &tiles).unwrap();
+        assert!(near(joined.offset.dx_mm, dx, 0.1), "{joined:?}");
+        assert!(near(joined.offset.dy_mm, dy, 0.1), "{joined:?}");
+        assert!(near(joined.offset.rotation_deg, turn, 0.3), "{joined:?}");
+        assert!(near(joined.long_mm, 20.0, 0.2), "{joined:?}");
+        assert!(near(joined.short_mm, 10.0, 0.2), "{joined:?}");
+        assert!(joined.tiles_with_part > 1);
+    }
+    // no more pictures than the limit are drawn
+    let many = plan_shots((100.0, 100.0), (6.4, 6.4), 0.2).unwrap();
+    assert!(many.shots.len() > MAX_TILES);
+    assert!(render_tiles(&cfg, &many, Offset::default(), &mut Rng::new(3)).is_none());
+}
+
+#[test]
+fn a_part_that_is_not_seen_whole_is_refused_by_the_joined_pictures() {
+    use eh3d_phoenix_pnp::vision::{measure_joined, render_tiles};
+    let cfg = VisionConfig {
+        sim_part_long_mm: 20.0,
+        sim_part_short_mm: 10.0,
+        ..VisionConfig::default()
+    };
+    // no margin and a part that hangs 2 mm to the right: its end is past the last picture
+    let plan = plan_shots((20.0, 10.0), (6.4, 6.4), 0.2).unwrap();
+    let truth = Offset {
+        dx_mm: 2.0,
+        ..Offset::default()
+    };
+    let tiles = render_tiles(&cfg, &plan, truth, &mut Rng::new(3)).unwrap();
+    let error = measure_joined(&cfg, &tiles).unwrap_err();
+    assert_eq!(error.code, Code::VisionAreaOutOfRange);
+    // pictures with no part, no picture, and settings that cannot be joined
+    let empty = vec![eh3d_phoenix_pnp::vision::Tile {
+        right_px: 0,
+        up_px: 0,
+        image: Image::new(64, 64, 30),
+    }];
+    assert_eq!(
+        measure_joined(&cfg, &empty).unwrap_err().code,
+        Code::VisionNotFound
+    );
+    assert!(measure_joined(&cfg, &[]).is_err());
+    for refused in [
+        VisionConfig {
+            threshold_mode: ThresholdMode::Otsu,
+            ..cfg.clone()
+        },
+        VisionConfig {
+            mask: Mask::Rect {
+                x0: 0,
+                y0: 0,
+                x1: 8,
+                y1: 8,
+            },
+            ..cfg.clone()
+        },
+    ] {
+        assert_eq!(
+            measure_joined(&refused, &empty).unwrap_err().code,
+            Code::UnsafeSetting
+        );
+    }
+}
+
+#[test]
 fn the_settings_of_the_look_are_the_ones_of_the_part_then_of_its_package() {
     use eh3d_phoenix_pnp::vision::{Profiles, VisionConfig};
     let base = VisionConfig::default();

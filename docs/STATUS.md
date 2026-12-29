@@ -26,9 +26,9 @@ The job of the driver takes each part at the angle it lies at in its feeder, app
 
 ## Capabilities
 
-The official state of each capability is in `REQUIREMENTS.md`. The register has 247 requirements: 198 implemented, 48 prototype, 1 planned and 0 validated. By progress: 198 done, 48 partial, 0 pending and 1 blocked. This page never states a state that `REQUIREMENTS.md` does not.
+The official state of each capability is in `REQUIREMENTS.md`. The register has 249 requirements: 198 implemented, 50 prototype, 1 planned and 0 validated. By progress: 198 done, 50 partial, 0 pending and 1 blocked. This page never states a state that `REQUIREMENTS.md` does not.
 
-Made-up pictures and tables only: `vision-test --loose` says which parts of a picture of loose parts can be picked, `--vision-profiles` gives each package and part its own settings of the look, `place-learn --feeders` with `--pick-offsets` moves the pick of a feeder (off by default; not in the job of the driver), a tray may leave cells out (`skip`), `test-board-gen` writes a board of fine-pitch chips or a panel of two designs in two variants, and `gerber-paste` reads polygons, macros of one shape, single quadrant arcs and, with `--strokes`, drawn lines. None of it has met a real camera, feeder, board or stencil.
+Made-up pictures and tables only: `vision-test --loose` says which parts of a picture of loose parts can be picked, `--vision-profiles` gives each package and part its own settings of the look, `place-learn --feeders` with `--pick-offsets` moves the pick of a feeder (off by default; not in the job of the driver), a tray may leave cells out (`skip`), `test-board-gen` writes a board of fine-pitch chips or a panel of two designs in two variants, and `gerber-paste` reads polygons, macros of one shape, single quadrant arcs and, with `--strokes`, drawn lines. `vision-test` also measures a part bigger than the picture from several pictures joined (`--composite`), reads the pitch of the holes of a tape (`--tape-holes`) and which places of a nozzle changer hold a nozzle (`--changer`); the job uses none of the three. None of it has met a real camera, feeder, board or stencil.
 
 ## Open questions
 

@@ -533,3 +533,54 @@ fn what_is_learned_of_the_pick_of_a_feeder_moves_its_pick() {
     assert!(!o.status.success());
     let _ = std::fs::remove_dir_all(&dir);
 }
+
+#[test]
+fn a_big_part_the_holes_of_a_tape_and_a_changer_are_read_from_made_up_pictures() {
+    let o = run(&[
+        "vision-test",
+        "--composite",
+        "--part",
+        "20x10",
+        "--dx",
+        "0.3",
+        "--turn",
+        "2",
+    ]);
+    assert!(o.status.success(), "{}{}", out(&o), err(&o));
+    assert!(out(&o).contains("simulated pictures joined"), "{}", out(&o));
+    // without a margin a part that is off the axis is not seen whole
+    let o = run(&[
+        "vision-test",
+        "--composite",
+        "--part",
+        "20x10",
+        "--dx",
+        "2",
+        "--margin",
+        "0",
+    ]);
+    assert_eq!(o.status.code(), Some(1), "{}{}", out(&o), err(&o));
+    let o = run(&["vision-test", "--tape-holes", "6"]);
+    assert!(o.status.success(), "{}{}", out(&o), err(&o));
+    assert!(out(&o).contains("6 seen, pitch 4.000 mm"), "{}", out(&o));
+    let o = run(&["vision-test", "--tape-holes", "6", "--lang", "es"]);
+    assert!(out(&o).contains("6 agujeros"), "{}{}", out(&o), err(&o));
+    let o = run(&["vision-test", "--changer", "1011"]);
+    assert!(o.status.success(), "{}{}", out(&o), err(&o));
+    assert!(out(&o).contains("read 1011"), "{}", out(&o));
+    let o = run(&["vision-test", "--changer", "000"]);
+    assert!(out(&o).contains("read 000"), "{}{}", out(&o), err(&o));
+    for wrong in [
+        &["vision-test", "--changer", "12"][..],
+        &["vision-test", "--changer", "1", "--dx", "1"],
+        &["vision-test", "--tape-holes", "1"],
+        &["vision-test", "--tape-holes", "20", "--pitch", "40"],
+        &["vision-test", "--pitch", "4"],
+        &["vision-test", "--margin", "1"],
+        &["vision-test", "--composite", "--loose", "2"],
+        &["vision-test", "--composite", "--margin", "11"],
+    ] {
+        let o = run(wrong);
+        assert!(!o.status.success(), "{wrong:?}: {}", out(&o));
+    }
+}
