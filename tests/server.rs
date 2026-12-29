@@ -9,10 +9,11 @@
 use eh3d_phoenix_pnp::config::{MachineConfig, KEYS};
 use eh3d_phoenix_pnp::feeding::from_csv as feeders_from_csv;
 use eh3d_phoenix_pnp::parts::{parse, Part};
+use eh3d_phoenix_pnp::process::Process;
 use eh3d_phoenix_pnp::server::{
     authorization_refusal, calibrate_request, dry_run, error_text, feeder_rows, feeders_request,
     label, link_settings, parse_response, part_name, placements, safe_segment, Calibrate, JobInfo,
-    Mode, Order, Remote, ScLink, SimServer, Target, Transport,
+    KeptProcess, Mode, Order, Remote, ScLink, SimServer, Target, Transport,
 };
 use eh3d_serverclient as sc;
 use serde_json::{json, Value};
@@ -1591,6 +1592,75 @@ fn the_new_commands_do_nothing_in_the_local_mode_either() {
         assert!(err(&o).contains("mode is local"), "{}", err(&o));
     }
     let _ = std::fs::remove_dir_all(dir);
+}
+
+#[test]
+fn a_process_is_kept_on_the_server_and_read_back_with_its_state() {
+    let mut r = sim();
+    let mut process = Process::preset("pnp").unwrap();
+    process
+        .set_loadout(1, &["F1".to_string(), "F2".to_string()])
+        .unwrap();
+    process.start(0).unwrap();
+    let kept = r.add_process("panel 7", Some("job-7"), &process).unwrap();
+    assert_eq!(kept.process, process);
+    assert_eq!((kept.revision, kept.job.as_deref()), (1, Some("job-7")));
+    assert_eq!(r.processes().unwrap(), vec![kept.clone()]);
+    assert_eq!(r.process(&kept.id).unwrap(), kept);
+    process.finish(0).unwrap();
+    let next = r
+        .change_process(&kept.id, 1, "panel 7", None, &process)
+        .unwrap();
+    assert_eq!(next.revision, 2);
+    assert!(next.line().contains("1/2 phases done"), "{}", next.line());
+    // an older revision changes nothing
+    let why = r
+        .change_process(&kept.id, 1, "panel 7", None, &process)
+        .unwrap_err();
+    assert!(why.contains("record_conflict"), "{why}");
+    assert_eq!(r.process(&kept.id).unwrap().revision, 2);
+    assert!(r.process("../x").is_err());
+}
+
+#[test]
+fn a_process_of_the_server_that_would_break_a_line_is_refused() {
+    let good = json!({"id": "pp-1", "name": "a", "revision": 1,
+        "phases": [{"name": "Top", "tasks": ["load"], "state": "pending", "loadout": []}]});
+    assert!(KeptProcess::from_json(&good).is_ok());
+    for (key, value) in [
+        ("name", json!("Top | load")),
+        ("name", json!("Top\nphase = x")),
+        ("tasks", json!(["load, reflow"])),
+        ("tasks", json!(["fly"])),
+        ("tasks", json!([])),
+        ("state", json!("finished")),
+        ("loadout", json!([7])),
+    ] {
+        let mut bad = good.clone();
+        bad["phases"][0][key] = value;
+        assert!(KeptProcess::from_json(&bad).is_err(), "{bad}");
+    }
+}
+
+#[test]
+fn the_command_of_the_processes_keeps_a_preset_and_refuses_what_makes_no_sense() {
+    let o = run(&["server-process", "push", "manual", "--sim"]);
+    assert!(o.status.success(), "{}", err(&o));
+    assert!(
+        out(&o).contains("revision 1  0/2 phases done  manual"),
+        "{}",
+        out(&o)
+    );
+    assert!(run(&["server-process", "--sim"]).status.success());
+    for args in [
+        vec!["server-process", "push", "manual", "--id", "pp-1", "--sim"],
+        vec!["server-process", "pull", "pp-1", "--sim"],
+        vec!["server-process", "list", "--name", "x", "--sim"],
+        vec!["server-process", "drop", "pp-1", "--sim"],
+    ] {
+        let o = run(&args);
+        assert_eq!(o.status.code(), Some(1), "{args:?}: {}", err(&o));
+    }
 }
 
 // Bug hunt (round 4): what the server answers with numbers that are too large, what is written for it when a number is not one, and the names and ids that go into its requests.

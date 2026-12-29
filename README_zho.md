@@ -184,6 +184,7 @@ GPL-3.0-or-later - see LICENSE
 * **项目附件**（“附件”面板，EH3D-COMMON 的 `eh3d-attachpanel` crate）：“文件 > 套件项目 (.eh3d)”（或面板中的按钮）打开项目；窗口不在其中保存工作，只写入附件。保存在 `.eh3d` 项目中的数据手册、说明书和任何其他文件可以列出、添加（文件或仅链接）、关联到元件、经询问后提取和移除，并在列表旁显示（PDF 页面、图片、文本以及办公文档的文字）。程序、脚本、含宏的文件、压缩包、HTML、SVG 和未知类型在离开项目前都会询问；程序和脚本绝不会被打开，不会下载任何内容，含服务器令牌的设置文件不会被添加。安装包带有 PDF 库（PDFium）及其许可证。尚无人在屏幕上试用过。可以把文件拖放到面板上，其限制从窗口的设置文件 `window.cfg` 读取（`attachments.max_mb`、`viewer.max_*_mb`）。如果面板读取工程之后另一个程序保存了该工程，面板的写入会被拒绝，不写入任何内容。
 * **引导式手工模式** (`src/assist.rs`, `src/cmd_import.rs`, `examples/assist_answers.txt`): `phoenix-pnp assist PARTS [--feeders F] [--order reel|reference] [--out F] [--resume F]` 在没有机器的情况下引导人走完一块板：一次一个料盘，先顶面后底面，每个元件显示料盘、位置、旋转和是否有方向；人放好后输入位号，只有位号正确才继续（`skip`、`back` 和 `quit` 如其名，清单可以保存并重新读取）。
 * **驱动与导入的测试** (`tests/textmatch.rs`, `tests/driver.rs`, `tests/safety.rs`, `tests/drivercli.rs`, `tests/lookmove.rs`, `tests/vacuumcal.rs`, `tests/openpnp.rs`, `tests/assist.rs`, `tests/importcli.rs`, `tests/textvalues.rs`): 配置档及其八种语言的错误、它写出的行、它读取的应答、带各种故障的会话、对每个短事件序列的安全规则、在每个位置截断并用固定种子破坏的导入、人实际运行的每个新命令，以及看起来像数字的值在每个表里仍是文本。
+* **服务器上的电路板流程**（`src/server.rs`、`src/cmd_server.rs`）：`phoenix-pnp server-process` 把电路板的各阶段连同状态和装料保存到 EH3D 服务器，可列出并把某个流程写回文件；只有基于读取到的修订版的修改才会被接受。不会移动任何东西。
 * **按元件统计不良与重试** (`src/rejects.rs`, `src/retrypolicy.rs`, `src/cmd_shop.rs`, `examples/rejects.csv`, `examples/retry_rules.csv`)：`phoenix-pnp reject-report PARTS FEEDERS REJECTS [--boards N] [--max-rate PERCENT]` 按原因（帕累托图顺序）、封装、供料器和位号给出一批的不良元件；`phoenix-pnp retry-policy PARTS FEEDERS RULES` 为每个元件取第一条匹配其位号、数值、封装或供料器的规则中的重试次数，计算得到良品板的概率，并指出不匹配任何元件或从不起作用的规则。
 * **一批的成本与料盘的存放时间** (`src/bomcost.rs`, `src/lotage.rs`, `src/cmd_shop.rs`, `examples/prices.csv`)：`phoenix-pnp bom-cost BOM PRICES [--boards N] [--spare PERCENT]` 根据阶梯价格表计算一批的成本（需求少于最低销售量时按最低量购买）；`phoenix-pnp lot-age PARTS FEEDERS LOTS --week YYWW [--max-weeks N]` 根据日期码说明每个供料器中批次的存放时间，对照指定的周和 `lot_max_weeks`。
 * **随机测试，以及对每个键和每个命令的测试** (`tests/fuzz.rs`, `tests/keys.rs`, `tests/cli_all.rs`)：把以多种方式损坏的示例文件和随机字节（固定种子，因此可重复）交给每个文件读取器，没有一个可以崩溃；随机生成的板子保持工具承诺的性质（写出的内容可读回、变换保持距离且可还原、拆分让每个元件恰好出现一次、概率保持在 0 到 1 之间、提出的请求被内存服务器接受）；设置中的每个键都对照示例、其校验和重复情况检查；帮助里的每个命令都在无参数、错误选项和不存在文件的情况下运行，必须以错误行回应，绝不崩溃。
@@ -318,6 +319,7 @@ phoenix-pnp server-send PARTS FEEDERS [--start] [--follow] [--dry-run] [--sim]  
 phoenix-pnp server-status [JOB]  服务器上的机器（状态及其供料器）或某个作业的进度、其哈希以及是否已授权
 phoenix-pnp server-job ID --authorize HASH|--start [--hash HASH]|--pause|--resume|--cancel  用服务器的哈希授权作业，或向它下达指令，并显示其状态
 phoenix-pnp server-feeders [list | set SLOT PART COUNT | clear SLOT]  服务器机器上的供料器，或一次登记、补充、清空一个槽位（有供料器没有零件时退出码为 1）
+phoenix-pnp server-process [list] | push PROCESS | pull ID --out F  服务器保存的电路板流程，使多个程序看到相同的阶段
 phoenix-pnp server-calibrate feeder|nozzle|camera TARGET [--offset X,Y]  在服务器的机器上创建校准作业，启动并跟踪（未正常结束则退出码为 1）
 phoenix-pnp server-request PARTS FEEDERS --out DIR  写出 server-send 会发出的两个请求（feeders.json、place.json），供其他程序使用
 phoenix-pnp camera-shots LONG_MM SHORT_MM [--vision F]  大于相机视野的元件的拍摄位置（超过 shot_max 时退出码为 1）
