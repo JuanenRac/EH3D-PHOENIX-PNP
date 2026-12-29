@@ -4,6 +4,10 @@ All notable changes to this project are documented here.
 
 ## [Unreleased]
 
+### Changed
+
+- The workflows name one commit of EH3D-COMMON: the third-party notices are checked with the tool of the same checkout the build uses, not with one fetched at another commit.
+
 ### Added
 
 - **A notice of new versions:** Help has the switch **Tell me about new versions**, off until you turn it on; it asks GitHub at most once a day, checks the signed record of the release and downloads nothing. Not looked at on a screen.
