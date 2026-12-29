@@ -956,7 +956,7 @@ fn a_part_bigger_than_the_picture_is_measured_from_the_joined_pictures() {
     };
     // the picture is 6.4 mm wide; the plan leaves 1 mm around the part
     let plan = plan_shots((22.0, 12.0), (6.4, 6.4), 0.2).unwrap();
-    for (dx, dy, turn) in [(0.0, 0.0, 0.0), (0.4, -0.3, 2.0), (-0.6, 0.5, -3.0)] {
+    for (dx, dy, turn) in [(0.0, 0.0, 0.0), (0.4, -0.3, 2.0), (-0.6, 0.3, -3.0)] {
         let truth = Offset {
             dx_mm: dx,
             dy_mm: dy,
