@@ -4,7 +4,11 @@ All notable changes to this project are documented here.
 
 ## [Unreleased]
 
+### Added
+
 - **A notice of new versions:** Help has the switch **Tell me about new versions**, off until you turn it on; it asks GitHub at most once a day, checks the signed record of the release and downloads nothing. Not looked at on a screen.
+- **The process of a board kept on the server (`server-process list|push|pull`):** the phases of a board, with their state and load-out, are kept on the EH3D server so that several programs see the same ones; a change is taken only over the revision that was read, and what the server sends is read with the rules of a process file. Nothing is moved. Tried against the server in memory only; needs a server that keeps processes. Tests in `tests/server.rs`.
+
 ## [0.2.9] - Batch picking, parts back to trays, simulated vision and keys of your own (not tried on a machine)
 
 ### Added

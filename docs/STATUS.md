@@ -26,7 +26,7 @@ The job of the driver takes each part at the angle it lies at in its feeder, app
 
 ## Capabilities
 
-The official state of each capability is in `REQUIREMENTS.md`. The register has 249 requirements: 198 implemented, 50 prototype, 1 planned and 0 validated. By progress: 198 done, 50 partial, 0 pending and 1 blocked. This page never states a state that `REQUIREMENTS.md` does not.
+The official state of each capability is in `REQUIREMENTS.md`. The register has 250 requirements: 199 implemented, 50 prototype, 1 planned and 0 validated. By progress: 199 done, 50 partial, 0 pending and 1 blocked. This page never states a state that `REQUIREMENTS.md` does not.
 
 Made-up pictures and tables only: `vision-test --loose` says which parts of a picture of loose parts can be picked, `--vision-profiles` gives each package and part its own settings of the look, `place-learn --feeders` with `--pick-offsets` moves the pick of a feeder (off by default; not in the job of the driver), a tray may leave cells out (`skip`), `test-board-gen` writes a board of fine-pitch chips or a panel of two designs in two variants, and `gerber-paste` reads polygons, macros of one shape, single quadrant arcs and, with `--strokes`, drawn lines. `vision-test` also measures a part bigger than the picture from several pictures joined (`--composite`), reads the pitch of the holes of a tape (`--tape-holes`) and which places of a nozzle changer hold a nozzle (`--changer`); the job uses none of the three. None of it has met a real camera, feeder, board or stencil.
 
@@ -35,7 +35,6 @@ Made-up pictures and tables only: `vision-test --loose` says which parts of a pi
 * Whether a live camera will be a layer of this program or only of the vision program; today the camera is a model.
 * Which controller families to describe after Marlin and Klipper; a profile for another dialect needs its answers captured from a real controller, which has not been done.
 * How a sensor of a real machine (a door, the nozzles lifted) will be reported to the interlocks: today a program reports it through the session.
-* Whether a process (the phases of a board) is kept on the server so that several programs see its state.
 
 ## What it needs from other repositories
 

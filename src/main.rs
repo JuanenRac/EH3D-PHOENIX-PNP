@@ -123,6 +123,7 @@ const HELP: &str = "phoenix-pnp: pick and place assembly
   phoenix-pnp server-status [JOB] [--config F] [--lang CODE]   the machine of the server (its state and the feeders it holds) or, with a job id, how that job goes, the hash the server made of it and whether it is authorised
   phoenix-pnp server-job ID --authorize HASH|--start [--hash HASH]|--pause|--resume|--cancel [--config F] [--lang CODE]   tells a job of the server what to do and says how it stands; --authorize takes the hash of the server that server-status JOB shows and authorises nothing when the job is no longer that one (the token needs the scope jobs:authorize)
   phoenix-pnp server-feeders [list | set SLOT PART COUNT | clear SLOT] [--sim] [--out F] [--config F] [--lang CODE]   the feeders the machine of the server holds with where each is picked from and its calibration, or one slot declared, refilled or emptied at once with no job; exits with 1 when a feeder holds no parts
+  phoenix-pnp server-process [list] | push PROCESS [--state F] [--name TEXT] [--job TEXT] [--id ID --revision N] | pull ID --out F [--state-out F] [--sim] [--config F] [--lang CODE]   the processes of boards the server keeps, so that several programs see the same phases: push keeps a preset or a process file with its saved state (over a kept one only with the revision that was read), pull writes them to new files; nothing is moved
   phoenix-pnp server-calibrate feeder|nozzle|camera TARGET [--offset X,Y] [--timeout S] [--sim] [--config F] [--lang CODE]   makes a calibration job on the machine of the server (the target of a feeder is its slot, up to 5 mm of offset on each axis), starts it and follows it; exits with 1 when it did not end done
   phoenix-pnp job-diff FIRST SECOND [--out F] [--config F] [--lang CODE]   what differs between two files of job-export, part by part (the feeder, the nozzle, the batch, the tip, where it is picked and placed, the turn, what became of it, the order) and in the plan as a whole; exits with 1 when the jobs differ
   phoenix-pnp job-import FILE [--csv F] [--config F] [--lang CODE]   reads and checks such a file and says what it holds; --csv writes the placements with their status as a table; exits with 1 when the file is not valid
@@ -508,6 +509,7 @@ fn run(mut args: Vec<String>) -> Result<(), String> {
         "server-status" => cmd_server::server_status(args),
         "server-job" => cmd_server::server_job(args),
         "server-feeders" => cmd_server::server_feeders(args),
+        "server-process" => cmd_server::server_process(args),
         "nozzle-zcal" => cmd_flow::nozzle_zcal(args),
         "panel-fids" => cmd_flow::panel_fids(args),
         "import-assembler" => cmd_flow::import_assembler(args),

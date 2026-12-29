@@ -2,7 +2,7 @@
 
 This register is the single source of the state of each capability: `STATUS.md`, the README files and the capability matrix of the documentation hub cite it and never state a state that it does not. A state is one of `planned`, `prototype`, `implemented` and `validated`. `validated` means that a person has run the capability on a real machine and the evidence of the manifest says `bench` or `field`; nothing here is validated, because nothing of this program has moved a real machine.
 
-The register has 249 requirements: 198 implemented, 50 prototype, 1 planned and 0 validated. By progress: 198 done, 50 partial, 0 pending and 1 blocked. High coverage is not proof of correctness, so each row says how it is checked: the test that names it, and what it shows.
+The register has 250 requirements: 199 implemented, 50 prototype, 1 planned and 0 validated. By progress: 199 done, 50 partial, 0 pending and 1 blocked. High coverage is not proof of correctness, so each row says how it is checked: the test that names it, and what it shows.
 
 ## How to read the register
 
@@ -204,7 +204,7 @@ The check is `tests/reqs.rs`: it reads this table, finds each test and fails whe
 
 | ID | Requirement | State | Progress | Evidence | Test | Limits |
 |---|---|---|---|---|---|---|
-| PPNP-121 | A process is a list of phases (load, place a side, oven, solder, inspect); a phase starts only after the earlier ones, and its load-out is fixed once it begins. | implemented | done | simulator | `process::a_phase_starts_only_after_the_earlier_ones_and_when_none_is_going` | Phases are told to a person; the states are kept in a file, not in the EH3D server. |
+| PPNP-121 | A process is a list of phases (load, place a side, oven, solder, inspect); a phase starts only after the earlier ones, and its load-out is fixed once it begins. | implemented | done | simulator | `process::a_phase_starts_only_after_the_earlier_ones_and_when_none_is_going` | Phases are told to a person; keeping them on the EH3D server is PPNP-250. |
 | PPNP-122 | The guided manual mode walks a process phase by phase: a side placed by hand one part at a time, the other tasks until the person says done. | implemented | done | host-test | `process::the_manual_process_walks_the_phases_in_order_and_places_each_side_by_hand` | Nothing is moved: the person does the work. |
 | PPNP-123 | Eleven commands of the driver and the assistants run from a panel of the window with the arguments typed, bounded, without a shell and with a time limit. | implemented | done | host-test | `cmdpanel::the_other_commands_run_through_a_panel_the_same_way` | The panels show what the command printed; they do not move anything but a simulated controller. |
 | PPNP-124 | Each requirement of this register names a test that exists, and a state that agrees with it. | implemented | done | host-test | `reqs::every_requirement_names_a_test_that_exists` | - |
@@ -353,3 +353,4 @@ The check is `tests/reqs.rs`: it reads this table, finds each test and fails whe
 | PPNP-247 | A made-up board of chips of a fine pitch is written from a seed. | implemented | done | host-test | `importcli::test_board_gen_writes_fine_boards_and_a_panel_of_two_designs_that_composes` | The courtyards of the parts are not checked. |
 | PPNP-248 | A part bigger than the camera is measured from several pictures of it, and one that is not seen whole is refused. | prototype | partial | simulator | `vision::a_part_bigger_than_the_picture_is_measured_from_the_joined_pictures` | `vision-test --composite` only: the job does not use it, the pictures are made in memory and the head is taken to be exactly where it was sent. |
 | PPNP-249 | The holes of a tape and the places of a nozzle changer are read from a picture. | prototype | partial | simulator | `importcli::a_big_part_the_holes_of_a_tape_and_a_changer_are_read_from_made_up_pictures` | `vision-test --tape-holes` and `--changer` only, on pictures made in memory; no feeder or changer is moved by what is read. |
+| PPNP-250 | A process, with the state and the load-out of each phase, is kept on the EH3D server, listed and read back; a change is taken only over the revision that was read. | implemented | done | simulator | `server::a_process_is_kept_on_the_server_and_read_back_with_its_state` | Tried on the server in memory only; the command line only, not the window or the walk of `assist`. |

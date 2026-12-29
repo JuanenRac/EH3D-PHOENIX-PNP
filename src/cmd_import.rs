@@ -180,7 +180,7 @@ fn wait_done(lines: &mut Answers, lang: Lang) -> bool {
 }
 
 /// The process the person asked for: a preset or a file.
-fn load_process(name: &str, max_bytes: u64, lang: Lang) -> Result<Process, String> {
+pub(crate) fn load_process(name: &str, max_bytes: u64, lang: Lang) -> Result<Process, String> {
     if let Some(p) = Process::preset(name) {
         return Ok(p);
     }
