@@ -1085,6 +1085,18 @@ fn reading_of(
             "the spot is too thin to be a rectangle",
         )
     })?;
+    Ok(Reading {
+        offset: offset_of_rect(cfg, &rect, w, h),
+        centre_px: rect.centre,
+        long_px: rect.long,
+        short_px: rect.short,
+        area_px: area,
+        threshold: level,
+    })
+}
+
+/// Where the rectangle of a part is from the axis of the nozzle and how much it is turned, its points in the pixels of a picture of `w` by `h` taken on the axis.
+fn offset_of_rect(cfg: &VisionConfig, rect: &Rect, w: usize, h: usize) -> Offset {
     let ratio: f64 = rect.long / rect.short;
     // the turn is read in the frame of the machine (the second axis points up), so its sign changes
     let rotation_deg = if ratio < cfg.square_ratio {
@@ -1096,18 +1108,135 @@ fn reading_of(
             Axis::Y => wrap(machine - 90.0, 180.0),
         }
     };
-    let offset = Offset {
+    Offset {
         dx_mm: (rect.centre.0 - w as f64 / 2.0) * cfg.mm_per_px,
         dy_mm: (h as f64 / 2.0 - rect.centre.1) * cfg.mm_per_px,
         rotation_deg,
+    }
+}
+
+/// The most pictures of one part that are drawn and joined into one measure.
+pub const MAX_TILES: usize = 64;
+
+/// One of the pictures of a part bigger than the camera: how far right and up of the axis of the nozzle it was taken, in whole pixels.
+#[derive(Debug, Clone, PartialEq)]
+pub struct Tile {
+    pub right_px: i64,
+    pub up_px: i64,
+    pub image: Image,
+}
+
+/// Draws the pictures of `plan` of a part that lies as `truth` says, the head going to the whole pixel nearest to each place of the plan. `None` for more than `MAX_TILES` pictures.
+/// `evidence = simulator`.
+pub fn render_tiles(
+    cfg: &VisionConfig,
+    plan: &ShotPlan,
+    truth: Offset,
+    rng: &mut Rng,
+) -> Option<Vec<Tile>> {
+    if plan.shots.len() > MAX_TILES {
+        return None;
+    }
+    let tiles = plan
+        .shots
+        .iter()
+        .map(|&(x, y)| {
+            let right_px = (x / cfg.mm_per_px).round() as i64;
+            let up_px = (y / cfg.mm_per_px).round() as i64;
+            let seen = Offset {
+                dx_mm: truth.dx_mm - right_px as f64 * cfg.mm_per_px,
+                dy_mm: truth.dy_mm - up_px as f64 * cfg.mm_per_px,
+                rotation_deg: truth.rotation_deg,
+            };
+            Tile {
+                right_px,
+                up_px,
+                image: render(cfg, seen, rng),
+            }
+        })
+        .collect();
+    Some(tiles)
+}
+
+/// What the joined pictures say of a part.
+#[derive(Debug, Clone, PartialEq)]
+pub struct Joined {
+    pub offset: Offset,
+    pub long_mm: f64,
+    pub short_mm: f64,
+    /// The pictures in which a piece of the part was seen.
+    pub tiles_with_part: usize,
+}
+
+/// Measures a part from several pictures of it: the pixels of the part of every picture (spots of at least `min_area_px`, so `max_area_px` is not used) are put where the head was, and
+/// the smallest rectangle that holds them all is the part. It needs a fixed threshold and no mask, since a picture that is all part or all background has one grey only. A part that
+/// reaches the edge of the area that the pictures cover is refused (`PHOENIX-PNP-038`): some of it may not have been seen. A spoilt picture can make the part look smaller or bigger,
+/// so the size has to be compared with the one that is expected.
+pub fn measure_joined(cfg: &VisionConfig, tiles: &[Tile]) -> Result<Joined, PnpError> {
+    if cfg.threshold_mode != ThresholdMode::Fixed || cfg.mask != Mask::None {
+        return Err(PnpError::new(
+            Code::UnsafeSetting,
+            "joined pictures need threshold_mode = fixed and mask = none",
+        ));
+    }
+    let Some(first) = tiles.first() else {
+        return Err(PnpError::new(Code::VisionNotFound, "there is no picture"));
     };
-    Ok(Reading {
-        offset,
-        centre_px: rect.centre,
-        long_px: rect.long,
-        short_px: rect.short,
-        area_px: area,
-        threshold: level,
+    let (w, h) = (first.image.width, first.image.height);
+    if tiles
+        .iter()
+        .any(|t| t.image.width != w || t.image.height != h)
+    {
+        return Err(PnpError::new(
+            Code::VisionNotFound,
+            "the pictures do not have one size",
+        ));
+    }
+    let left = tiles.iter().map(|t| t.right_px).min().unwrap_or(0);
+    let right = tiles.iter().map(|t| t.right_px).max().unwrap_or(0) + w as i64;
+    let top = tiles.iter().map(|t| -t.up_px).min().unwrap_or(0);
+    let bottom = tiles.iter().map(|t| -t.up_px).max().unwrap_or(0) + h as i64;
+    let mut points: Vec<(i64, i64)> = Vec::new();
+    let mut tiles_with_part = 0usize;
+    for tile in tiles {
+        let (part, _) = binarize(cfg, &tile.image)?;
+        let (label, areas) = spots(&part, w, h);
+        let before = points.len();
+        for (i, _) in areas
+            .iter()
+            .enumerate()
+            .filter(|(_, &a)| a >= cfg.min_area_px)
+        {
+            points.extend(
+                spot_corners(&label, i as u32 + 1, w, h)
+                    .into_iter()
+                    .map(|(x, y)| (x + tile.right_px, y - tile.up_px)),
+            );
+        }
+        if points.len() > before {
+            tiles_with_part += 1;
+        }
+    }
+    if points
+        .iter()
+        .any(|&(x, y)| x <= left || x >= right || y <= top || y >= bottom)
+    {
+        return Err(PnpError::new(
+            Code::VisionAreaOutOfRange,
+            "the part reaches the edge of the area that the pictures cover",
+        ));
+    }
+    let rect = min_area_rect(&points).ok_or_else(|| {
+        PnpError::new(
+            Code::VisionNotFound,
+            "no part is seen in any of the pictures",
+        )
+    })?;
+    Ok(Joined {
+        offset: offset_of_rect(cfg, &rect, w, h),
+        long_mm: rect.long * cfg.mm_per_px,
+        short_mm: rect.short * cfg.mm_per_px,
+        tiles_with_part,
     })
 }
 
