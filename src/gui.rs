@@ -20,6 +20,8 @@ pub mod jobtab;
 pub mod jog;
 pub mod log;
 pub mod nodeview;
+#[cfg(feature = "gui")]
+mod notice;
 pub mod outside;
 pub mod problems;
 pub mod queuetab;

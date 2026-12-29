@@ -496,6 +496,8 @@ A janela tem um friso com quatro vistas: **Preparar**, **Produzir**, **Máquina*
 
 A última linha abre a janela; `phoenix-pnp` sem comando também a abre se foi compilado com `--features gui` (em Linux a janela precisa dos ficheiros de desenvolvimento de X11 ou Wayland e de OpenGL). Com um comando, o programa continua a ser uma linha de comandos. No Windows, `phoenix-pnp-gui` (compilado com a mesma funcionalidade) abre a janela sem consola; veja `docs/windows-console.md`.
 
+**Ajuda > Avisar-me de novas versões** (desligado até o ligar) pergunta ao GitHub, no máximo uma vez por dia, qual é a última release e verifica o seu registo assinado; não transfere nem instala nada e não envia nada sobre si nem sobre os seus ficheiros.
+
 ## 🧪 Testes
 
 O conjunto tem 2358 testes (`cargo test`, executados em Windows e Linux na CI). Verificam os casos normais, os casos-limite e as entradas danificadas: ficheiros vazios, lixo e ficheiros cortados nunca provocam um pânico. Pequenos casos gerados (a partir de uma semente fixa, por isso dão os mesmos números em cada execução) verificam que o plano não depende da ordem dos ficheiros, que um percurso nunca fica mais comprido, que um trabalho guardado e retomado em qualquer ponto acaba como o que nunca parou, e que os comprimentos e os ângulos se convertem de ida e volta. A CI também executa `cargo fmt --check`, `cargo clippy` com os avisos como erros e `python -I tools/ci_validate.py`.
@@ -589,6 +591,7 @@ EH3D-PHOENIX-PNP/
 │   ├── gui/jog.rs                               jog da máquina simulada na janela
 │   ├── gui/log.rs                               o registo com níveis e o texto do diagnóstico que se pode copiar
 │   ├── gui/nodeview.rs                          o que mostram os painéis de ranhuras e nós: a bancada, as luzes, as células
+│   ├── gui/notice.rs                            o interruptor e a linha do aviso de novas versões
 │   ├── gui/problems.rs                          os problemas de um trabalho e as correções que os resolvem
 │   ├── gui/queuetab.rs                          a ferramenta Fila sem a janela: a lista de trabalhos, o formulário e os botões
 │   ├── gui/ribbon.rs                            o friso sem a janela: quatro vistas, grupos e botões

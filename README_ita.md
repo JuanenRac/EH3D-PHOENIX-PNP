@@ -496,6 +496,8 @@ La finestra ha una barra multifunzione con quattro viste: **Prepara**, **Produci
 
 L'ultima riga apre la finestra; lo fa anche `phoenix-pnp` senza comando se è stato compilato con `--features gui` (su Linux la finestra richiede i file di sviluppo di X11 o Wayland e di OpenGL). Con un comando il programma resta una riga di comando. Su Windows, `phoenix-pnp-gui` (compilato con la stessa feature) apre la finestra senza console; vedi `docs/windows-console.md`.
 
+**Aiuto > Avvisami delle nuove versioni** (spento finché non lo attivate) chiede a GitHub, al massimo una volta al giorno, l'ultima release e ne controlla il registro firmato; non scarica né installa nulla e non invia nulla su di voi o sui vostri file.
+
 ## 🧪 Test
 
 La suite ha 2358 test (`cargo test`, eseguiti su Windows e Linux nella CI). Verificano i casi normali, i casi limite e gli ingressi danneggiati: file vuoti, spazzatura e file tagliati non provocano mai un panic. Piccoli casi generati (da un seme fisso, quindi con gli stessi numeri a ogni esecuzione) verificano che il piano non dipenda dall'ordine dei file, che un percorso non si allunghi mai, che un lavoro salvato e ripreso in qualsiasi punto finisca come quello che non si è mai fermato, e che lunghezze e angoli si convertano avanti e indietro. La CI esegue anche `cargo fmt --check`, `cargo clippy` con gli avvisi come errori e `python -I tools/ci_validate.py`.
@@ -589,6 +591,7 @@ EH3D-PHOENIX-PNP/
 │   ├── gui/jog.rs                               jog della macchina simulata dalla finestra
 │   ├── gui/log.rs                               il registro con livelli e il testo della diagnostica da copiare
 │   ├── gui/nodeview.rs                          ciò che mostrano i pannelli di slot e nodi: il banco, le luci, le celle
+│   ├── gui/notice.rs                            l'interruttore e la riga dell'avviso di nuove versioni
 │   ├── gui/problems.rs                          i problemi di un lavoro e le correzioni che li risolvono
 │   ├── gui/queuetab.rs                          lo strumento Coda senza la finestra: l'elenco dei lavori, il modulo e i pulsanti
 │   ├── gui/ribbon.rs                            la barra senza finestra: quattro viste, gruppi, pulsanti

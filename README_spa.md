@@ -496,6 +496,8 @@ La ventana tiene una cinta con cuatro vistas: **Preparar**, **Producir**, **Máq
 
 La última línea abre la ventana; también lo hace `phoenix-pnp` sin orden cuando se compiló con `--features gui` (en Linux la ventana necesita los archivos de desarrollo de X11 o Wayland y de OpenGL). Con una orden, el programa sigue siendo una línea de comandos. En Windows, `phoenix-pnp-gui` (que se compila con la misma característica) abre la ventana sin consola; véase `docs/windows-console.md`.
 
+**Ayuda > Avisarme de versiones nuevas** (apagado hasta que lo active) pregunta a GitHub como mucho una vez al día por la última release y comprueba su registro firmado; no descarga ni instala nada y no envía nada sobre usted ni sobre sus archivos.
+
 ## 🧪 Pruebas
 
 La suite tiene 2358 pruebas (`cargo test`, que se ejecutan en Windows y Linux en la CI). Comprueban los casos normales, los casos límite y las entradas dañadas: los archivos vacíos, la basura y los archivos cortados nunca provocan un pánico. Pequeños casos generados (desde una semilla fija, así que dan los mismos números en cada ejecución) comprueban que el plan no depende del orden de los archivos, que un recorrido nunca se alarga, que un trabajo guardado y reanudado en cualquier punto acaba igual que el que nunca se detuvo, y que las longitudes y los ángulos se convierten de ida y vuelta. La CI también ejecuta `cargo fmt --check`, `cargo clippy` con las advertencias como errores y `python -I tools/ci_validate.py`.
@@ -589,6 +591,7 @@ EH3D-PHOENIX-PNP/
 │   ├── gui/jog.rs                               jog de la máquina simulada desde la ventana
 │   ├── gui/log.rs                               el registro con niveles y el texto del diagnóstico que se puede copiar
 │   ├── gui/nodeview.rs                          lo que muestran los paneles de ranuras y nodos: el banco, las luces, las celdas
+│   ├── gui/notice.rs                            el interruptor y la línea del aviso de versiones nuevas
 │   ├── gui/problems.rs                          los problemas de un trabajo y los arreglos que los corrigen
 │   ├── gui/queuetab.rs                          la herramienta Cola sin la ventana: la lista de trabajos, el formulario y los botones
 │   ├── gui/ribbon.rs                            la cinta sin la ventana: cuatro vistas, grupos y botones

@@ -496,6 +496,8 @@ cargo run --release --features gui
 
 最后一行会打开窗口；用 `--features gui` 构建时，不带命令运行 `phoenix-pnp` 也会打开（在 Linux 上，窗口需要 X11 或 Wayland 以及 OpenGL 的开发文件）。带上命令时，程序仍是命令行。在 Windows 上，`phoenix-pnp-gui`（用同一特性构建）会在没有控制台的情况下打开窗口；见 `docs/windows-console.md`。
 
+**帮助 > 有新版本时通知我**（开启之前一直关闭）最多每天一次向 GitHub 查询最新发布版本并校验其签名记录；不下载、不安装任何内容，也不发送任何关于您或您的文件的信息。
+
 ## 🧪 测试
 
 测试套件共有 2358 个测试（`cargo test`，在 CI 中于 Windows 和 Linux 上运行）。它们检查正常情况、边界情况和损坏的输入：空文件、乱码和被截断的文件绝不会引发 panic。由固定种子生成的小型用例（每次运行得到相同的数字）检查：计划不依赖文件顺序，路径绝不会变长，在任意位置保存并恢复的作业与从未停止的作业结果相同，长度和角度可来回换算。CI 还会运行 `cargo fmt --check`、把警告当作错误的 `cargo clippy` 以及 `python -I tools/ci_validate.py`。
@@ -589,6 +591,7 @@ EH3D-PHOENIX-PNP/
 │   ├── gui/jog.rs                               在窗口中点动模拟机器
 │   ├── gui/log.rs                               带级别的日志，以及可复制的诊断文本
 │   ├── gui/nodeview.rs                          槽位和节点面板显示的内容：试验台、指示灯、单元格
+│   ├── gui/notice.rs                            新版本通知的开关和提示行
 │   ├── gui/problems.rs                          作业的问题及解决它们的修复
 │   ├── gui/queuetab.rs                          不含窗口的队列工具：作业列表、表单和按钮
 │   ├── gui/ribbon.rs                            不含窗口的功能区：四个视图、分组和按钮
