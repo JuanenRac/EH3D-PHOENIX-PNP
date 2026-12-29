@@ -216,6 +216,8 @@ pub enum Cmd {
     Theme(ThemeId),
     /// Change the language of the window.
     Language(Lang),
+    /// Turn the notice of a new version on or off (the window only; its entry is added by the window).
+    UpdateNotice,
 }
 
 impl From<StdAction> for Cmd {

@@ -498,6 +498,8 @@ La fenêtre a un ruban avec quatre vues : **Préparer**, **Produire**, **Machine
 
 La dernière ligne ouvre la fenêtre ; `phoenix-pnp` sans commande le fait aussi s'il a été construit avec `--features gui` (sous Linux la fenêtre demande les fichiers de développement de X11 ou Wayland et d'OpenGL). Avec une commande, le programme reste une ligne de commande. Sous Windows, `phoenix-pnp-gui` (construit avec la même fonctionnalité) ouvre la fenêtre sans console ; voir `docs/windows-console.md`.
 
+**Aide > M'informer des nouvelles versions** (désactivé tant que vous ne l'activez pas) demande à GitHub, au plus une fois par jour, la dernière publication et vérifie son enregistrement signé ; rien n'est téléchargé ni installé et rien sur vous ni sur vos fichiers n'est envoyé.
+
 ## 🧪 Tests
 
 La suite compte 2361 tests (`cargo test`, exécutés sous Windows et Linux dans la CI). Ils vérifient les cas normaux, les cas limites et les entrées abîmées : les fichiers vides, le bruit et les fichiers coupés ne provoquent jamais de panique. De petits cas générés (à partir d'une graine fixe, donc avec les mêmes nombres à chaque exécution) vérifient que le plan ne dépend pas de l'ordre des fichiers, qu'un parcours n'est jamais allongé, qu'un travail enregistré puis repris n'importe où se termine comme celui qui ne s'est jamais arrêté, et que les longueurs et les angles se convertissent dans les deux sens. La CI exécute aussi `cargo fmt --check`, `cargo clippy` avec les avertissements en erreurs et `python -I tools/ci_validate.py`.
@@ -591,6 +593,7 @@ EH3D-PHOENIX-PNP/
 │   ├── gui/jog.rs                               jog de la machine simulée depuis la fenêtre
 │   ├── gui/log.rs                               le journal avec niveaux et le texte du diagnostic à copier
 │   ├── gui/nodeview.rs                          ce que montrent les panneaux des emplacements et des nœuds : le banc, les voyants
+│   ├── gui/notice.rs                            l'interrupteur et la ligne de l'avis de nouvelles versions
 │   ├── gui/problems.rs                          les problèmes d'un travail et les corrections qui les règlent
 │   ├── gui/queuetab.rs                          l'outil File sans la fenêtre : la liste des travaux, le formulaire et les boutons
 │   ├── gui/ribbon.rs                            le ruban sans fenêtre : quatre vues, groupes, boutons

@@ -498,6 +498,8 @@ Das Fenster hat ein Menüband mit vier Ansichten: **Rüsten**, **Fertigen**, **M
 
 Die letzte Zeile öffnet das Fenster; das tut auch `phoenix-pnp` ohne Befehl, wenn es mit `--features gui` gebaut wurde (unter Linux braucht das Fenster die Entwicklungsdateien von X11 oder Wayland und OpenGL). Mit einem Befehl bleibt das Programm eine Kommandozeile. Unter Windows öffnet `phoenix-pnp-gui` (mit demselben Feature gebaut) das Fenster ohne Konsole; siehe `docs/windows-console.md`.
 
+**Hilfe > Über neue Versionen informieren** (aus, bis Sie es einschalten) fragt höchstens einmal am Tag bei GitHub nach der neuesten Veröffentlichung und prüft deren signierten Datensatz; es lädt und installiert nichts und sendet nichts über Sie oder Ihre Dateien.
+
 ## 🧪 Tests
 
 Die Suite hat 2361 Tests (`cargo test`, in der CI unter Windows und Linux ausgeführt). Sie prüfen die Normalfälle, die Grenzfälle und beschädigte Eingaben: leere Dateien, Müll und abgeschnittene Dateien führen nie zu einer Panik. Kleine erzeugte Fälle (aus einem festen Startwert, also mit denselben Zahlen bei jedem Lauf) prüfen, dass der Plan nicht von der Reihenfolge der Dateien abhängt, dass ein Weg nie länger wird, dass ein irgendwo gespeicherter und fortgesetzter Auftrag genauso endet wie einer, der nie angehalten wurde, und dass sich Längen und Winkel hin und zurück umrechnen lassen. Die CI führt außerdem `cargo fmt --check`, `cargo clippy` mit Warnungen als Fehlern und `python -I tools/ci_validate.py` aus.
@@ -591,6 +593,7 @@ EH3D-PHOENIX-PNP/
 │   ├── gui/jog.rs                               Jog der simulierten Maschine im Fenster
 │   ├── gui/log.rs                               das Protokoll mit Stufen und der Text der kopierbaren Diagnose
 │   ├── gui/nodeview.rs                          was die Panels der Slots und Knoten zeigen: Prüfstand, Lichter, Zellen
+│   ├── gui/notice.rs                            der Schalter und die Zeile des Hinweises auf neue Versionen
 │   ├── gui/problems.rs                          die Probleme eines Auftrags und die Lösungen dafür
 │   ├── gui/queuetab.rs                          das Werkzeug Warteschlange ohne Fenster: Auftragsliste, Formular und Schaltflächen
 │   ├── gui/ribbon.rs                            das Menüband ohne Fenster: vier Ansichten, Gruppen, Knöpfe

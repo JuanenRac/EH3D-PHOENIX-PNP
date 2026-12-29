@@ -16,6 +16,7 @@ use super::glyphs::Glyph;
 use super::jobtab::{self, PlaceState};
 use super::log::diagnostics;
 use super::nodeview::{self, Light, StopState};
+use super::notice;
 use super::problems::Fix;
 use super::ribbon::{self, say, Act, Facts, View};
 use super::ribbonui;
@@ -458,6 +459,8 @@ pub struct PnpApp {
     held: Option<Glyph>,
     /// The reader of Esc for when the window is in the background; only there while `global_stop_key` is on and the system gave the hook.
     global_stop: Option<GlobalStop>,
+    /// The notice of a new version: only in the window a person runs, never in the picture mode.
+    notice: notice::Notice,
 }
 
 impl Drop for PnpApp {
@@ -501,6 +504,7 @@ impl PnpApp {
             notyet_open: false,
             held: None,
             global_stop: None,
+            notice: notice::Notice::default(),
         }
     }
 
@@ -4356,6 +4360,7 @@ impl PnpApp {
             Cmd::Reset => self.s.reset_job(),
             Cmd::Theme(theme) => self.s.set_theme(theme),
             Cmd::Language(lang) => self.s.set_lang(lang),
+            Cmd::UpdateNotice => self.notice.turn(),
         }
         None
     }
@@ -4388,6 +4393,7 @@ impl PnpWindow {
 
     fn from_app(mut app: PnpApp) -> PnpWindow {
         let mut bar = docking::menu_bar();
+        notice::add_entry(&mut bar, Cmd::UpdateNotice);
         let frame = userkeys::frame_keys(&app.s.ui.dock);
         for refused in userkeys::apply(&mut bar, &app.s.ui.keys, &frame) {
             let said = userkeys::message(&refused, app.s.ui.lang.code());
@@ -4545,6 +4551,7 @@ impl eframe::App for PnpWindow {
             }
             let (off, mut checks) = docking::menu_state(&app.menu_facts());
             checks.extend(docking::look_checks(app.s.ui.theme, app.s.lang()));
+            checks.push((notice::ENTRY.to_string(), app.notice.on()));
             self.dock.set_menu_state(off, checks);
         }
         let chosen = egui::Panel::top("menu")
@@ -4562,6 +4569,8 @@ impl eframe::App for PnpWindow {
             let mut app = self.app.borrow_mut();
             app.stop_line(ui);
             app.status_bar(ui);
+            let code = app.s.lang().code();
+            app.notice.strip(ui, code);
         }
         egui::CentralPanel::default().show(ui, |ui| self.dock.show(ui));
         let mut app = self.app.borrow_mut();
@@ -4617,6 +4626,8 @@ pub fn run(paths: &[PathBuf]) -> eframe::Result {
         Box::new(move |cc| {
             install_fonts(&cc.egui_ctx);
             let mut window = PnpWindow::new(ui_settings, &paths);
+            // nothing is asked while the notice is off
+            window.app.borrow_mut().notice.start();
             // the list of recent projects lives in the folder of the user
             window.dock.keep_user_recent(eh3d_dock::about::Phoenix::Pnp);
             Ok(Box::new(window))

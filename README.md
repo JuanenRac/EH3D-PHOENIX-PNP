@@ -498,6 +498,8 @@ The window has a ribbon with four views: **Prepare**, **Produce**, **Machine** a
 
 The last line opens the window; so does `phoenix-pnp` with no command when it was built with `--features gui` (on Linux the window needs the development files of X11 or Wayland and OpenGL). With a command, the program stays a command line. On Windows `phoenix-pnp-gui` (built with the same feature) opens the window without a console; see `docs/windows-console.md`.
 
+**Help > Tell me about new versions** (off until you turn it on) asks GitHub at most once a day for the latest release and checks its signed record; it downloads and installs nothing and sends nothing about you or your files.
+
 ## 🧪 Testing
 
 The suite has 2361 tests (`cargo test`, run on Windows and Linux in the CI). They check the normal cases, the edge cases and damaged input: empty files, garbage and cut files never panic. Small generated cases (from a fixed seed, so they give the same numbers on every run) check that the plan does not depend on the order of the files, that a walk is never made longer, that a job saved and resumed anywhere ends as the one that never stopped, and that lengths and angles convert back and forth. The CI also runs `cargo fmt --check`, `cargo clippy` with warnings as errors and `python -I tools/ci_validate.py`.
@@ -591,6 +593,7 @@ EH3D-PHOENIX-PNP/
 │   ├── gui/jog.rs                               jogging the simulated machine from the window
 │   ├── gui/log.rs                               the log with levels, and the text of the diagnostic that can be copied
 │   ├── gui/nodeview.rs                          what the panels of the slots and of the nodes show: the bench, the lights, the cells
+│   ├── gui/notice.rs                            the switch and the line of the notice of new versions
 │   ├── gui/problems.rs                          the problems of a job and the fixes that put them right
 │   ├── gui/queuetab.rs                          the Queue tool without the window: the list of jobs, the form and the buttons
 │   ├── gui/ribbon.rs                            the ribbon without the window: four views, groups, buttons
