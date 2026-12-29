@@ -6,7 +6,9 @@ All notable changes to this project are documented here.
 
 ### Changed
 
-- The workflows name one commit of EH3D-COMMON: the third-party notices are checked with the tool of the same checkout the build uses, not with one fetched at another commit.
+- The workflows build against EH3D-COMMON 0.5.6, each named by its release tag, and the third-party notices are checked with the tool of that same checkout.
+
+- The workflows build against EH3D-COMMON 0.5.6, each named by its release tag, and the third-party notices are checked with the tool of that same checkout.
 
 ### Added
 
