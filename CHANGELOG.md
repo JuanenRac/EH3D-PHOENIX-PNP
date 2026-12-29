@@ -4,6 +4,12 @@ All notable changes to this project are documented here.
 
 ## [Unreleased]
 
+### Changed
+
+- The workflows build against EH3D-COMMON 0.5.6, each named by its release tag, and the third-party notices are checked with the tool of that same checkout.
+
+- The workflows build against EH3D-COMMON 0.5.6, each named by its release tag, and the third-party notices are checked with the tool of that same checkout.
+
 ### Added
 
 - **A notice of new versions:** Help has the switch **Tell me about new versions**, off until you turn it on; it asks GitHub at most once a day, checks the signed record of the release and downloads nothing. Not looked at on a screen.
