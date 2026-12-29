@@ -1659,7 +1659,12 @@ fn the_command_of_the_processes_keeps_a_preset_and_refuses_what_makes_no_sense()
         vec!["server-process", "drop", "pp-1", "--sim"],
     ] {
         let o = run(&args);
-        assert_eq!(o.status.code(), Some(1), "{args:?}: {}", err(&o));
+        // 1 for what cannot be done, 2 for a command line that is used wrongly
+        assert!(
+            matches!(o.status.code(), Some(1 | 2)),
+            "{args:?}: {}",
+            err(&o)
+        );
     }
 }
 
