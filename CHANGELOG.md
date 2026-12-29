@@ -4,6 +4,8 @@ All notable changes to this project are documented here.
 
 ## [Unreleased]
 
+## [0.2.9] - Batch picking, parts back to trays, simulated vision and keys of your own (not tried on a machine)
+
 ### Added
 
 - **A part bigger than the camera, measured from several pictures (`vision-test --composite`, `--margin`):** the pictures that `camera-shots` would plan, with a margin around the part, are made in memory and joined; a part that reaches the edge of what they cover, or whose size is more than 4 pixels off, ends with the exit code 1. Needs a fixed threshold and no mask. Simulated only; the job does not use it. Tests in `tests/vision.rs` and `tests/importcli.rs`.
