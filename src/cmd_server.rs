@@ -3,13 +3,14 @@
 // Copyright (C) 2026 JuanenRac (Electro Hobby 3D) <electrohobby3d@gmail.com>
 // GPL-3.0-or-later - see LICENSE
 // =============================================================================
-// EH3D-PHOENIX-PNP - the commands that talk to the EH3D server: server-send, server-status, server-job, server-feeders and server-calibrate.
+// EH3D-PHOENIX-PNP - the commands that talk to the EH3D server: server-send, server-status, server-job, server-feeders, server-process and server-calibrate.
 // Copyright (C) 2026 JuanenRac (Electro Hobby 3D). GPL-3.0-or-later.
 //
 // They work only with `mode = server` in the settings (or, for server-send, with --sim, which talks to a server in memory), and never move anything here: the machine is the server's.
 // The token of the settings is sent to the server and never printed.
 
 use crate::cli_args::{finish, flag, num, switch};
+use crate::cmd_import::load_process;
 use crate::cmd_nodes::fail;
 use crate::commands::read_text;
 use eh3d_phoenix_pnp::config::MachineConfig;
@@ -401,6 +402,71 @@ pub fn server_feeders(mut args: Vec<String>) -> Result<(), String> {
         0 => Ok(()),
         n => fail(format!("{n} feeders hold no parts")),
     }
+}
+
+/// `server-process [list] | push PROCESS [--state FILE] [--name TEXT] [--job TEXT] [--id ID --revision N] | pull ID --out FILE [--state-out FILE] [--sim]`: the processes of boards that the
+/// server keeps, so that several programs see the same phases. `push` keeps a preset or a process file, with the saved state of `--state`, as a new process or, with `--id` and the
+/// revision that was read, over that one; `pull` writes the process and its state to new files. Nothing is moved by any of them.
+pub fn server_process(mut args: Vec<String>) -> Result<(), String> {
+    let (lang, cfg) = language_and_config(&mut args)?;
+    let sim = switch(&mut args, "--sim");
+    let state = flag(&mut args, "--state")?;
+    let name = flag(&mut args, "--name")?;
+    let job = flag(&mut args, "--job")?;
+    let id = flag(&mut args, "--id")?;
+    let revision = match flag(&mut args, "--revision")? {
+        Some(v) => Some(whole(&v, "the revision", u64::MAX)?),
+        None => None,
+    };
+    let out = flag(&mut args, "--out")?;
+    let state_out = flag(&mut args, "--state-out")?;
+    finish(&args, 2)?;
+    let pushing =
+        state.is_some() || name.is_some() || job.is_some() || id.is_some() || revision.is_some();
+    let pulling = out.is_some() || state_out.is_some();
+    let t = target(&cfg, sim)?;
+    let mut r = remote(&t, sim, lang)?;
+    let word = args.first().cloned().unwrap_or_else(|| "list".to_string());
+    match (word.as_str(), args.len()) {
+        ("list", 0 | 1) if !pushing && !pulling => {
+            for p in r.processes()? {
+                println!("{}", p.line());
+            }
+        }
+        ("push", 2) if !pulling => {
+            let source = &args[1];
+            let mut process = load_process(source, cfg.max_file_bytes, lang)?;
+            if let Some(path) = &state {
+                process.resume(&read_text(path, cfg.max_file_bytes)?)?;
+            }
+            let name = name.unwrap_or_else(|| {
+                std::path::Path::new(source)
+                    .file_stem()
+                    .map_or_else(|| source.clone(), |s| s.to_string_lossy().into_owned())
+            });
+            let kept = match (&id, revision) {
+                (Some(id), Some(revision)) => {
+                    r.change_process(id, revision, &name, job.as_deref(), &process)?
+                }
+                (None, None) => r.add_process(&name, job.as_deref(), &process)?,
+                _ => return Err("server-process push: --id and --revision go together".into()),
+            };
+            println!("{}", kept.line());
+        }
+        ("pull", 2) if !pushing => {
+            let out = out.ok_or("server-process pull needs --out FILE")?;
+            let kept = r.process(&args[1])?;
+            deliver(&kept.process.to_text(), Some(&out), lang)?;
+            if let Some(path) = state_out {
+                deliver(&kept.process.state_text(), Some(&path), lang)?;
+            }
+            println!("{}", kept.line());
+        }
+        _ => {
+            return Err("server-process: list, push PROCESS or pull ID --out FILE".into());
+        }
+    }
+    Ok(())
 }
 
 /// `server-calibrate feeder|nozzle|camera TARGET [--offset X,Y] [--timeout S] [--sim]`: makes a calibration job on the machine of the server, starts it and follows it to its end. The target of a

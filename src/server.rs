@@ -22,6 +22,7 @@
 use crate::config::MachineConfig;
 use crate::feeding::FeederSpec;
 use crate::parts::{Part, Side};
+use crate::process::Process;
 use eh3d_serverclient as sc;
 use serde_json::{json, Value};
 use std::collections::BTreeMap;
@@ -1378,6 +1379,156 @@ impl SimJob {
     }
 }
 
+/// A process of a board as the server keeps it, so that several programs see its phases.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct KeptProcess {
+    pub id: String,
+    pub name: String,
+    pub job: Option<String>,
+    /// A change names the revision it read; the server refuses an older one.
+    pub revision: u64,
+    pub process: Process,
+}
+
+impl KeptProcess {
+    /// Reads what the server answered with the rules of a process file and of a saved state; a text that would break a line of either is refused.
+    pub fn from_json(v: &Value) -> Result<KeptProcess, String> {
+        let bad = || "the server sent a process that cannot be read".to_string();
+        let plain = |v: &Value| {
+            v.as_str()
+                .filter(|t| !t.chars().any(|c| c.is_control() || c == '|' || c == ','))
+                .map(str::to_string)
+        };
+        let id = v["id"]
+            .as_str()
+            .filter(|i| safe_segment(i))
+            .ok_or_else(bad)?;
+        let name = v["name"]
+            .as_str()
+            .filter(|n| !n.chars().any(char::is_control))
+            .ok_or_else(bad)?;
+        let job = v["job"]
+            .as_str()
+            .filter(|j| !j.chars().any(char::is_control))
+            .map(str::to_string);
+        let phases = v["phases"]
+            .as_array()
+            .filter(|p| p.len() <= crate::process::MAX_PHASES)
+            .ok_or_else(bad)?;
+        let mut file = String::new();
+        let mut state = String::new();
+        for phase in phases {
+            let title = plain(&phase["name"]).ok_or_else(bad)?;
+            let list = |key: &str| -> Result<String, String> {
+                let empty = Vec::new();
+                let items = phase[key].as_array().unwrap_or(&empty);
+                let words: Option<Vec<String>> = items.iter().map(plain).collect();
+                Ok(words.ok_or_else(bad)?.join(", "))
+            };
+            let at = plain(&phase["state"]).ok_or_else(bad)?;
+            file.push_str(&format!("phase = {title} | {}\n", list("tasks")?));
+            state.push_str(&format!("{title} | {at} | {}\n", list("loadout")?));
+        }
+        let mut process = Process::parse(&file).map_err(|e| e.localized(crate::error::Lang::En))?;
+        process.resume(&state)?;
+        Ok(KeptProcess {
+            id: id.to_string(),
+            name: name.to_string(),
+            job,
+            revision: v["revision"].as_u64().ok_or_else(bad)?,
+            process,
+        })
+    }
+
+    /// One line for a person: the id, the revision, the phases done and the name.
+    pub fn line(&self) -> String {
+        let (done, total) = self.process.progress();
+        let job = match &self.job {
+            Some(j) => format!(" (job {j})"),
+            None => String::new(),
+        };
+        format!(
+            "{}  revision {}  {done}/{total} phases done  {}{job}",
+            self.id, self.revision, self.name
+        )
+    }
+}
+
+/// The body that keeps a process; `revision` is the one that was read, for a change.
+pub fn process_body(
+    name: &str,
+    job: Option<&str>,
+    process: &Process,
+    revision: Option<u64>,
+) -> Value {
+    let phases: Vec<Value> = process
+        .phases
+        .iter()
+        .map(|p| {
+            let tasks: Vec<String> = p.tasks.iter().map(|t| t.word()).collect();
+            json!({"name": p.name, "tasks": tasks, "state": p.state.word(), "loadout": p.loadout})
+        })
+        .collect();
+    let mut body = json!({"name": name, "phases": phases});
+    if let Some(job) = job {
+        body["job"] = json!(job);
+    }
+    if let Some(revision) = revision {
+        body["revision"] = json!(revision);
+    }
+    body
+}
+
+impl<T: Transport> Remote<T> {
+    /// The processes the server keeps.
+    pub fn processes(&mut self) -> Result<Vec<KeptProcess>, String> {
+        let v = self.ok("GET", "/api/v1/pnp/processes", None)?;
+        let empty = Vec::new();
+        v["processes"]
+            .as_array()
+            .unwrap_or(&empty)
+            .iter()
+            .map(KeptProcess::from_json)
+            .collect()
+    }
+
+    pub fn process(&mut self, id: &str) -> Result<KeptProcess, String> {
+        let path = format!("/api/v1/pnp/processes/{}", checked_id(id)?);
+        KeptProcess::from_json(&self.ok("GET", &path, None)?)
+    }
+
+    /// Keeps a new process. A request that got no answer is not sent again: it may have arrived.
+    pub fn add_process(
+        &mut self,
+        name: &str,
+        job: Option<&str>,
+        process: &Process,
+    ) -> Result<KeptProcess, String> {
+        let body = process_body(name, job, process, None);
+        match self
+            .transport
+            .call("POST", "/api/v1/pnp/processes", Some(&body))?
+        {
+            (200 | 201, v) => KeptProcess::from_json(&v),
+            (status, v) => Err(self.refusal(status, &v)),
+        }
+    }
+
+    /// Changes a process that was read at `revision`.
+    pub fn change_process(
+        &mut self,
+        id: &str,
+        revision: u64,
+        name: &str,
+        job: Option<&str>,
+        process: &Process,
+    ) -> Result<KeptProcess, String> {
+        let path = format!("/api/v1/pnp/processes/{}", checked_id(id)?);
+        let body = process_body(name, job, process, Some(revision));
+        KeptProcess::from_json(&self.ok("PUT", &path, Some(&body))?)
+    }
+}
+
 /// A server in memory with `pnp` machines: it checks the requests with the rules of the plugin (slots from 1 to 200, names of up to 64 letters, digits and `_-./+:`, counts up to 100000,
 /// a reference once, the stock of the parts) and carries a placement job out, one part for each time the job is read while it runs.
 pub struct SimServer {
@@ -1397,6 +1548,8 @@ pub struct SimServer {
     pub may_authorize: bool,
     refuse: Option<(u16, Value)>,
     drop_calls: u32,
+    /// The processes kept, as the server answers them.
+    processes: Vec<Value>,
 }
 
 impl SimServer {
@@ -1416,6 +1569,7 @@ impl SimServer {
             may_authorize: true,
             refuse: None,
             drop_calls: 0,
+            processes: Vec::new(),
         }
     }
 
@@ -1926,6 +2080,42 @@ impl Transport for SimServer {
                     }
                     "pause" | "resume" | "cancel" => Self::error(409, "not_in_state", what),
                     _ => Self::error(404, "not_found", path),
+                }
+            }
+            ("GET", ["api", "v1", "pnp", "processes"]) => {
+                Ok((200, json!({"processes": self.processes})))
+            }
+            ("GET", ["api", "v1", "pnp", "processes", id]) => {
+                match self.processes.iter().find(|p| p["id"] == *id) {
+                    Some(p) => Ok((200, p.clone())),
+                    None => Self::error(404, "unknown_record", id),
+                }
+            }
+            ("POST", ["api", "v1", "pnp", "processes"]) => match body {
+                Some(b) => {
+                    let mut kept = b.clone();
+                    kept["id"] = json!(format!("pp-{}", self.processes.len() + 1));
+                    kept["revision"] = json!(1);
+                    self.processes.push(kept.clone());
+                    Ok((201, kept))
+                }
+                None => Self::error(422, "bad_record", "a body is needed"),
+            },
+            ("PUT", ["api", "v1", "pnp", "processes", id]) => {
+                let at = self.processes.iter().position(|p| p["id"] == *id);
+                match (at, body) {
+                    (Some(at), Some(b)) => {
+                        let now = self.processes[at]["revision"].as_u64().unwrap_or(0);
+                        if b["revision"].as_u64() != Some(now) {
+                            return Self::error(409, "record_conflict", "read it again");
+                        }
+                        let mut kept = b.clone();
+                        kept["id"] = json!(id);
+                        kept["revision"] = json!(now + 1);
+                        self.processes[at] = kept.clone();
+                        Ok((200, kept))
+                    }
+                    _ => Self::error(404, "unknown_record", id),
                 }
             }
             _ => Self::error(404, "not_found", path),
