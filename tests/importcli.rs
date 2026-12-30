@@ -669,3 +669,147 @@ fn the_offsets_of_the_pick_reach_check_plan_and_the_job_of_the_driver() {
     let first = |o: &Output| out(o).lines().next().unwrap_or("").to_string();
     assert_ne!(first(&plain), first(&with));
 }
+
+#[test]
+fn the_job_picks_the_loose_parts_that_the_camera_found() {
+    let dir = temp("loosejob");
+    let file = |name: &str, text: &str| {
+        let path = dir.join(name);
+        std::fs::write(&path, text).unwrap();
+        path
+    };
+    let parts = file(
+        "parts.csv",
+        "ref,val,package,x,y,rot,side\nR1,10k,R_0603,10,10,0,top\nR2,10k,R_0603,20,10,0,top\n",
+    );
+    let feeders = file(
+        "feeders.csv",
+        "id,value,package,x,y,count,kind\nF1,10k,R_0603,-20,10,50,bulk\n",
+    );
+    let header = "feeder,dx_mm,dy_mm,rot_deg\n";
+    let two = file("two.csv", &format!("{header}F1,1,0.5,30\nF1,-1,0,0\n"));
+    let one = file("one.csv", &format!("{header}F1,1,0.5,30\n"));
+    let stray = file("stray.csv", &format!("{header}F9,1,0.5,30\n"));
+    let broken = file("broken.csv", &format!("{header}F1,1,nan,30\n"));
+
+    // the feeder holds no more than the camera found
+    let o = run(&["check", p(&parts), p(&feeders), "--loose-seen", p(&two)]);
+    assert!(o.status.success(), "{}{}", out(&o), err(&o));
+    let o = run(&["check", p(&parts), p(&feeders), "--loose-seen", p(&one)]);
+    assert!(!o.status.success(), "{}", out(&o));
+    assert!(out(&o).contains("short of 1"), "{}", out(&o));
+    for bad in [&stray, &broken] {
+        let o = run(&["check", p(&parts), p(&feeders), "--loose-seen", p(bad)]);
+        assert!(!o.status.success(), "{}", out(&o));
+    }
+
+    let plan = dir.join("plan.json");
+    let o = run(&[
+        "plan",
+        p(&parts),
+        p(&feeders),
+        p(&plan),
+        "--loose-seen",
+        p(&two),
+    ]);
+    assert!(o.status.success(), "{}{}", out(&o), err(&o));
+    let text = std::fs::read_to_string(&plan).unwrap();
+    assert!(text.contains("-19.0") && text.contains("-21.0"), "{text}");
+
+    let job = [
+        p(&parts),
+        p(&feeders),
+        "examples/driver_marlin.cfg",
+        "--packages",
+        "examples/packages.csv",
+        "--loose-seen",
+        p(&two),
+    ];
+    let script = dir.join("job.gcode");
+    let mut args = vec!["driver-run"];
+    args.extend(job);
+    args.extend(["--script-out", p(&script)]);
+    let o = run(&args);
+    assert!(o.status.success(), "{}{}", out(&o), err(&o));
+    let lines = std::fs::read_to_string(&script).unwrap();
+    assert!(lines.contains("X-19.000 Y10.500"), "{lines}");
+    assert!(lines.contains("X-21.000 Y10.000"), "{lines}");
+    let hashed = dir.join("hashed.gcode");
+    let mut args = vec!["toolpath-hash"];
+    args.extend(job);
+    args.extend(["--script-out", p(&hashed)]);
+    let o = run(&args);
+    assert!(o.status.success(), "{}{}", out(&o), err(&o));
+    assert_eq!(std::fs::read_to_string(&hashed).unwrap(), lines);
+
+    // what a made-up picture shows is written as the job reads it
+    let seen = dir.join("seen.csv");
+    let o = run(&[
+        "vision-test",
+        "--loose",
+        "3",
+        "--seed",
+        "4",
+        "--feeder",
+        "F1",
+        "--seen-out",
+        p(&seen),
+    ]);
+    let text = std::fs::read_to_string(&seen).unwrap_or_default();
+    assert!(text.starts_with(header), "{text}{}{}", out(&o), err(&o));
+}
+
+#[test]
+fn what_the_camera_returns_of_a_job_is_learned_for_the_next_one() {
+    let dir = temp("readings");
+    let file = |name: &str, text: &str| {
+        let path = dir.join(name);
+        std::fs::write(&path, text).unwrap();
+        path
+    };
+    let parts = file(
+        "parts.csv",
+        "ref,val,package,x,y,rot,side\nR1,10k,R_0402,10,10,0,top\nR2,10k,R_0402,20,10,0,top\nR3,10k,R_0402,30,10,0,top\n",
+    );
+    let feeders = file(
+        "feeders.csv",
+        "id,value,package,x,y,count\nF1,10k,R_0402,-20,10,5\n",
+    );
+    let align = file("align.cfg", "align = on\n");
+    let readings = dir.join("seen.csv");
+    let o = run(&[
+        "simulate",
+        p(&parts),
+        p(&feeders),
+        "--config",
+        p(&align),
+        "--pick-readings",
+        p(&readings),
+    ]);
+    assert!(o.status.success(), "{}{}", out(&o), err(&o));
+    let text = std::fs::read_to_string(&readings).unwrap();
+    assert!(text.starts_with("feeder,dx_mm,dy_mm\nF1,"), "{text}");
+    assert_eq!(text.lines().count(), 4, "{text}");
+    let config = file("machine.cfg", "place_learn = on\n");
+    let state = dir.join("picks.json");
+    let o = run(&[
+        "place-learn",
+        p(&readings),
+        "--state",
+        p(&state),
+        "--feeders",
+        "--config",
+        p(&config),
+    ]);
+    assert!(o.status.success(), "{}{}", out(&o), err(&o));
+    // it needs the camera
+    let none = dir.join("none.csv");
+    let o = run(&[
+        "simulate",
+        p(&parts),
+        p(&feeders),
+        "--pick-readings",
+        p(&none),
+    ]);
+    assert!(!o.status.success() && !none.exists(), "{}", out(&o));
+}

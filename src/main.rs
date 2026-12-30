@@ -28,7 +28,7 @@ use cli_args::{finish, flag, num, switch};
 use eh3d_phoenix_pnp::bom::normalize_value;
 use eh3d_phoenix_pnp::config::MachineConfig;
 use eh3d_phoenix_pnp::feeders::{assign, assign_side, Feeder};
-use eh3d_phoenix_pnp::feeding::{self, FeederKind};
+use eh3d_phoenix_pnp::feeding::{self, FeederKind, FeederSpec};
 use eh3d_phoenix_pnp::parts::{parse_all, Part, Profile, Side};
 use eh3d_phoenix_pnp::plan::{plan, Settings};
 use eh3d_phoenix_pnp::seen::Seen;
@@ -42,12 +42,12 @@ const HELP: &str = "phoenix-pnp: pick and place assembly
   phoenix-pnp gui [FILES...] --shot OUT.png [--size WxH] [--theme phoenix|light|contrast] [--wait N] [--lang CODE] [--window TAB] [--steps N] [--open FILE] [--replace]   a picture of the window with the files loaded, on the tab TAB (job, parts, packages, feeders, panels, boards, loadsheet, machine, problems or log) after N steps of the simulated job (built with --features gui)
   phoenix-pnp project list|save|import|open|take|extract FILE.eh3d ...   the work kept in the branch pnp of an .eh3d project: save [--parts F] [--bom F] [--feeders F] [--config F]; import SOURCE --kind parts|bom|feeders [--format F] [--map M]; take BRANCH NAME [--kind K]; list [--json]; open [--into DIR]; extract BRANCH DIR; exits with 1 when something is out of date or wrong
   phoenix-pnp parts PARTS [--side top|bottom]  the parts of a position file (KiCad .pos or CSV) in millimetres
-  phoenix-pnp check PARTS FEEDERS [--pick-offsets F --config F]   which parts have no feeder and which feeders will run out
-  phoenix-pnp plan PARTS FEEDERS OUT.json [--nozzles 2] [--side top|bottom] [--board-width MM] [--origin-x MM] [--speed MM_S] [--partial] [--pick-offsets F --config F]
+  phoenix-pnp check PARTS FEEDERS [--pick-offsets F --config F] [--loose-seen F]   which parts have no feeder and which feeders will run out
+  phoenix-pnp plan PARTS FEEDERS OUT.json [--nozzles 2] [--side top|bottom] [--board-width MM] [--origin-x MM] [--speed MM_S] [--partial] [--pick-offsets F --config F] [--loose-seen F]
 
   phoenix-pnp schedule PARTS FEEDERS OUT.json [OPTIONS] [--report-text F] [--gcode F] [--missing F] [--svg F] [--partial]
   phoenix-pnp preflight PARTS FEEDERS [OPTIONS]            the checks before a job, without writing anything
-  phoenix-pnp simulate PARTS FEEDERS [OPTIONS] [--state F] [--steps N] [--report F] [--report-csv F] [--report-text F] [--report-html F] [--report-feeders F] [--nozzle-life F] [--vision F] [--vision-profiles F] [--recipe F] [--place-offsets F] [--hooks F] [--hooks-dry-run] [--journal F] [--partial]
+  phoenix-pnp simulate PARTS FEEDERS [OPTIONS] [--state F] [--steps N] [--report F] [--report-csv F] [--report-text F] [--report-html F] [--report-feeders F] [--nozzle-life F] [--vision F] [--vision-profiles F] [--recipe F] [--place-offsets F] [--hooks F] [--hooks-dry-run] [--journal F] [--pick-readings F] [--partial]
   phoenix-pnp loadsheet PARTS SLOTS OUT.csv [OPTIONS] [--feeders-out F] [--boards N]   the slot of each kind of part, with the parts that N boards need (1 by default)
   phoenix-pnp setup-sheet PARTS FEEDERS [OPTIONS] [--boards N] [--life F] [--out F]   what to load in which slot, the parts missing for N boards, the nozzle tips and how worn they are, the calibrations the job depends on and whether they are set, in the language of --lang; exits with 1 when parts are missing
   phoenix-pnp order-compare PARTS FEEDERS [OPTIONS]   the board planned with every order of the places and every way of changing the nozzle tips, side by side: batches, tip changes, travel and seconds, the fastest marked and what it would save over the configuration
@@ -169,12 +169,12 @@ const HELP: &str = "phoenix-pnp: pick and place assembly
   phoenix-pnp feeder-check FEEDERS [--packages F] [--catalog F] [--config F] [--lang CODE]   whether the table of feeders agrees with itself (slots, pitches, cells, places that clash or are out of reach)
   phoenix-pnp polarity-sheet PARTS [--side top|bottom] [--out F] [--config F] [--lang CODE]   the parts that have a direction, with their place and turn, as a CSV for the look after a job
   phoenix-pnp import-centroid FILE [--format auto|csv|eagle|kicad-pos] [--map F] [--dnp R1-R5,C7] [--out F] [--revision TOKEN] [--config F] [--lang CODE]   a position file of a CAD program as the table of parts
-  phoenix-pnp vision-test [--vision F] [--profiles F --package P [--value V]] [--loose N | --composite [--margin MM] | --tape-holes N [--pitch MM] | --changer 0101] [--size WxH] [--part LxS] [--mm-per-px MM] [--dx MM] [--dy MM] [--turn DEG] [--noise N] [--seed N] [--lang CODE]   measures the picture of a part made in memory and prints the error; --profiles takes the settings of that part; --loose draws N loose parts and says which can be picked; --composite measures a part bigger than the picture from several pictures joined; --tape-holes reads the pitch of a tape; --changer reads which places of a nozzle changer hold a nozzle (all made in memory)
+  phoenix-pnp vision-test [--vision F] [--profiles F --package P [--value V]] [--loose N [--feeder ID --seen-out F] | --composite [--margin MM] | --tape-holes N [--pitch MM] | --changer 0101] [--size WxH] [--part LxS] [--mm-per-px MM] [--dx MM] [--dy MM] [--turn DEG] [--noise N] [--seed N] [--lang CODE]   measures the picture of a part made in memory and prints the error; --profiles takes the settings of that part; --loose draws N loose parts and says which can be picked (--seen-out F writes those of the feeder ID as --loose-seen reads them); --composite measures a part bigger than the picture from several pictures joined; --tape-holes reads the pitch of a tape; --changer reads which places of a nozzle changer hold a nozzle (all made in memory)
 
 OPTIONS of schedule, preflight, simulate, loadsheet and setup-sheet: --config FILE (the machine settings), --packages FILE and --catalog FILE (the tables of packages and parts), --panel FILE (a panel in place of
 PARTS), --dnp R1,R2 (references to leave out as not to be mounted; a column dnp, fitted or populate in a CSV does the same), --fiducials FILE (with --panel: the measured places of the fiducials, a CSV id,x,y; an id is a mark of the panel, or board/reference for a part that is a mark of its board, such as A/FID1), --x-out A,B/C (with --panel: boards or panels of the panel to leave out as bad; a child with x_out set to true in the panel file is left out too), --side top|bottom, --board-width MM, --origin-x MM, --nozzles N, --speed MM_S, --order NAME and --lang CODE (the language of the error messages: en es de fr it ja zh pt). schedule and
 simulate use the whole configuration (ranks, nozzle tips, the limits of the nozzle, the time of the moves) and print the checks before the job; they stop on an error unless --partial is given.
-In simulate, schedule, preflight, job-export and the other commands that share their options, and in check, plan, driver-run and toolpath-hash, --pick-offsets F moves the pick of each feeder by what `place-learn --feeders` learned (place_learn_apply = on; the server keeps its own calibration of its feeders and its hash does not know this one). A tray may name cells that are never used in a column skip (column:row from 1).
+In simulate, schedule, preflight, job-export and the other commands that share their options, and in check, plan, driver-run and toolpath-hash, --pick-offsets F moves the pick of each feeder by what `place-learn --feeders` learned (place_learn_apply = on; the server keeps its own calibration of its feeders and its hash does not know this one). --loose-seen F (feeder,dx_mm,dy_mm,rot_deg, one row for each loose part that was found) sends each pick of a bulk feeder to the next part, with the nozzle at its angle, and the feeder holds no more than were found. A tray may name cells that are never used in a column skip (column:row from 1).
 With local_fid_apply = on, --local-marks F (reference,id,x,y) and --local-measured F (id,x,y) correct the parts by the marks next to them, in these commands and in driver-run and toolpath-hash: top side only, not with --panel; when the marks of any part are not believed nothing is placed and the exit code is 1.
 simulate runs the plan on a simulated machine; --journal FILE writes one row for every step (the part, the feeder, the nozzle, the second of the clock, how long it took and how it ended; a file that exists is never written over); --vision FILE gives the steps of the vision pipeline (the settings vision = pipeline and align = on make the simulated camera measure a picture of each part); --recipe FILE gives the recipe of the job (the steps it goes through and the parameters by package, feeder and tip; a recipe with the align step and without it turns that step on and off). With --state the job is saved when it stops (after N steps, or on an error) and resumed from that file the next time. --report-text writes the work report as text in the language of --lang, --report-html the same as a page that holds everything it shows (a file that exists is never written over), --report-csv and --report with the sections of the report after the statistics. --report-feeders writes the picks of each feeder as a CSV (planned and made, failures, the share of failures; a feeder over feeder_fail_percent is marked and named in the output).
 
@@ -223,10 +223,10 @@ fn feeders_of(
     parts: &[Part],
     planned: Option<Side>,
     seen: &Seen,
-) -> Result<Vec<Feeder>, String> {
+) -> Result<Vec<FeederSpec>, String> {
     let mut specs = feeding::from_csv(text).map_err(|e| e.to_string())?;
     specs.retain(|f| f.enabled);
-    seen.move_picks(&mut specs);
+    seen.move_picks(&mut specs)?;
     specs.sort_by_key(|f| -f.priority);
     if let Some(side) = planned {
         let moving = specs.iter().find(|f| {
@@ -243,7 +243,7 @@ fn feeders_of(
             ));
         }
     }
-    Ok(specs.into_iter().map(|f| f.base).collect())
+    Ok(specs)
 }
 
 /// What to add when a feeder holds the value of a part written another way (`4.7k` for `4k7`): the feeder is not used, the table has to say the same.
@@ -397,7 +397,10 @@ fn run(mut args: Vec<String>) -> Result<(), String> {
             }
             let partial = switch(&mut args, "--partial");
             // what was seen of the feeders needs the settings that allow it: --config and --lang are read only with it
-            let (seen, seen_files) = if args.iter().any(|a| a == "--pick-offsets") {
+            let (seen, seen_files) = if args
+                .iter()
+                .any(|a| a == "--pick-offsets" || a == "--loose-seen")
+            {
                 let (lang, cfg) = cmd_tools::language_and_config(&mut args)?;
                 cmd_drive::job_seen(&mut args, &cfg, lang)?
             } else {
@@ -408,12 +411,13 @@ fn run(mut args: Vec<String>) -> Result<(), String> {
             }
             finish(&args, if cmd == "check" { 2 } else { 3 })?;
             let parts = read_parts(&args[0])?;
-            let feeders = feeders_of(
+            let specs = feeders_of(
                 &read(&args[1])?,
                 &parts,
                 (cmd == "plan").then_some(s.side),
                 &seen,
             )?;
+            let feeders: Vec<Feeder> = specs.iter().map(|f| f.base.clone()).collect();
             // a plan is for one side: the other side's parts neither need feeders nor use them up
             let a = if cmd == "plan" {
                 assign_side(&parts, &feeders, Some(s.side))
@@ -462,7 +466,10 @@ fn run(mut args: Vec<String>) -> Result<(), String> {
                     "{out}: the output file is also an input; write the plan to a new file"
                 ));
             }
-            let p = plan(&parts, &feeders, &a, &s)?;
+            let mut p = plan(&parts, &feeders, &a, &s)?;
+            // the planner gives the pick of a feeder; a loose part is picked where it was seen
+            seen.take_loose(&mut p.placements, &specs, true)
+                .map_err(|e| e.to_string())?;
             // written beside and renamed, so that a failure leaves the old plan whole
             let tmp = format!("{out}.tmp");
             fs::write(&tmp, p.to_json())

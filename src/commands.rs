@@ -46,7 +46,7 @@ use eh3d_phoenix_pnp::recipe::{Limits, Recipe};
 use eh3d_phoenix_pnp::report::{self, ReportCheck, ReportInput};
 use eh3d_phoenix_pnp::runs;
 use eh3d_phoenix_pnp::runway;
-use eh3d_phoenix_pnp::seen::Seen;
+use eh3d_phoenix_pnp::seen::{Seen, LOOSE_HEADER};
 use eh3d_phoenix_pnp::setup;
 use eh3d_phoenix_pnp::shiftoee;
 use eh3d_phoenix_pnp::shiftplan;
@@ -434,6 +434,8 @@ struct Prepared {
     dnp: Vec<Part>,
     feeders: Vec<FeederSpec>,
     picks: Picks,
+    /// What a camera saw of the feeders.
+    seen: Seen,
     /// The positional words that are left once the board and the feeders are taken.
     rest: Vec<String>,
     inputs: Vec<String>,
@@ -443,6 +445,7 @@ struct Prepared {
 fn prepare(mut args: Vec<String>, extra: usize) -> Result<Prepared, String> {
     let c = common(&mut args)?;
     let pick_offsets = flag(&mut args, "--pick-offsets")?;
+    let loose_seen = flag(&mut args, "--loose-seen")?;
     let used = usize::from(c.panel.is_none());
     finish(&args, used + 1 + extra)?;
     let (parts, used, dnp) = load_parts(&args, &c)?;
@@ -454,12 +457,16 @@ fn prepare(mut args: Vec<String>, extra: usize) -> Result<Prepared, String> {
     )
     .map_err(|e| e.localized(lang))?;
     let mut inputs = c.inputs.clone();
+    let mut seen = Seen::default();
     if let Some(file) = &pick_offsets {
-        let mut seen = Seen::default();
         seen.read_offsets(&read_text(file, c.cfg.max_file_bytes)?, &c.cfg, lang)?;
-        seen.move_picks(&mut feeders);
         inputs.push(file.clone());
     }
+    if let Some(file) = &loose_seen {
+        seen.read_loose(&read_text(file, c.cfg.max_file_bytes)?)?;
+        inputs.push(file.clone());
+    }
+    seen.move_picks(&mut feeders)?;
     let picks = feeding::assign(&parts, &feeders, Some(c.opts.side));
     if c.panel.is_none() {
         inputs.push(args[0].clone());
@@ -472,6 +479,7 @@ fn prepare(mut args: Vec<String>, extra: usize) -> Result<Prepared, String> {
         dnp,
         feeders,
         picks,
+        seen,
         rest,
         inputs,
     })
@@ -492,7 +500,7 @@ fn make_plan(p: &Prepared) -> Result<Planned, String> {
         .cloned()
         .collect();
     let undefined = p.c.catalog.undefined(&side_parts);
-    let plan = plan_advanced(
+    let mut plan = plan_advanced(
         &p.parts,
         &p.feeders,
         &p.picks,
@@ -501,6 +509,9 @@ fn make_plan(p: &Prepared) -> Result<Planned, String> {
         &p.c.opts,
     )
     .map_err(|e| e.localized(lang))?;
+    p.seen
+        .take_loose(&mut plan.plan.placements, &p.feeders, true)
+        .map_err(|e| e.localized(lang))?;
     let mut checks = preflight(
         &p.parts,
         p.c.opts.side,
@@ -1168,6 +1179,7 @@ pub fn simulate(mut args: Vec<String>) -> Result<(), String> {
     let offsets_path = flag(&mut args, "--place-offsets")?;
     let hooks_path = flag(&mut args, "--hooks")?;
     let journal_path = flag(&mut args, "--journal")?;
+    let readings_path = flag(&mut args, "--pick-readings")?;
     let hooks_dry = switch(&mut args, "--hooks-dry-run");
     let steps = match flag(&mut args, "--steps")? {
         Some(v) => {
@@ -1272,6 +1284,17 @@ pub fn simulate(mut args: Vec<String>) -> Result<(), String> {
             return Err(PnpError::new(Code::ReportExists, h.as_str()).localized(lang));
         }
     }
+    if let Some(rp) = &readings_path {
+        if !p.c.cfg.align {
+            return Err(
+                "--pick-readings needs align = on: the camera is what reads the parts".into(),
+            );
+        }
+        refuse_same_file(&inputs, rp)?;
+        if Path::new(rp).exists() {
+            return Err(PnpError::new(Code::ReportExists, rp.as_str()).localized(lang));
+        }
+    }
     let planned = make_plan(&p)?;
     stop_on_errors(&p, &planned, partial)?;
     // a file of the use of the tips that is not valid is found before the job is run, and the tips that are worn are told before it starts
@@ -1354,6 +1377,9 @@ pub fn simulate(mut args: Vec<String>) -> Result<(), String> {
     }
     if let Some(sp) = &state_path {
         write_atomic(sp, &job.save_state())?;
+    }
+    if let Some(rp) = &readings_path {
+        report::write_new(rp, &job.pick_readings_csv()).map_err(l)?;
     }
     if let Some(rp) = &report_path {
         write_atomic(rp, &report::json(&job, &input))?;
@@ -1828,7 +1854,13 @@ fn whole(text: &str, what: &str, lo: f64, hi: f64) -> Result<u64, String> {
 }
 
 /// Draws `count` parts strewn over the picture by chance and says what the camera can pick of them.
-fn loose_test(cfg: &VisionConfig, count: usize, seed: u64, lang: Lang) -> Result<(), String> {
+fn loose_test(
+    cfg: &VisionConfig,
+    count: usize,
+    seed: u64,
+    out: Option<(&str, &str)>,
+    lang: Lang,
+) -> Result<(), String> {
     let mut rng = Rng::new(seed);
     // the parts stay half a long side inside the picture
     let span = |side: usize| (side as f64 * cfg.mm_per_px - cfg.sim_part_long_mm).max(0.0);
@@ -1842,6 +1874,16 @@ fn loose_test(cfg: &VisionConfig, count: usize, seed: u64, lang: Lang) -> Result
         .collect();
     let picture = render_loose(cfg, &truths, &mut rng);
     let found = find_loose_parts(cfg, &picture).map_err(|e| e.localized(lang))?;
+    if let Some((path, feeder)) = out {
+        let mut text = format!("{LOOSE_HEADER}\n");
+        for r in &found.pickable {
+            text.push_str(&format!(
+                "{feeder},{:.3},{:.3},{:.2}\n",
+                r.offset.dx_mm, r.offset.dy_mm, r.offset.rotation_deg
+            ));
+        }
+        report::write_new(path, &text).map_err(|e| e.localized(lang))?;
+    }
     println!(
         "{}",
         say(
@@ -2131,6 +2173,17 @@ pub fn vision_test(mut args: Vec<String>) -> Result<(), String> {
         Some(v) => Some(whole(&v, "--loose", 1.0, 50.0)? as usize),
         None => None,
     };
+    let seen_out = flag(&mut args, "--seen-out")?;
+    let feeder = flag(&mut args, "--feeder")?;
+    if seen_out.is_some() != feeder.is_some() || (seen_out.is_some() && loose.is_none()) {
+        return Err("--seen-out and --feeder go together, with --loose".into());
+    }
+    if feeder
+        .as_deref()
+        .is_some_and(|f| f.trim().is_empty() || f.contains([',', '\n', '\r']))
+    {
+        return Err("--feeder is the name of a feeder, with no comma".into());
+    }
     let composite = switch(&mut args, "--composite");
     let holes = match flag(&mut args, "--tape-holes")? {
         Some(v) => Some(whole(&v, "--tape-holes", 2.0, 20.0)? as usize),
@@ -2211,7 +2264,8 @@ pub fn vision_test(mut args: Vec<String>) -> Result<(), String> {
     }
     cfg.validate().map_err(|e| e.localized(lang))?;
     if let Some(count) = loose {
-        return loose_test(&cfg, count, seed, lang);
+        let out = seen_out.as_deref().zip(feeder.as_deref());
+        return loose_test(&cfg, count, seed, out, lang);
     }
     if composite {
         let margin = match &margin {

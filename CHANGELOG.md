@@ -7,6 +7,8 @@ All notable changes to this project are documented here.
 ### Added
 
 - **The learned picks of the feeders in the whole job (`--pick-offsets` in `check`, `plan`, `driver-run` and `toolpath-hash`; off by default):** the plan, the lines of the driver and their fingerprint pick each feeder at the place learned from what the camera saw, as `simulate` and `schedule` already did; `check` and `plan` read `--config` with it. The server keeps its own calibration of its feeders and its hash does not include this one. Simulated only. Test in `tests/importcli.rs`.
+- **The job picks the loose parts that the camera found (`--loose-seen` in `check`, `plan`, `driver-run`, `toolpath-hash` and the commands that share the options of `simulate`):** a table `feeder,dx_mm,dy_mm,rot_deg` of the parts seen in the bin of a bulk feeder; each pick goes to the next one with the nozzle at its angle, and the feeder holds no more than were found. `vision-test --loose N --feeder ID --seen-out F` writes it from a made-up picture. The angle of a part is known only up to a half turn. Simulated only, no live camera. Test in `tests/importcli.rs`.
+- **What the camera returns of a simulated job (`simulate --pick-readings F`, with `align = on`):** the first reading of each corrected part with its feeder, in the file that `place-learn --feeders` learns from. Test in `tests/importcli.rs`.
 
 ### Changed
 

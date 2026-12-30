@@ -356,7 +356,7 @@ pub fn job_local(
     }
 }
 
-/// What a camera has seen of the feeders, from the files the options name (--pick-offsets F, which needs place_learn_apply = on), and those files.
+/// What a camera has seen of the feeders, from the files the options name (--pick-offsets F, which needs place_learn_apply = on, and --loose-seen F), and those files.
 pub fn job_seen(
     args: &mut Vec<String>,
     cfg: &MachineConfig,
@@ -368,11 +368,16 @@ pub fn job_seen(
         seen.read_offsets(&read_text(&file, cfg.max_file_bytes)?, cfg, lang)?;
         files.push(file);
     }
+    if let Some(file) = flag(args, "--loose-seen")? {
+        seen.read_loose(&read_text(&file, cfg.max_file_bytes)?)?;
+        files.push(file);
+    }
     Ok((seen, files))
 }
 
 /// The placements of the job of the files `args[0]` (parts) and `args[1]` (feeders); the marks of the board that are left out are named. A job that does not pass the checks that can be
 /// made before anything is sent (the feeders, the footprints, the angles, the order, the trace of the lots and the heights) is refused here, before anything is run.
+#[allow(clippy::too_many_arguments)]
 pub fn job_of(
     args: &[String],
     profile: &DriverProfile,
@@ -527,7 +532,7 @@ fn run_on<L: Link>(
     }
 }
 
-/// `driver-run PARTS FEEDERS PROFILE [--side top|bottom] [--board-width MM] [--origin-x MM] [--pick-offsets F] [--fault ...] [--seed S] [--script-out F] [--log-out F] [--partial] (--packages F | --catalog F) [--lots F]`: plans the board, turns the plan into the lines of
+/// `driver-run PARTS FEEDERS PROFILE [--side top|bottom] [--board-width MM] [--origin-x MM] [--pick-offsets F] [--loose-seen F] [--fault ...] [--seed S] [--script-out F] [--log-out F] [--partial] (--packages F | --catalog F) [--lots F]`: plans the board, turns the plan into the lines of
 /// the profile and sends them to a SIMULATED controller of the dialect of the profile, with its timeouts, retries and stop.
 pub fn driver_run(mut args: Vec<String>) -> Result<(), String> {
     let (lang, cfg) = language_and_config(&mut args)?;

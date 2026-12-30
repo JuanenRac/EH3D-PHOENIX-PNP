@@ -781,7 +781,7 @@ pub fn plan_job_seen(
         .collect();
     // the higher priority first, and the order of the table among equals
     specs.sort_by_key(|f| std::cmp::Reverse(f.priority));
-    seen.move_picks(&mut specs);
+    seen.move_picks(&mut specs)?;
     let feeders: Vec<Feeder> = specs.iter().map(|f| f.base.clone()).collect();
     let assigned = assign_side(&board, &feeders, Some(options.side));
     if let Some(spec) = assigned
@@ -838,6 +838,12 @@ pub fn plan_job_seen(
             }
         }
     }
+    seen.take_loose(
+        &mut planned.placements,
+        &specs,
+        !profile.axis_rot.is_empty(),
+    )
+    .map_err(|e| e.localized(lang))?;
     check_job(&JobView {
         board: &board,
         specs: &specs,
