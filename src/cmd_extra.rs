@@ -20,7 +20,7 @@ use eh3d_phoenix_pnp::msg8::{num as show, say};
 use eh3d_phoenix_pnp::parts::parse;
 use eh3d_phoenix_pnp::{drag, equivalents, feeding, heightmap, toolpath};
 
-/// `toolpath-hash PARTS FEEDERS PROFILE [--side top|bottom] [--board-width MM] [--origin-x MM] [--partial] (--packages F | --catalog F) [--lots F] [--expect HASH] [--script-out F]`: plans the board, writes the lines that the profile gives for
+/// `toolpath-hash PARTS FEEDERS PROFILE [--side top|bottom] [--board-width MM] [--origin-x MM] [--pick-offsets F] [--partial] (--packages F | --catalog F) [--lots F] [--expect HASH] [--script-out F]`: plans the board, writes the lines that the profile gives for
 /// the whole job and prints their SHA-256 as `lines_sha256`. With `--expect` the command ends with 1 when the lines are not the ones of that hash. It is a local check: a job of the
 /// server is authorised with the hash of the server (`server-job ID --authorize`), never with this one.
 pub fn toolpath_hash(mut args: Vec<String>) -> Result<(), String> {
@@ -31,6 +31,7 @@ pub fn toolpath_hash(mut args: Vec<String>) -> Result<(), String> {
     let catalog = crate::cmd_drive::job_catalog(&mut args, &cfg, lang)?;
     let lots = crate::cmd_drive::job_lots(&mut args, &cfg, lang)?;
     let local = crate::cmd_drive::job_local(&mut args, &cfg, lang)?;
+    let (seen, seen_files) = crate::cmd_drive::job_seen(&mut args, &cfg, lang)?;
     finish(&args, 3)?;
     if args.len() < 3 {
         return Err("toolpath-hash needs the parts, the feeders and a profile".into());
@@ -52,6 +53,7 @@ pub fn toolpath_hash(mut args: Vec<String>) -> Result<(), String> {
         options,
         tables,
         local.as_ref().map(|l| &l.0),
+        &seen,
         lang,
     )?;
     let lines = toolpath::script_in(&profile, &planned.placements, lang)?;
@@ -81,6 +83,7 @@ pub fn toolpath_hash(mut args: Vec<String>) -> Result<(), String> {
     if let Some(o) = &script_out {
         let mut inputs = vec![args[0].clone(), args[1].clone(), args[2].clone()];
         inputs.extend(local.into_iter().flat_map(|l| l.1));
+        inputs.extend(seen_files);
         deliver(&toolpath::text(&lines), Some(o), &inputs, lang)?;
     }
     let evidence: [&str; 8] = [

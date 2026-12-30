@@ -680,6 +680,7 @@ EH3D-PHOENIX-PNP/
 │   ├── runs.rs                                  the same job run many times on the simulated machine, each time from another seed
 │   ├── runway.rs                                how many whole boards each reel lasts, the reel that runs out first, the parts left over
 │   ├── safety.rs                                the rules that only slow the machine down after a trouble and never give speed back
+│   ├── seen.rs                                  what a camera has seen of the feeders, given to every command that plans a job
 │   ├── serialsig.rs                             the record of a board by its serial, signed with a hash and chained to the board before
 │   ├── server.rs                                the way to the EH3D server: requests, jobs, the common client and a server in memory
 │   ├── setup.rs                                 the setup sheet: feeders by slot, missing parts, tips, calibrations

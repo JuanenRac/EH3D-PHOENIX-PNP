@@ -680,6 +680,7 @@ EH3D-PHOENIX-PNP/
 │   ├── runs.rs                                  derselbe Auftrag viele Male auf der simulierten Maschine, jedes Mal mit einem anderen Startwert
 │   ├── runway.rs                                wie viele ganze Platinen jede Rolle reicht, welche zuerst leer wird, übrige Teile
 │   ├── safety.rs                                die Regeln, die die Maschine nach einer Störung nur bremsen und nie Tempo zurückgeben
+│   ├── seen.rs                                  was eine Kamera von den Feedern gesehen hat, für jeden Befehl, der einen Auftrag plant
 │   ├── serialsig.rs                             das Protokoll einer Platine nach Seriennummer, mit Hash signiert und an die vorige gekettet
 │   ├── server.rs                                der Weg zum EH3D-Server: Anfragen, Aufträge, der gemeinsame Client, ein Server im Speicher
 │   ├── setup.rs                                 die Rüstliste: Zuführungen nach Platz, Teile, Spitzen, Kalibrierungen

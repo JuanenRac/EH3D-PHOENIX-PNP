@@ -680,6 +680,7 @@ EH3D-PHOENIX-PNP/
 │   ├── runs.rs                                  lo stesso lavoro eseguito molte volte sulla macchina simulata, ogni volta da un altro seme
 │   ├── runway.rs                                quante schede intere dura ogni bobina, quale finisce per prima, le parti che avanzano
 │   ├── safety.rs                                le regole che rallentano la macchina dopo un problema e non restituiscono mai velocità
+│   ├── seen.rs                                  ciò che una camera ha visto degli alimentatori, dato a ogni comando che pianifica un lavoro
 │   ├── serialsig.rs                             il registro di una scheda per numero di serie, firmato con un hash e concatenato alla precedente
 │   ├── server.rs                                il percorso verso il server EH3D: richieste, lavori, il client comune e un server in memoria
 │   ├── setup.rs                                 il foglio di preparazione: alimentatori, componenti, punte, calibrazioni

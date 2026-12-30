@@ -584,3 +584,88 @@ fn a_big_part_the_holes_of_a_tape_and_a_changer_are_read_from_made_up_pictures()
         assert!(!o.status.success(), "{wrong:?}: {}", out(&o));
     }
 }
+
+#[test]
+fn the_offsets_of_the_pick_reach_check_plan_and_the_job_of_the_driver() {
+    let dir = temp("pickjob");
+    let file = |name: &str, text: &str| {
+        let path = dir.join(name);
+        std::fs::write(&path, text).unwrap();
+        path
+    };
+    let parts = file(
+        "parts.csv",
+        "ref,val,package,x,y,rot,side\nR1,10k,R_0603,10,10,0,top\n",
+    );
+    let feeders = file(
+        "feeders.csv",
+        "id,value,package,x,y,count\nF1,10k,R_0603,-20,10,5\n",
+    );
+    let readings = file(
+        "readings.csv",
+        "feeder,dx_mm,dy_mm\nF1,0.3,0.1\nF1,0.3,0.1\nF1,0.3,0.1\n",
+    );
+    let config = file("machine.cfg", "place_learn = on\nplace_learn_apply = on\n");
+    let state = dir.join("picks.json");
+    let o = run(&[
+        "place-learn",
+        p(&readings),
+        "--state",
+        p(&state),
+        "--feeders",
+        "--config",
+        p(&config),
+    ]);
+    assert!(o.status.success(), "{}{}", out(&o), err(&o));
+    let moved = ["--pick-offsets", p(&state), "--config", p(&config)];
+
+    // check reads the file and needs the setting
+    let mut args = vec!["check", p(&parts), p(&feeders)];
+    args.extend(moved);
+    let o = run(&args);
+    assert!(o.status.success(), "{}{}", out(&o), err(&o));
+    let o = run(&["check", p(&parts), p(&feeders), "--pick-offsets", p(&state)]);
+    assert!(!o.status.success(), "{}", out(&o));
+
+    let plan = dir.join("plan.json");
+    let mut args = vec!["plan", p(&parts), p(&feeders), p(&plan)];
+    args.extend(moved);
+    let o = run(&args);
+    assert!(o.status.success(), "{}{}", out(&o), err(&o));
+    let text = std::fs::read_to_string(&plan).unwrap();
+    assert!(text.contains("-19.7"), "{text}");
+
+    // the driver and the fingerprint pick at the same place
+    let job = [
+        p(&parts),
+        p(&feeders),
+        "examples/driver_marlin.cfg",
+        "--packages",
+        "examples/packages.csv",
+    ];
+    let script = dir.join("job.gcode");
+    let mut args = vec!["driver-run"];
+    args.extend(job);
+    args.extend(moved);
+    args.extend(["--script-out", p(&script)]);
+    let o = run(&args);
+    assert!(o.status.success(), "{}{}", out(&o), err(&o));
+    let lines = std::fs::read_to_string(&script).unwrap();
+    assert!(lines.contains("X-19.700 Y10.100"), "{lines}");
+
+    let hashed = dir.join("hashed.gcode");
+    let mut args = vec!["toolpath-hash"];
+    args.extend(job);
+    args.extend(moved);
+    args.extend(["--script-out", p(&hashed)]);
+    let o = run(&args);
+    assert!(o.status.success(), "{}{}", out(&o), err(&o));
+    assert_eq!(std::fs::read_to_string(&hashed).unwrap(), lines);
+    let mut args = vec!["toolpath-hash"];
+    args.extend(job);
+    let plain = run(&args);
+    args.extend(moved);
+    let with = run(&args);
+    let first = |o: &Output| out(o).lines().next().unwrap_or("").to_string();
+    assert_ne!(first(&plain), first(&with));
+}

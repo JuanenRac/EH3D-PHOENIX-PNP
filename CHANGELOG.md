@@ -4,6 +4,10 @@ All notable changes to this project are documented here.
 
 ## [Unreleased]
 
+### Added
+
+- **The learned picks of the feeders in the whole job (`--pick-offsets` in `check`, `plan`, `driver-run` and `toolpath-hash`; off by default):** the plan, the lines of the driver and their fingerprint pick each feeder at the place learned from what the camera saw, as `simulate` and `schedule` already did; `check` and `plan` read `--config` with it. The server keeps its own calibration of its feeders and its hash does not include this one. Simulated only. Test in `tests/importcli.rs`.
+
 ### Changed
 
 - **Pictures of the README:** taken again with the current window of the program.

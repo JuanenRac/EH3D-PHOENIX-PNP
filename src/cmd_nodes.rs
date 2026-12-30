@@ -1038,7 +1038,8 @@ pub fn node_job(mut args: Vec<String>) -> Result<(), String> {
         catalog: &catalog,
         lots: lots.as_deref(),
     };
-    let plan = job_of(&args, &profile, &cfg, options, tables, None, lang)?;
+    let seen = Default::default();
+    let plan = job_of(&args, &profile, &cfg, options, tables, None, &seen, lang)?;
     // every order is made before the first one is sent
     let mut orders = Vec::new();
     for batch in 0..plan.batches {

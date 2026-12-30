@@ -46,6 +46,7 @@ use eh3d_phoenix_pnp::recipe::{Limits, Recipe};
 use eh3d_phoenix_pnp::report::{self, ReportCheck, ReportInput};
 use eh3d_phoenix_pnp::runs;
 use eh3d_phoenix_pnp::runway;
+use eh3d_phoenix_pnp::seen::Seen;
 use eh3d_phoenix_pnp::setup;
 use eh3d_phoenix_pnp::shiftoee;
 use eh3d_phoenix_pnp::shiftplan;
@@ -454,20 +455,9 @@ fn prepare(mut args: Vec<String>, extra: usize) -> Result<Prepared, String> {
     .map_err(|e| e.localized(lang))?;
     let mut inputs = c.inputs.clone();
     if let Some(file) = &pick_offsets {
-        eh3d_phoenix_pnp::learn::apply_allowed(&c.cfg)?;
-        let learned =
-            eh3d_phoenix_pnp::learn::Learned::parse_picks(&read_text(file, c.cfg.max_file_bytes)?)
-                .map_err(|e| e.localized(lang))?;
-        for (id, dx, dy) in learned.for_job(c.cfg.place_learn_cap_mm) {
-            for f in feeders
-                .iter_mut()
-                .filter(|f| f.base.id.eq_ignore_ascii_case(&id))
-            {
-                // the part was seen this far from the nozzle: the pick goes there
-                f.base.x += dx;
-                f.base.y += dy;
-            }
-        }
+        let mut seen = Seen::default();
+        seen.read_offsets(&read_text(file, c.cfg.max_file_bytes)?, &c.cfg, lang)?;
+        seen.move_picks(&mut feeders);
         inputs.push(file.clone());
     }
     let picks = feeding::assign(&parts, &feeders, Some(c.opts.side));
