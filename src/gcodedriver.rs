@@ -28,7 +28,7 @@ pub const MAX_LINE: usize = 200;
 pub const MAX_PROFILE_BYTES: usize = 65_536;
 
 /// Every key of a profile file, in the order of the examples.
-pub const KEYS: [&str; 72] = [
+pub const KEYS: [&str; 74] = [
     "schema_version",
     "dialect",
     "transport",
@@ -40,6 +40,8 @@ pub const KEYS: [&str; 72] = [
     "disable",
     "home",
     "safe_stop",
+    "quick_stop",
+    "emergency_stop",
     "wait",
     "position_request",
     "absolute_mode",
@@ -376,6 +378,10 @@ pub struct DriverProfile {
     pub disable: Vec<String>,
     pub home: Vec<String>,
     pub safe_stop: Vec<String>,
+    /// The line of an ordered stop that cuts the moves under way (`M410` of Marlin), sent before `safe_stop`; empty (`none`) when the controller has no such line, and so for Klipper unless the profile names one.
+    pub quick_stop: String,
+    /// The line of the emergency stop (`M112`): the controller halts and has to be reset before it takes anything again.
+    pub emergency_stop: String,
     pub wait: String,
     pub position_request: String,
     pub absolute_mode: String,
@@ -683,6 +689,8 @@ impl Default for DriverProfile {
             disable: vec!["M84".into()],
             home: vec!["G28".into()],
             safe_stop: vec!["M42 P5 S0".into(), "M42 P6 S0".into(), "M84".into()],
+            quick_stop: "M410".into(),
+            emergency_stop: "M112".into(),
             wait: "M400".into(),
             position_request: "M114".into(),
             absolute_mode: "G90".into(),
@@ -853,6 +861,10 @@ impl DriverProfile {
                 }
             }
         }
+        // Klipper does not know `M410`: without a line of its own an ordered stop sends `safe_stop` only
+        if p.dialect == Dialect::Klipper && !seen.iter().any(|s| s == "quick_stop") {
+            p.quick_stop.clear();
+        }
         p.check_whole(last_line)?;
         Ok(p)
     }
@@ -957,6 +969,14 @@ impl DriverProfile {
             "disable" => push_list(&mut self.disable, "disable")?,
             "home" => push_list(&mut self.home, "home")?,
             "safe_stop" => push_list(&mut self.safe_stop, "safe_stop")?,
+            "quick_stop" => {
+                self.quick_stop = if v.eq_ignore_ascii_case("none") {
+                    String::new()
+                } else {
+                    gcode()?
+                }
+            }
+            "emergency_stop" => self.emergency_stop = gcode()?,
             "wait" => self.wait = gcode()?,
             "position_request" => self.position_request = gcode()?,
             "absolute_mode" => self.absolute_mode = gcode()?,

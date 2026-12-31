@@ -107,3 +107,19 @@ fn a_plan_that_is_saved_with_errors_says_so() {
     assert!(report.starts_with("WARNING"), "{report}");
     let _ = std::fs::remove_dir_all(&out);
 }
+
+#[test]
+fn a_plan_of_another_program_is_copied_before_it_is_replaced() {
+    let mut a = state(PARTS, FEEDERS);
+    let out = std::env::temp_dir().join(format!("phoenix_pnp_foreign_{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&out);
+    std::fs::create_dir_all(&out).unwrap();
+    std::fs::write(out.join("plan.json"), "the plan of somebody else").unwrap();
+    a.ui.out_dir = out.display().to_string();
+    a.save_outputs().unwrap();
+    a.save_outputs().unwrap();
+    let kept = std::fs::read_to_string(out.join("plan.json.bak")).unwrap();
+    assert_eq!(kept, "the plan of somebody else");
+    assert!(!out.join("plan.json.2.bak").exists());
+    let _ = std::fs::remove_dir_all(&out);
+}

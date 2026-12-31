@@ -8,10 +8,12 @@
 
 use eh3d_phoenix_pnp::catalog::Catalog;
 use eh3d_phoenix_pnp::config::MachineConfig;
+use eh3d_phoenix_pnp::driver::{Order, Session};
 use eh3d_phoenix_pnp::error::Lang;
 use eh3d_phoenix_pnp::feeding::{self, assign};
 use eh3d_phoenix_pnp::fidcheck::Policy as FiducialCheck;
-use eh3d_phoenix_pnp::gcodedriver::DriverProfile;
+use eh3d_phoenix_pnp::gcodedriver::{DriverProfile, Target};
+use eh3d_phoenix_pnp::gcodesim::{Faults, GcodeSim, Link, SimLink};
 use eh3d_phoenix_pnp::job::{Job, Phase};
 use eh3d_phoenix_pnp::nodelink::{LinkError, NodeLink};
 use eh3d_phoenix_pnp::nodesim::{SimFeeders, SimHead};
@@ -592,4 +594,171 @@ fn a_queue_stops_before_a_board_that_the_feeders_cannot_fill() {
     assert!(!o.status.success(), "{said}");
     assert!(said.contains("do not hold enough parts"), "{said}");
     let _ = std::fs::remove_dir_all(dir);
+}
+
+// ---- the two stops a person orders
+
+fn homed(profile: &DriverProfile) -> Session<SimLink> {
+    let sim = GcodeSim::new(profile, Faults::default(), 1);
+    let mut s = Session::new(profile, SimLink::new(sim));
+    s.connect().unwrap();
+    s.home().unwrap();
+    s
+}
+
+const FAR: Target = Target {
+    x: Some(200.0),
+    y: Some(100.0),
+    z: Some(10.0),
+    rot: None,
+};
+
+#[test]
+fn a_move_that_is_queued_is_cut_by_m410() {
+    let mut s = homed(&DriverProfile::default());
+    s.link.exchange("G1 X200 Y0 F12000", 5.0).unwrap();
+    s.link.pause(0.5);
+    assert_eq!(s.link.sim.queued_moves(), 1);
+    s.link.exchange("M410", 5.0).unwrap();
+    assert_eq!(s.link.sim.queued_moves(), 0);
+    s.link.pause(10.0);
+    let x = s.link.sim.position_now().0;
+    assert!(x > 50.0 && x < 150.0, "{x}");
+}
+
+#[test]
+fn the_stop_button_cuts_the_move_and_then_switches_everything_off() {
+    let mut s = homed(&DriverProfile::default());
+    // M115, G90, G28 and the move itself: the button is pressed while the move is under way
+    s.order_after(4, Order::Stop);
+    let failure = s.move_to(&FAR, 12000.0).unwrap_err();
+    assert!(failure.detail.contains("M410"), "{}", failure.detail);
+    assert_eq!(
+        s.link.sim.log[4..],
+        ["M410", "M42 P5 S0", "M42 P6 S0", "M84"]
+    );
+    assert_eq!(s.link.sim.queued_moves(), 0);
+    assert!(s.link.sim.position_now().0 < 200.0);
+    assert!(!s.link.sim.needs_reset());
+    assert!(s.move_to(&FAR, 12000.0).is_err());
+}
+
+#[test]
+fn after_the_emergency_button_the_board_has_to_be_reset() {
+    let profile = DriverProfile::default();
+    let mut s = homed(&profile);
+    s.order_after(4, Order::Emergency);
+    let failure = s.move_to(&FAR, 12000.0).unwrap_err();
+    for word in ["M112", "reset the board"] {
+        assert!(failure.detail.contains(word), "{}", failure.detail);
+    }
+    assert!(failure.localized(Lang::Es).contains("reiniciar la placa"));
+    assert_eq!(s.link.sim.log[4..], ["M112"]);
+    assert!(s.link.sim.needs_reset());
+    let mut again = Session::new(&profile, SimLink::new(s.link.sim.clone()));
+    assert!(again.connect().is_err());
+    let mut board = s.link.sim.clone();
+    board.reset();
+    let mut after = Session::new(&profile, SimLink::new(board));
+    after.connect().unwrap();
+}
+
+#[test]
+fn klipper_is_not_sent_the_quick_stop_of_marlin() {
+    let text = example("driver_klipper.cfg").replace("quick_stop = none", "");
+    assert_eq!(DriverProfile::parse(&text).unwrap().quick_stop, "");
+    assert_eq!(DriverProfile::default().quick_stop, "M410");
+    assert_eq!(DriverProfile::default().emergency_stop, "M112");
+}
+
+#[test]
+fn driver_run_takes_the_stop_and_the_emergency_orders() {
+    let dir = temp("orders");
+    let board = top_board(&dir);
+    for (option, line) in [("--stop-after", "M410"), ("--emergency-after", "M112")] {
+        let log = dir.join(format!("{line}.csv"));
+        let out = run(&[
+            "driver-run",
+            &board,
+            "examples/feeders.csv",
+            "examples/driver_marlin.cfg",
+            "--packages",
+            "examples/packages.csv",
+            option,
+            "5",
+            "--log-out",
+            &log.to_string_lossy(),
+        ]);
+        let said = text(&out.stdout) + &text(&out.stderr);
+        assert_eq!(out.status.code(), Some(1), "{said}");
+        assert!(said.contains(line), "{said}");
+        assert!(std::fs::read_to_string(&log).unwrap().contains(line));
+    }
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
+// ---- one stencil for each side
+
+#[test]
+fn each_side_has_a_stencil_file_of_its_own() {
+    let dir = temp("stencil_sides");
+    let features = dir.join("features.csv");
+    std::fs::write(
+        &features,
+        "kind,id,x_mm,y_mm,w_mm,h_mm,side\npad,UP,10,5,1,1,top\npad,DOWN,30,5,1,1,bottom\n",
+    )
+    .unwrap();
+    let out = dir.join("openings.csv");
+    let done = run(&[
+        "stencil-apertures",
+        &features.to_string_lossy(),
+        "--out",
+        &out.to_string_lossy(),
+    ]);
+    let said = text(&done.stdout);
+    assert!(said.contains("mirrored"), "{said}");
+    let top = std::fs::read_to_string(dir.join("openings_top.csv")).unwrap();
+    let bottom = std::fs::read_to_string(dir.join("openings_bottom.csv")).unwrap();
+    assert!(top.contains("UP,") && !top.contains("DOWN,"), "{top}");
+    assert!(
+        bottom.contains("DOWN,") && !bottom.contains("UP,"),
+        "{bottom}"
+    );
+    assert!(bottom.contains(",-30.0000,"), "{bottom}");
+    assert!(!out.exists());
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
+// ---- refusals in the language asked for
+
+#[test]
+fn the_refusals_of_the_queue_and_of_the_server_are_said_in_the_language_asked_for() {
+    let dir = temp("refusals");
+    let queue = dir.join("queue.csv").to_string_lossy().into_owned();
+    let out = run(&[
+        "queue-add",
+        &queue,
+        "under",
+        "examples/board.pos",
+        "examples/feeders.csv",
+        "--side",
+        "bottom",
+        "--lang",
+        "pt",
+    ]);
+    let said = text(&out.stderr) + &text(&out.stdout);
+    assert!(said.contains("um trabalho da face inferior"), "{said}");
+    let folder = dir.join("request").to_string_lossy().into_owned();
+    let out = run(&[
+        "server-request",
+        "examples/board.pos",
+        "examples/feeders.csv",
+        "--out",
+        &folder,
+        "--lang",
+        "es",
+    ]);
+    let said = text(&out.stderr) + &text(&out.stdout);
+    assert!(said.contains("piezas en las dos caras"), "{said}");
+    let _ = std::fs::remove_dir_all(&dir);
 }

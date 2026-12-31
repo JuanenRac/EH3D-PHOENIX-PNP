@@ -17,6 +17,7 @@ use eh3d_phoenix_pnp::catalog::Catalog;
 use eh3d_phoenix_pnp::config::MachineConfig;
 use eh3d_phoenix_pnp::error::{Code, Lang, PnpError};
 use eh3d_phoenix_pnp::feeding::{self, FeederSpec};
+use eh3d_phoenix_pnp::msg8::{pick, say};
 use eh3d_phoenix_pnp::parts::{parse_all, Part, Side};
 use eh3d_phoenix_pnp::report;
 use eh3d_phoenix_pnp::server::{
@@ -104,7 +105,22 @@ fn board_words(
         None => None,
         Some("top") => Some(Side::Top),
         Some("bottom") => Some(Side::Bottom),
-        Some(other) => return Err(format!("--side '{other}' is not top or bottom")),
+        Some(other) => {
+            return Err(say(
+                lang,
+                &[
+                    "--side '{side}' is not top or bottom",
+                    "--side '{side}' no es top ni bottom",
+                    "--side '{side}' ist weder top noch bottom",
+                    "--side '{side}' n'est ni top ni bottom",
+                    "--side '{side}' non è né top né bottom",
+                    "--side '{side}' は top でも bottom でもありません",
+                    "--side '{side}' 既不是 top 也不是 bottom",
+                    "--side '{side}' não é top nem bottom",
+                ],
+                &[("side", other.to_string())],
+            ))
+        }
     };
     let width = match flag(args, "--board-width")? {
         Some(v) => Some(num(&v, "--board-width")?),
@@ -146,7 +162,23 @@ fn board_of(
     let parsed = parse_all(&read_text(parts_path, cfg.max_file_bytes)?, &cfg.profile)?;
     if !parsed.dnp.is_empty() {
         let names: Vec<&str> = parsed.dnp.iter().map(|p| p.reference.as_str()).collect();
-        println!("not to be mounted, left out: {}", names.join(", "));
+        println!(
+            "{}",
+            say(
+                lang,
+                &[
+                    "not to be mounted, left out: {names}",
+                    "no se montan, quedan fuera: {names}",
+                    "nicht zu bestücken, weggelassen: {names}",
+                    "à ne pas monter, laissés de côté : {names}",
+                    "da non montare, esclusi: {names}",
+                    "実装対象外のため除外：{names}",
+                    "不贴装，已排除：{names}",
+                    "não são para montar, ficam de fora: {names}",
+                ],
+                &[("names", names.join(", "))],
+            )
+        );
     }
     let mut parts = parsed.parts;
     cfg.rotation_table()
@@ -159,10 +191,27 @@ fn board_of(
         words.side,
         words.width,
         words.origin_x,
+        lang,
     )?;
-    server::refuse_turned_feeders(&parts, feeders)?;
-    if let Some(w) = server::slot_warning(feeders) {
-        eprintln!("warning: {w}");
+    server::refuse_turned_feeders(&parts, feeders, lang)?;
+    if let Some(w) = server::slot_warning(feeders, lang) {
+        eprintln!(
+            "{}",
+            say(
+                lang,
+                &[
+                    "warning: {w}",
+                    "aviso: {w}",
+                    "Warnung: {w}",
+                    "attention : {w}",
+                    "avviso: {w}",
+                    "警告：{w}",
+                    "警告：{w}",
+                    "aviso: {w}",
+                ],
+                &[("w", w)],
+            )
+        );
     }
     Ok(parts)
 }
@@ -246,7 +295,22 @@ pub fn server_send(mut args: Vec<String>) -> Result<(), String> {
         }
         println!("feeders: {} slots loaded on {}", rows.len(), t.machine);
     } else if dry {
-        println!("dry run: the table of feeders of the server is left as it is");
+        println!(
+            "{}",
+            pick(
+                lang,
+                &[
+                    "dry run: the table of feeders of the server is left as it is",
+                    "ensayo: la tabla de alimentadores del servidor se queda como está",
+                    "Probelauf: die Feedertabelle des Servers bleibt unverändert",
+                    "essai à blanc : le tableau des distributeurs du serveur reste tel quel",
+                    "prova a vuoto: la tabella degli alimentatori del server resta com'è",
+                    "ドライラン：サーバーのフィーダー表は変更しません",
+                    "试运行：服务器的供料器表保持不变",
+                    "ensaio: a tabela de alimentadores do servidor fica como está",
+                ],
+            )
+        );
     }
     let name = std::path::Path::new(&parts_path)
         .file_stem()

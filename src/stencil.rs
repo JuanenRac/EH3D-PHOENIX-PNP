@@ -14,7 +14,7 @@
 use crate::config::MachineConfig;
 use crate::dfm::{Feature, Kind};
 use crate::error::Lang;
-use crate::parts::csv_field;
+use crate::parts::{csv_field, Side};
 
 /// The most openings that are made.
 pub const MAX_APERTURES: usize = 500_000;
@@ -141,7 +141,7 @@ fn pitches(pads: &[&Feature]) -> Vec<f64> {
         std::collections::BTreeMap::new();
     for (i, p) in pads.iter().enumerate() {
         by_part
-            .entry((p.id.as_str(), p.side == crate::parts::Side::Top))
+            .entry((p.id.as_str(), p.side == Side::Top))
             .or_default()
             .push(i);
     }
@@ -352,6 +352,25 @@ pub fn message(w: &Warning, lang: Lang) -> String {
         .replace("{subject}", &w.subject)
         .replace("{value}", &number(w.value))
         .replace("{limit}", &number(w.limit))
+}
+
+/// The openings of each side that has pads, the top one first, for a stencil each. The bottom one is mirrored in X: it is printed with the board turned over.
+pub fn by_side(features: &[Feature], s: &Settings) -> Vec<(Side, Stencil)> {
+    [Side::Top, Side::Bottom]
+        .into_iter()
+        .filter_map(|side| {
+            let own: Vec<Feature> = features
+                .iter()
+                .filter(|f| f.side == side)
+                .cloned()
+                .collect();
+            let mut made = make(&own, s);
+            if side == Side::Bottom {
+                made.apertures.iter_mut().for_each(|a| a.x = 0.0 - a.x);
+            }
+            (!made.apertures.is_empty()).then_some((side, made))
+        })
+        .collect()
 }
 
 impl Stencil {

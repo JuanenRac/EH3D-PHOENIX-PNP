@@ -541,9 +541,10 @@ pub fn server_machine_run(
                     Some(ws.options.side),
                     ws.options.board_width_mm,
                     ws.options.origin_x_mm,
+                    lang,
                 )
                 .map_err(at)?;
-                server::refuse_turned_feeders(&parts, &ws.feeders).map_err(at)?;
+                server::refuse_turned_feeders(&parts, &ws.feeders, lang).map_err(at)?;
                 let made = placements(&parts, &rows, (0.0, 0.0)).map_err(at)?;
                 if !made.unmatched.is_empty() {
                     return Err(at(format!(

@@ -3255,7 +3255,7 @@ impl PnpApp {
                         .add(egui::DragValue::new(&mut width).range(0.0..=10_000.0))
                         .changed();
                     ui.end_row();
-                    ui.label("origin_x_mm");
+                    ui.label(tr(Text::BoardOriginX, lang));
                     board_changed |= ui
                         .add(egui::DragValue::new(&mut origin_x).range(-10_000.0..=10_000.0))
                         .changed();

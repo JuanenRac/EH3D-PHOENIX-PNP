@@ -16,7 +16,7 @@ use crate::cmd_tools::language_and_config;
 use crate::commands::read_text;
 use eh3d_phoenix_pnp::catalog::Catalog;
 use eh3d_phoenix_pnp::config::MachineConfig;
-use eh3d_phoenix_pnp::driver::{Failure, Session};
+use eh3d_phoenix_pnp::driver::{Failure, Order, Session};
 use eh3d_phoenix_pnp::drivertest;
 use eh3d_phoenix_pnp::error::{Code, Lang};
 use eh3d_phoenix_pnp::fidcheck::{self, LocalInput};
@@ -558,12 +558,30 @@ fn run_on<L: Link>(
     }
 }
 
+/// `--stop-after N` or `--emergency-after N`: the stop button or the emergency button, pressed once N lines have been sent to the simulated controller.
+fn order_of(args: &mut Vec<String>) -> Result<Option<(usize, Order)>, String> {
+    let mut found = None;
+    for (name, order) in [
+        ("--stop-after", Order::Stop),
+        ("--emergency-after", Order::Emergency),
+    ] {
+        if let Some(v) = flag(args, name)? {
+            if found.is_some() {
+                return Err("--stop-after and --emergency-after are not given together".into());
+            }
+            found = Some((whole(&v, name, 0.0, 1_000_000.0)? as usize, order));
+        }
+    }
+    Ok(found)
+}
+
 /// `driver-run PARTS FEEDERS PROFILE [--side top|bottom] [--board-width MM] [--origin-x MM] [--pick-offsets F] [--loose-seen F] [--fault ...] [--seed S] [--script-out F] [--log-out F] [--partial] (--packages F | --catalog F) [--lots F]`: plans the board, turns the plan into the lines of
 /// the profile and sends them to a SIMULATED controller of the dialect of the profile, with its timeouts, retries and stop.
 pub fn driver_run(mut args: Vec<String>) -> Result<(), String> {
     let (lang, cfg) = language_and_config(&mut args)?;
     let faults = faults_of(&mut args)?;
     let seed = seed_of(&mut args)?;
+    let order = order_of(&mut args)?;
     let script_out = flag(&mut args, "--script-out")?;
     let log_out = flag(&mut args, "--log-out")?;
     let options = job_options(&mut args)?;
@@ -601,6 +619,9 @@ pub fn driver_run(mut args: Vec<String>) -> Result<(), String> {
                 &profile,
                 SimLink::new(GcodeSim::new(&profile, faults, seed)),
             );
+            if let Some((after, order)) = order {
+                s.order_after(after, order);
+            }
             let r = run_on(&mut s, &planned.placements, lang);
             warn_unconfirmed(&s, lang);
             finish_run(&s.log, &log_out, &inputs, lang)?;
@@ -609,6 +630,9 @@ pub fn driver_run(mut args: Vec<String>) -> Result<(), String> {
         Transport::Moonraker => {
             let link = MoonrakerLink::new(&profile, SimMoonraker::new(&profile, faults, seed));
             let mut s = Session::new(&profile, link);
+            if let Some((after, order)) = order {
+                s.order_after(after, order);
+            }
             let r = run_on(&mut s, &planned.placements, lang);
             warn_unconfirmed(&s, lang);
             finish_run(&s.log, &log_out, &inputs, lang)?;

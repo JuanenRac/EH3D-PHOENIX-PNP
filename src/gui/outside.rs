@@ -37,6 +37,11 @@ impl Seen {
         }
     }
 
+    /// Whether this window wrote or looked at the file before.
+    pub fn knows(&self, path: &Path) -> bool {
+        self.files.contains_key(path)
+    }
+
     /// Whether the file holds something else than what was remembered. A file that was never remembered, or that is gone, has not changed: there is nothing to write over.
     pub fn changed(&self, path: &Path) -> bool {
         match (self.files.get(path), std::fs::read(path)) {

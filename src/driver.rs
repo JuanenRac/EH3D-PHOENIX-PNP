@@ -39,12 +39,28 @@ pub enum Kind {
     Interlock,
 }
 
+/// A stop a person orders: `Stop` cuts the moves under way (`quick_stop` of the profile) and sends `safe_stop`; `Emergency` halts the controller (`emergency_stop`).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Order {
+    Stop,
+    Emergency,
+}
+
 /// Why a session failed, with the values the sentence needs, so that it can be said in every language.
 #[derive(Debug, Clone, PartialEq)]
 pub enum Why {
     /// The session was stopped by an earlier failure.
     Stopped,
     NotConnected,
+    /// A person ordered a stop; `line` is the line that cut the moves, empty when the profile has none.
+    StopOrdered {
+        line: String,
+    },
+    /// A person ordered the emergency stop; `delivered` says whether the line left.
+    Emergency {
+        line: String,
+        delivered: bool,
+    },
     Held(Level),
     Interlock(Violation),
     Profile(LineFault),
@@ -113,6 +129,61 @@ impl Why {
                     "a sessão não está ligada",
                 ],
                 vec![],
+            ),
+            Why::StopOrdered { line } if line.is_empty() => (
+                [
+                    "stop ordered: this controller has no line that cuts a move, so the move under way ends first; the lines of safe_stop were sent",
+                    "parada ordenada: este controlador no tiene una línea que corte un movimiento, así que el movimiento en curso termina antes; se enviaron las líneas de safe_stop",
+                    "Stopp befohlen: diese Steuerung hat keine Zeile, die eine Bewegung abbricht, die laufende Bewegung endet daher zuerst; die Zeilen von safe_stop wurden gesendet",
+                    "arrêt demandé : ce contrôleur n'a pas de ligne qui coupe un mouvement, le mouvement en cours se termine donc d'abord ; les lignes de safe_stop ont été envoyées",
+                    "arresto ordinato: questo controllore non ha una riga che interrompe un movimento, quindi il movimento in corso finisce prima; le righe di safe_stop sono state inviate",
+                    "停止が指示されました：このコントローラには移動を打ち切る行がないため、実行中の移動は最後まで行われます。safe_stop の行を送信しました",
+                    "已下达停止：此控制器没有中断移动的指令，当前移动会先执行完；safe_stop 的各行已发送",
+                    "paragem ordenada: este controlador não tem uma linha que corte um movimento, por isso o movimento em curso termina primeiro; as linhas de safe_stop foram enviadas",
+                ],
+                vec![],
+            ),
+            Why::StopOrdered { line } => (
+                [
+                    "stop ordered: '{line}' was sent to cut the moves, then the lines of safe_stop",
+                    "parada ordenada: se envió '{line}' para cortar los movimientos y después las líneas de safe_stop",
+                    "Stopp befohlen: '{line}' wurde gesendet, um die Bewegungen abzubrechen, danach die Zeilen von safe_stop",
+                    "arrêt demandé : '{line}' a été envoyée pour couper les mouvements, puis les lignes de safe_stop",
+                    "arresto ordinato: inviata '{line}' per interrompere i movimenti, poi le righe di safe_stop",
+                    "停止が指示されました：移動を打ち切る「{line}」を送信し、続けて safe_stop の行を送信しました",
+                    "已下达停止：已发送“{line}”中断移动，随后发送 safe_stop 的各行",
+                    "paragem ordenada: foi enviada '{line}' para cortar os movimentos e depois as linhas de safe_stop",
+                ],
+                vec![("line", line.clone())],
+            ),
+            Why::Emergency {
+                line,
+                delivered: true,
+            } => (
+                [
+                    "emergency stop: '{line}' was sent and the board halts; reset the board (its button or its power) before connecting again",
+                    "parada de emergencia: se envió '{line}' y la placa queda detenida; hay que reiniciar la placa (botón o alimentación) antes de volver a conectar",
+                    "Not-Halt: '{line}' wurde gesendet und die Platine hält an; die Platine vor dem erneuten Verbinden zurücksetzen (Taste oder Strom)",
+                    "arrêt d'urgence : '{line}' a été envoyée et la carte s'arrête ; redémarrez la carte (bouton ou alimentation) avant de vous reconnecter",
+                    "arresto di emergenza: inviata '{line}' e la scheda si ferma; riavviare la scheda (pulsante o alimentazione) prima di ricollegarsi",
+                    "非常停止：「{line}」を送信し、基板は停止します。再接続する前に基板を再起動してください（ボタンまたは電源）",
+                    "急停：已发送“{line}”，主板停机；重新连接前必须重启主板（按键或断电）",
+                    "paragem de emergência: foi enviada '{line}' e a placa fica parada; reinicie a placa (botão ou alimentação) antes de voltar a ligar",
+                ],
+                vec![("line", line.clone())],
+            ),
+            Why::Emergency { line, .. } => (
+                [
+                    "THE EMERGENCY STOP DID NOT LEAVE ('{line}'): use the physical stop",
+                    "LA PARADA DE EMERGENCIA NO SALIÓ ('{line}'): use la parada física",
+                    "DER NOT-HALT WURDE NICHT GESENDET ('{line}'): den physischen Stopp benutzen",
+                    "L'ARRÊT D'URGENCE N'EST PAS PARTI ('{line}') : utilisez l'arrêt physique",
+                    "L'ARRESTO DI EMERGENZA NON È PARTITO ('{line}'): usare l'arresto fisico",
+                    "非常停止は送信できませんでした（「{line}」）：物理的な停止装置を使ってください",
+                    "急停指令未发出（“{line}”）：请使用实体急停",
+                    "A PARAGEM DE EMERGÊNCIA NÃO SAIU ('{line}'): use a paragem física",
+                ],
+                vec![("line", line.clone())],
             ),
             Why::Held(level) => (
                 [
@@ -427,6 +498,9 @@ pub struct Session<L: Link> {
     last_feed: Option<String>,
     /// The acceleration line the controller was last given; forgotten with the feed word.
     last_accel: Option<String>,
+    /// The order to give once this many lines have been sent (a button pressed while the job runs).
+    ordered: Option<(usize, Order)>,
+    sent: usize,
 }
 
 /// The most signals a session keeps.
@@ -453,7 +527,48 @@ impl<L: Link> Session<L> {
             state: State::New,
             last_feed: None,
             last_accel: None,
+            ordered: None,
+            sent: 0,
         }
+    }
+
+    /// Gives `order` when `lines` lines have been sent, before the next one: a button pressed while a job runs, on a simulated controller.
+    pub fn order_after(&mut self, lines: usize, order: Order) {
+        self.ordered = Some((lines, order));
+    }
+
+    /// Gives the order that is due before the next line, if any, and counts that line.
+    fn order_due(&mut self) -> Option<Failure> {
+        let due = self.ordered.filter(|(after, _)| self.sent >= *after);
+        self.sent += 1;
+        let (_, order) = due?;
+        self.ordered = None;
+        Some(match order {
+            Order::Stop => self.stop(),
+            Order::Emergency => self.emergency_stop(),
+        })
+    }
+
+    /// The stop button: the line that cuts the moves (`quick_stop`), then the lines of `safe_stop`; nothing more is sent until a new session.
+    pub fn stop(&mut self) -> Failure {
+        let line = self.profile.quick_stop.clone();
+        let failure = Failure::new(Kind::Halted, Why::StopOrdered { line: line.clone() });
+        if self.state != State::Halted {
+            self.halt_with((!line.is_empty()).then_some(line), &failure.detail);
+        }
+        failure
+    }
+
+    /// The emergency button: `emergency_stop`, once, also in a session that is already stopped. The controller halts, so nothing else is sent: the board has to be reset.
+    pub fn emergency_stop(&mut self) -> Failure {
+        self.state = State::Halted;
+        let line = self.profile.emergency_stop.clone();
+        let delivered = !matches!(
+            self.link.exchange(&line, self.profile.command_timeout_s),
+            Err(LinkError::Closed(_))
+        );
+        self.note(&line, if delivered { "sent" } else { "not sent" });
+        Failure::new(Kind::Halted, Why::Emergency { line, delivered })
     }
 
     /// Tells the session what a sensor says (a door closed, the nozzles lifted). A name that is not a name (letters, digits and `_`, at most `MAX_SIGNAL`) and a new name when `MAX_SIGNALS`
@@ -491,12 +606,19 @@ impl<L: Link> Session<L> {
     /// Stops the session after sending the lines that leave the machine safe. A line that gets no `ok` is sent again up to `retries` times (they only switch things off); one that is
     /// still not confirmed, or is refused, is kept in `unconfirmed`, and the others are still sent.
     fn halt(&mut self, why: &str) {
+        self.halt_with(None, why);
+    }
+
+    fn halt_with(&mut self, first: Option<String>, why: &str) {
         if self.state == State::Halted {
             return;
         }
         self.state = State::Halted;
         self.note("(halt)", why);
-        let lines = self.profile.safe_stop.clone();
+        let lines: Vec<String> = first
+            .into_iter()
+            .chain(self.profile.safe_stop.iter().cloned())
+            .collect();
         let timeout = self.profile.command_timeout_s;
         for l in lines {
             let mut tries = 0u32;
@@ -551,6 +673,9 @@ impl<L: Link> Session<L> {
     fn send(&mut self, line: &str, timeout_s: f64, again: bool) -> Result<Vec<Reply>, Failure> {
         if self.state == State::Halted {
             return Err(Failure::new(Kind::Halted, Why::Stopped));
+        }
+        if let Some(failure) = self.order_due() {
+            return Err(failure);
         }
         let mut tries = 0u32;
         loop {
@@ -840,6 +965,10 @@ impl<L: Link> Session<L> {
     fn send_wait(&mut self, line: &str, timeout_s: f64) -> Result<(), Waited> {
         if self.state == State::Halted {
             return Err(Waited::Failed(Failure::new(Kind::Halted, Why::Stopped)));
+        }
+        // the wait is where a button matters most: the move is under way
+        if let Some(failure) = self.order_due() {
+            return Err(Waited::Failed(failure));
         }
         match self.link.exchange(line, timeout_s) {
             Err(LinkError::Timeout) => {

@@ -21,7 +21,9 @@
 
 use crate::catalog::Catalog;
 use crate::config::{ComponentOrigin, MachineConfig};
+use crate::error::Lang;
 use crate::feeding::FeederSpec;
+use crate::msg8::{pick, say};
 use crate::parts::{Part, Side};
 use crate::process::Process;
 use crate::sha256::sha256_hex;
@@ -551,7 +553,7 @@ fn written_slots(on: &[&FeederSpec]) -> Option<Vec<u32>> {
 }
 
 /// What to tell the person before the table is sent, when the slots of the server cannot be the ones written in the column `slot` (the ones of the set-up sheet).
-pub fn slot_warning(feeders: &[FeederSpec]) -> Option<String> {
+pub fn slot_warning(feeders: &[FeederSpec], lang: Lang) -> Option<String> {
     let on: Vec<&FeederSpec> = feeders.iter().filter(|f| f.enabled).collect();
     if written_slots(&on).is_some() || on.iter().all(|f| f.slot.is_none()) {
         return None;
@@ -560,17 +562,39 @@ pub fn slot_warning(feeders: &[FeederSpec]) -> Option<String> {
         .iter()
         .enumerate()
         .map(|(i, f)| {
-            format!(
-                "{}: slot {} of the table is slot {} of the server",
-                f.base.id,
-                f.slot.as_deref().unwrap_or("(none)"),
-                i + 1
+            say(
+                lang,
+                &[
+                    "{id}: slot {table} of the table is slot {server} of the server",
+                    "{id}: la ranura {table} de la tabla es la ranura {server} del servidor",
+                    "{id}: Platz {table} der Tabelle ist Platz {server} des Servers",
+                    "{id} : l'emplacement {table} du tableau est l'emplacement {server} du serveur",
+                    "{id}: la posizione {table} della tabella è la posizione {server} del server",
+                    "{id}：表のスロット {table} はサーバーのスロット {server} です",
+                    "{id}：表中槽位 {table} 对应服务器槽位 {server}",
+                    "{id}: a posição {table} da tabela é a posição {server} do servidor",
+                ],
+                &[
+                    ("id", f.base.id.clone()),
+                    ("table", f.slot.clone().unwrap_or_else(|| "-".into())),
+                    ("server", (i + 1).to_string()),
+                ],
             )
         })
         .collect();
-    Some(format!(
-        "the column slot does not hold a number from 1 to {MAX_SLOTS}, each once, for every feeder, so the server numbers them in the order of the table ({})",
-        both.join("; ")
+    Some(say(
+        lang,
+        &[
+            "the column slot does not hold a number from 1 to {max}, each once, for every feeder, so the server numbers them in the order of the table ({list})",
+            "la columna slot no tiene un número de 1 a {max}, sin repetir, en todos los alimentadores, así que el servidor los numera en el orden de la tabla ({list})",
+            "die Spalte slot enthält nicht für jeden Feeder eine eigene Zahl von 1 bis {max}, daher nummeriert der Server sie in der Reihenfolge der Tabelle ({list})",
+            "la colonne slot n'a pas un numéro de 1 à {max}, unique, pour chaque distributeur, le serveur les numérote donc dans l'ordre du tableau ({list})",
+            "la colonna slot non contiene un numero da 1 a {max}, senza ripetizioni, per ogni alimentatore, quindi il server li numera nell'ordine della tabella ({list})",
+            "slot 列がすべてのフィーダーに 1 から {max} の重複しない番号を持たないため、サーバーは表の順に番号を付けます（{list}）",
+            "slot 列没有为每个供料器给出 1 到 {max} 的唯一编号，因此服务器按表中顺序编号（{list}）",
+            "a coluna slot não tem um número de 1 a {max}, sem repetir, em todos os alimentadores, por isso o servidor numera-os pela ordem da tabela ({list})",
+        ],
+        &[("max", MAX_SLOTS.to_string()), ("list", both.join("; "))],
     ))
 }
 
@@ -632,6 +656,7 @@ pub fn board_parts(
     side: Option<Side>,
     board_width_mm: Option<f64>,
     origin_x_mm: f64,
+    lang: Lang,
 ) -> Result<Vec<Part>, String> {
     let mut board = parts.to_vec();
     crate::marks::take_fiducial_parts(&mut board, &cfg.fiducial_words, &cfg.fiducial_refs);
@@ -641,9 +666,20 @@ pub fn board_parts(
             let top = board.iter().any(|p| p.side == Side::Top);
             let bottom = board.iter().any(|p| p.side == Side::Bottom);
             if top && bottom {
-                return Err(
-                    "the table has parts on both sides: say which side is up with --side top or --side bottom".into(),
-                );
+                return Err(pick(
+                    lang,
+                    &[
+                        "the table has parts on both sides: say which side is up with --side top or --side bottom",
+                        "la tabla tiene piezas en las dos caras: indique cuál está arriba con --side top o --side bottom",
+                        "die Tabelle hat Teile auf beiden Seiten: mit --side top oder --side bottom angeben, welche oben liegt",
+                        "le tableau a des composants sur les deux faces : indiquez celle du dessus avec --side top ou --side bottom",
+                        "la tabella ha componenti su entrambi i lati: indicare quello rivolto in alto con --side top o --side bottom",
+                        "表には両面の部品があります：--side top または --side bottom で上になる面を指定してください",
+                        "表中两面都有元件：请用 --side top 或 --side bottom 指明朝上的一面",
+                        "a tabela tem componentes nas duas faces: indique qual está para cima com --side top ou --side bottom",
+                    ],
+                )
+                .into());
             }
             if bottom {
                 Side::Bottom
@@ -654,19 +690,54 @@ pub fn board_parts(
     };
     board.retain(|p| p.side == side);
     if side == Side::Bottom && !board_width_mm.is_some_and(|w| w.is_finite() && w > 0.0) {
-        return Err("the bottom side needs the width of the board to be mirrored".into());
+        return Err(pick(
+            lang,
+            &[
+                "the bottom side needs the width of the board to be mirrored",
+                "la cara inferior necesita el ancho de la placa para reflejarse",
+                "die Unterseite braucht die Breite der Platine, um gespiegelt zu werden",
+                "la face inférieure a besoin de la largeur de la carte pour être mise en miroir",
+                "il lato inferiore richiede la larghezza della scheda per essere specchiato",
+                "下面を反転するには基板の幅が必要です",
+                "底面需要电路板宽度才能镜像",
+                "a face inferior precisa da largura da placa para ser espelhada",
+            ],
+        )
+        .into());
     }
     if !origin_x_mm.is_finite() {
-        return Err("the origin of the board is not a number".into());
+        return Err(pick(
+            lang,
+            &[
+                "the origin of the board is not a number",
+                "el origen de la placa no es un número",
+                "der Ursprung der Platine ist keine Zahl",
+                "l'origine de la carte n'est pas un nombre",
+                "l'origine della scheda non è un numero",
+                "基板の原点が数値ではありません",
+                "电路板原点不是数字",
+                "a origem da placa não é um número",
+            ],
+        )
+        .into());
     }
     if cfg.component_origin == ComponentOrigin::PadsCenter && catalog.is_none() {
-        return Err(
-            "component_origin = pads_center needs the table of packages that holds the offsets (--packages or --catalog)".into(),
-        );
+        return Err(pick(
+            lang,
+            &[
+                "component_origin = pads_center needs the table of packages that holds the offsets (--packages or --catalog)",
+                "component_origin = pads_center necesita la tabla de encapsulados con los desfases (--packages o --catalog)",
+                "component_origin = pads_center braucht die Gehäusetabelle mit den Versätzen (--packages oder --catalog)",
+                "component_origin = pads_center a besoin du tableau des boîtiers qui contient les décalages (--packages ou --catalog)",
+                "component_origin = pads_center richiede la tabella dei package con gli scostamenti (--packages o --catalog)",
+                "component_origin = pads_center にはオフセットを持つパッケージ表が必要です（--packages または --catalog）",
+                "component_origin = pads_center 需要包含偏移量的封装表（--packages 或 --catalog）",
+                "component_origin = pads_center precisa da tabela de encapsulamentos com os desvios (--packages ou --catalog)",
+            ],
+        )
+        .into());
     }
-    let turns = cfg
-        .rotation_table()
-        .map_err(|e| e.localized(cfg.language))?;
+    let turns = cfg.rotation_table().map_err(|e| e.localized(lang))?;
     let defaults = cfg.part_defaults();
     for p in &mut board {
         let (place, rot) = crate::planner::machine_place(
@@ -688,7 +759,11 @@ pub fn board_parts(
 }
 
 /// The server has no field for the angle at which a part lies in its feeder, so a job that takes a part from a feeder with `rotation` other than 0 would put it down turned.
-pub fn refuse_turned_feeders(parts: &[Part], feeders: &[FeederSpec]) -> Result<(), String> {
+pub fn refuse_turned_feeders(
+    parts: &[Part],
+    feeders: &[FeederSpec],
+    lang: Lang,
+) -> Result<(), String> {
     let turned: Vec<&str> = feeders
         .iter()
         .filter(|f| f.enabled && f.tape_rotation.rem_euclid(360.0) != 0.0)
@@ -698,9 +773,19 @@ pub fn refuse_turned_feeders(parts: &[Part], feeders: &[FeederSpec]) -> Result<(
     if turned.is_empty() {
         return Ok(());
     }
-    Err(format!(
-        "the parts of the feeders {} lie turned (column rotation) and the server has no field for that angle: they would be put down turned",
-        turned.join(", ")
+    Err(say(
+        lang,
+        &[
+            "the parts of the feeders {ids} lie turned (column rotation) and the server has no field for that angle: they would be put down turned",
+            "las piezas de los alimentadores {ids} están giradas (columna rotation) y el servidor no tiene campo para ese ángulo: se colocarían giradas",
+            "die Teile der Feeder {ids} liegen gedreht (Spalte rotation) und der Server hat kein Feld für diesen Winkel: sie würden gedreht abgesetzt",
+            "les composants des distributeurs {ids} sont tournés (colonne rotation) et le serveur n'a pas de champ pour cet angle : ils seraient posés tournés",
+            "i componenti degli alimentatori {ids} sono ruotati (colonna rotation) e il server non ha un campo per quell'angolo: verrebbero posati ruotati",
+            "フィーダー {ids} の部品は回転した向きです（rotation 列）が、サーバーにはその角度の欄がありません：回転したまま実装されます",
+            "供料器 {ids} 的元件是旋转放置的（rotation 列），而服务器没有该角度的字段：它们会被旋转着贴装",
+            "os componentes dos alimentadores {ids} estão rodados (coluna rotation) e o servidor não tem campo para esse ângulo: seriam colocados rodados",
+        ],
+        &[("ids", turned.join(", "))],
     ))
 }
 

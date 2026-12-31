@@ -15,6 +15,7 @@ use crate::cmd_tools::language_and_config;
 use crate::commands::{plan_identity, simulate};
 use eh3d_phoenix_pnp::config::{MachineConfig, MAX_CONFIG_BYTES};
 use eh3d_phoenix_pnp::error::PnpError;
+use eh3d_phoenix_pnp::msg8::{pick, say};
 use eh3d_phoenix_pnp::queue::{self, Entry, Kind, Queue, State};
 use eh3d_phoenix_pnp::queuestock;
 use std::path::Path;
@@ -135,13 +136,39 @@ pub fn queue_add(mut args: Vec<String>) -> Result<(), String> {
     entry.side = side.unwrap_or_default();
     if let Some(w) = width {
         if !(w.is_finite() && w > 0.0 && origin_x.is_finite()) {
-            return Err("--board-width is a width over 0 and --origin-x a number".into());
+            return Err(pick(
+                lang,
+                &[
+                    "--board-width is a width over 0 and --origin-x a number",
+                    "--board-width es un ancho mayor que 0 y --origin-x un número",
+                    "--board-width ist eine Breite über 0 und --origin-x eine Zahl",
+                    "--board-width est une largeur supérieure à 0 et --origin-x un nombre",
+                    "--board-width è una larghezza maggiore di 0 e --origin-x un numero",
+                    "--board-width は 0 より大きい幅、--origin-x は数値です",
+                    "--board-width 必须是大于 0 的宽度，--origin-x 必须是数字",
+                    "--board-width é uma largura acima de 0 e --origin-x um número",
+                ],
+            )
+            .into());
         }
         entry.board = format!("{w};{origin_x}");
     }
     // without the width the bottom side cannot be planned, so the entry could never run: it is said now
     if entry.side.trim().eq_ignore_ascii_case("bottom") && entry.board.is_empty() {
-        return Err("a job of the bottom side needs --board-width MM (and --origin-x MM)".into());
+        return Err(pick(
+            lang,
+            &[
+                "a job of the bottom side needs --board-width MM (and --origin-x MM)",
+                "un trabajo de la cara inferior necesita --board-width MM (y --origin-x MM)",
+                "ein Auftrag für die Unterseite braucht --board-width MM (und --origin-x MM)",
+                "un travail de la face inférieure a besoin de --board-width MM (et --origin-x MM)",
+                "un lavoro del lato inferiore richiede --board-width MM (e --origin-x MM)",
+                "下面のジョブには --board-width MM（および --origin-x MM）が必要です",
+                "底面作业需要 --board-width MM（以及 --origin-x MM）",
+                "um trabalho da face inferior precisa de --board-width MM (e --origin-x MM)",
+            ],
+        )
+        .into());
     }
     if relative {
         let dir = queue_dir(path);
@@ -155,7 +182,7 @@ pub fn queue_add(mut args: Vec<String>) -> Result<(), String> {
             *v = queue::relative_to(v, &dir);
         }
     }
-    let _lock = Lock::take(path)?;
+    let _lock = Lock::take(path, lang)?;
     let mut q = load(path, lang)?;
     q.add(entry).map_err(|e| e.localized(lang))?;
     store_held(path, &q, lang, held.as_deref())?;
@@ -215,7 +242,7 @@ pub fn queue_confirm(mut args: Vec<String>) -> Result<(), String> {
         return Err("queue-confirm needs a queue file and the name of an entry".into());
     };
     // queue-run writes the whole queue back after every board: a change made meanwhile would be lost
-    let _lock = Lock::take(path)?;
+    let _lock = Lock::take(path, lang)?;
     let mut q = load(path, lang)?;
     let e = q
         .get(name)
@@ -240,7 +267,7 @@ pub fn queue_edit(mut args: Vec<String>) -> Result<(), String> {
                 .into(),
         );
     };
-    let _lock = Lock::take(path)?;
+    let _lock = Lock::take(path, lang)?;
     let mut q = load(path, lang)?;
     let l = |e: PnpError| e.localized(lang);
     match action.as_str() {
@@ -271,7 +298,7 @@ pub fn queue_edit(mut args: Vec<String>) -> Result<(), String> {
 struct Lock(String);
 
 impl Lock {
-    fn take(queue_path: &str) -> Result<Lock, String> {
+    fn take(queue_path: &str, lang: eh3d_phoenix_pnp::error::Lang) -> Result<Lock, String> {
         let path = format!("{queue_path}.lock");
         std::fs::OpenOptions::new()
             .write(true)
@@ -279,7 +306,20 @@ impl Lock {
             .open(&path)
             .map(|_| Lock(path.clone()))
             .map_err(|_| {
-                format!("{path} exists: another queue-run is under way, or a command stopped without finishing (when none is running, take the file away)")
+                say(
+                    lang,
+                    &[
+                        "{path} exists: another queue-run is under way, or a command stopped without finishing (when none is running, take the file away)",
+                        "{path} existe: hay otro queue-run en marcha, o una orden se detuvo sin terminar (si no hay ninguna en marcha, borre el fichero)",
+                        "{path} ist vorhanden: ein anderes queue-run läuft, oder ein Befehl wurde nicht beendet (läuft keiner, die Datei entfernen)",
+                        "{path} existe : un autre queue-run est en cours, ou une commande s'est arrêtée sans finir (si aucune ne tourne, retirez le fichier)",
+                        "{path} esiste: un altro queue-run è in corso, o un comando si è fermato senza finire (se nessuno è in esecuzione, togliere il file)",
+                        "{path} があります：別の queue-run が実行中か、コマンドが完了せずに終了しました（実行中のものがなければファイルを削除してください）",
+                        "{path} 已存在：另一个 queue-run 正在运行，或某个命令未完成就停止了（若没有命令在运行，请删除该文件）",
+                        "{path} existe: há outro queue-run em curso, ou um comando parou sem terminar (se nenhum estiver a correr, apague o ficheiro)",
+                    ],
+                    &[("path", path.clone())],
+                )
             })
     }
 }
@@ -298,7 +338,7 @@ pub fn queue_run(mut args: Vec<String>) -> Result<(), String> {
     let (lang, cfg) = language_and_config(&mut args)?;
     finish(&args, 1)?;
     let path = args.first().ok_or("queue-run needs a queue file")?.clone();
-    let _lock = Lock::take(&path)?;
+    let _lock = Lock::take(&path, lang)?;
     let mut q = load(&path, lang)?;
     let dir = queue_dir(&path);
     let names: Vec<String> = q
@@ -329,7 +369,21 @@ pub fn queue_run(mut args: Vec<String>) -> Result<(), String> {
                 });
                 if let Some((kind, _)) = short {
                     println!(
-                        "{name}: not run - the feeders do not hold enough parts of {kind} for another board"
+                        "{}",
+                        say(
+                            lang,
+                            &[
+                                "{name}: not run - the feeders do not hold enough parts of {kind} for another board",
+                                "{name}: no se ejecuta - los alimentadores no tienen piezas suficientes de {kind} para otra placa",
+                                "{name}: nicht ausgeführt - die Feeder enthalten nicht genug Teile von {kind} für eine weitere Platine",
+                                "{name} : non exécuté - les distributeurs n'ont pas assez de composants {kind} pour une carte de plus",
+                                "{name}: non eseguito - gli alimentatori non hanno abbastanza componenti {kind} per un'altra scheda",
+                                "{name}：実行しません - 次の基板に必要な {kind} がフィーダーに足りません",
+                                "{name}：未运行 - 供料器中的 {kind} 不足以再做一块板",
+                                "{name}: não executado - os alimentadores não têm componentes {kind} suficientes para outra placa",
+                            ],
+                            &[("name", name.clone()), ("kind", kind.clone())],
+                        )
                     );
                     problems += 1;
                     if cfg.queue_stop_on_failure {
