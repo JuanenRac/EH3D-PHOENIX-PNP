@@ -960,11 +960,23 @@ impl WorkReport {
             findings.lines.push(n.line(lang));
         }
         for t in self.tip_life.iter().filter(|t| t.worn) {
-            findings.lines.push(format!(
-                "WARNING tip {}: {} parts placed with this job, at or over the {} that nozzle_life_warn allows: look at the tip",
-                t.tip,
-                t.after.unwrap_or(t.parts),
-                self.life_warn_at
+            findings.lines.push(crate::msg8::say(
+                lang,
+                &[
+                    "WARNING tip {tip}: {parts} parts placed with this job, at or over the {limit} that nozzle_life_warn allows: look at the tip",
+                    "AVISO punta {tip}: {parts} piezas colocadas con este trabajo, igual o por encima de las {limit} que permite nozzle_life_warn: revise la punta",
+                    "WARNUNG Spitze {tip}: {parts} Teile mit diesem Auftrag bestückt, ab den {limit}, die nozzle_life_warn erlaubt: Spitze prüfen",
+                    "ATTENTION embout {tip} : {parts} pièces posées avec ce travail, au moins les {limit} que permet nozzle_life_warn : examinez l'embout",
+                    "ATTENZIONE punta {tip}: {parts} componenti posati con questo lavoro, pari o oltre i {limit} consentiti da nozzle_life_warn: controlla la punta",
+                    "警告：ノズルチップ {tip}：このジョブで {parts} 個を実装し、nozzle_life_warn の上限 {limit} 以上です。チップを確認してください",
+                    "警告：吸嘴头 {tip}：本作业后已贴装 {parts} 个元件，达到或超过 nozzle_life_warn 允许的 {limit}：请检查吸嘴头",
+                    "AVISO ponta {tip}: {parts} peças colocadas com este trabalho, igual ou acima das {limit} que nozzle_life_warn permite: verifique a ponta",
+                ],
+                &[
+                    ("tip", t.tip.to_string()),
+                    ("parts", t.after.unwrap_or(t.parts).to_string()),
+                    ("limit", self.life_warn_at.to_string()),
+                ],
             ));
         }
         out.push(findings);
@@ -1414,6 +1426,41 @@ pub fn write_new(path: &str, text: &str) -> Result<(), PnpError> {
     file.write_all(text.as_bytes())
         .and_then(|()| file.flush())
         .map_err(|e| PnpError::new(Code::DriverError, format!("{path}: {e}")))
+}
+
+/// Writes `text` to `path`, beside and renamed, so that a failure leaves the old file whole. A file that is there and holds something else is first copied to `<path>.bak` (then
+/// `<path>.2.bak`, and so on) and the name of the copy is given back; no copy is ever written over.
+pub fn write_keeping(path: &str, text: &str) -> Result<Option<String>, PnpError> {
+    let fail = |e: std::io::Error| PnpError::new(Code::DriverError, format!("{path}: {e}"));
+    let kept = match std::fs::read(path) {
+        Ok(old) if old != text.as_bytes() => {
+            let copy = (1..1000)
+                .map(|n| match n {
+                    1 => format!("{path}.bak"),
+                    _ => format!("{path}.{n}.bak"),
+                })
+                .find(|c| !Path::new(c).exists())
+                .ok_or_else(|| {
+                    PnpError::new(
+                        Code::DriverError,
+                        format!("{path}: too many copies beside the file"),
+                    )
+                })?;
+            std::fs::copy(path, &copy).map_err(fail)?;
+            Some(copy)
+        }
+        Ok(_) => None,
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => None,
+        Err(e) => return Err(fail(e)),
+    };
+    let tmp = format!("{path}.{}.tmp", std::process::id());
+    std::fs::write(&tmp, text)
+        .and_then(|()| std::fs::rename(&tmp, path))
+        .map_err(|e| {
+            let _ = std::fs::remove_file(&tmp);
+            fail(e)
+        })?;
+    Ok(kept)
 }
 
 /// The names of the actions of the person, for the interface.

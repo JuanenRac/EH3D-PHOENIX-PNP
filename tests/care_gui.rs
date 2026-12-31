@@ -9,12 +9,13 @@ use eh3d_phoenix_pnp::config::MachineConfig;
 use eh3d_phoenix_pnp::error::Lang;
 use eh3d_phoenix_pnp::gui::app::AppState;
 use eh3d_phoenix_pnp::gui::problems::{self, Fix};
-use eh3d_phoenix_pnp::gui::serverui::station_key_notice;
+use eh3d_phoenix_pnp::gui::serverui::{station_key_notice, status_machine_words};
 use eh3d_phoenix_pnp::gui::settings::{load_from, save_to, UiSettings};
 use eh3d_phoenix_pnp::gui::toolbox::{Tool, Toolbox};
 use eh3d_phoenix_pnp::gui::toolmore::server_machine_run;
 use eh3d_phoenix_pnp::gui::workspace::Workspace;
 use eh3d_phoenix_pnp::parts::Side;
+use eh3d_phoenix_pnp::server::Mode;
 use std::sync::atomic::AtomicBool;
 
 const PARTS: &str = "ref,val,package,x,y,rot,side\nR1,10k,R,10,10,0,top\nR2,10k,R,20,10,90,top\nD1,LED,L,30,10,0,bottom\n";
@@ -186,4 +187,44 @@ fn a_camera_fit_that_is_far_off_is_not_applied() {
     let before = cfg.clone();
     assert!(!tools.apply(&mut cfg, Lang::En));
     assert!(cfg == before);
+}
+
+#[test]
+fn nothing_is_written_when_one_of_the_files_cannot_be_read() {
+    let mut a = state(PARTS, FEEDERS);
+    let out = std::env::temp_dir().join(format!("phoenix_pnp_held_{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&out);
+    std::fs::create_dir_all(out.join("report.txt")).unwrap();
+    std::fs::write(out.join("plan.json"), "the plan before").unwrap();
+    a.ui.out_dir = out.display().to_string();
+    let why = a.save_outputs().unwrap_err();
+    assert!(why.contains("report.txt"), "{why}");
+    assert_eq!(
+        std::fs::read_to_string(out.join("plan.json")).unwrap(),
+        "the plan before"
+    );
+    let _ = std::fs::remove_dir_all(&out);
+}
+
+#[test]
+fn the_status_bar_says_when_the_server_tools_act_on_a_machine() {
+    let local = status_machine_words(Mode::Local, Lang::En);
+    let server = status_machine_words(Mode::Server, Lang::En);
+    assert!(local.contains("Simulator only"), "{local}");
+    assert!(server.contains("machine of the server"), "{server}");
+}
+
+#[test]
+fn an_angle_field_of_the_window_does_not_change_what_it_only_shows() {
+    let window = include_str!("../src/gui/window.rs");
+    let fields: Vec<usize> = window
+        .match_indices(".range(0.0..=360.0)")
+        .map(|(at, _)| at)
+        .collect();
+    assert!(fields.len() >= 3, "{}", fields.len());
+    for at in fields {
+        let after: String = window[at..].chars().take(120).collect();
+        assert!(after.contains("clamp_existing_to_range(false)"), "{after}");
+    }
+    assert!(!window.contains(".range(0.0..=359"));
 }

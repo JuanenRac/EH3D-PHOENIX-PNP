@@ -133,10 +133,13 @@ fn the_readmes_count_the_tests_that_exist() {
     // the marker is built here so that this file does not count itself twice
     let marker = format!("#[{}]", "test");
     let mut total = 0;
-    for dir in ["src", "tests"] {
-        for entry in std::fs::read_dir(root().join(dir)).unwrap() {
+    let mut folders = vec![root().join("src"), root().join("tests")];
+    while let Some(folder) = folders.pop() {
+        for entry in std::fs::read_dir(folder).unwrap() {
             let path = entry.unwrap().path();
-            if path.extension().is_some_and(|e| e == "rs") {
+            if path.is_dir() {
+                folders.push(path);
+            } else if path.extension().is_some_and(|e| e == "rs") {
                 total += std::fs::read_to_string(&path)
                     .unwrap()
                     .lines()

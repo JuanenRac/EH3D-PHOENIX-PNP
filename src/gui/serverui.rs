@@ -14,6 +14,7 @@
 
 use crate::config::MachineConfig;
 use crate::error::Lang;
+use crate::gui::texts::{tr, Text};
 use crate::server::{Mode, APP};
 use eh3d_serverclient as sc;
 use eh3d_view::server_panel::{Action, ServerPanel};
@@ -81,6 +82,27 @@ pub fn apply_to(cfg: &mut MachineConfig, s: &sc::Settings) {
     } else {
         Mode::Server
     };
+}
+
+/// What the status bar says about the machine: the window simulates, but with a server in the settings its server tools act on the machine of the server.
+pub fn status_machine_words(mode: Mode, lang: Lang) -> String {
+    if mode != Mode::Server {
+        return tr(Text::StatusSimulator, lang).to_string();
+    }
+    crate::msg8::say(
+        lang,
+        &[
+            "The window simulates; its server tools act on the machine of the server",
+            "La ventana simula; sus herramientas de servidor actúan sobre la máquina del servidor",
+            "Das Fenster simuliert; seine Server-Werkzeuge wirken auf die Maschine des Servers",
+            "La fenêtre simule ; ses outils serveur agissent sur la machine du serveur",
+            "La finestra simula; i suoi strumenti server agiscono sulla macchina del server",
+            "このウィンドウはシミュレーションです。サーバーツールはサーバーの装置を操作します",
+            "本窗口为模拟；其服务器工具操作服务器上的机器",
+            "A janela simula; as ferramentas de servidor atuam na máquina do servidor",
+        ],
+        &[],
+    )
 }
 
 /// What to say when the station key was changed in the panel: it is not written to any file, so it lasts until the window is closed. `None` when there is nothing to say.

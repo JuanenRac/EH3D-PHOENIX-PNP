@@ -21,6 +21,7 @@ use super::problems::Fix;
 use super::ribbon::{self, say, Act, Facts, View};
 use super::ribbonui;
 use super::samples;
+use super::serverui::status_machine_words;
 use super::serverui::view_lang;
 use super::session::Next;
 use super::settings::{self, UiSettings};
@@ -907,7 +908,10 @@ impl PnpApp {
                 );
             }
             ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                ui.label(RichText::new(self.status_machine_words()).color(col(pal.dim)));
+                ui.label(
+                    RichText::new(status_machine_words(self.s.ws.cfg.mode, lang))
+                        .color(col(pal.dim)),
+                );
                 ui.label(RichText::new("mm").color(col(pal.dim)));
             });
         });
@@ -3192,28 +3196,6 @@ impl PnpApp {
                     }
                 });
         });
-    }
-
-    /// What the status bar says about the machine: the window simulates, but with a server in the settings its server tools act on the machine of the server.
-    fn status_machine_words(&self) -> String {
-        let lang = self.s.lang();
-        if self.s.ws.cfg.mode != crate::server::Mode::Server {
-            return tr(Text::StatusSimulator, lang).to_string();
-        }
-        crate::msg8::say(
-            lang,
-            &[
-                "The window simulates; its server tools act on the machine of the server",
-                "La ventana simula; sus herramientas de servidor actúan sobre la máquina del servidor",
-                "Das Fenster simuliert; seine Server-Werkzeuge wirken auf die Maschine des Servers",
-                "La fenêtre simule ; ses outils serveur agissent sur la machine du serveur",
-                "La finestra simula; i suoi strumenti server agiscono sulla macchina del server",
-                "このウィンドウはシミュレーションです。サーバーツールはサーバーの装置を操作します",
-                "本窗口为模拟；其服务器工具操作服务器上的机器",
-                "A janela simula; as ferramentas de servidor atuam na máquina do servidor",
-            ],
-            &[],
-        )
     }
 
     fn machine_tab(&mut self, ui: &mut egui::Ui) {

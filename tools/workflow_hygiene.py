@@ -171,11 +171,17 @@ class Workflow:
             if rest:
                 found.update(x.strip(" \"'") for x in rest.strip("[]").split(",") if x.strip())
                 return found
+            event_indent = None
             for _, sub in lines[pos + 1:]:
                 if sub and not sub[0].isspace():
                     break
+                if not sub.strip():
+                    continue
+                if event_indent is None:
+                    event_indent = indent_of(sub)
                 mm = re.match(r"^\s{1,4}-?\s*([\w-]+)\s*:?\s*$", sub) or re.match(r"^\s{1,4}([\w-]+)\s*:", sub)
-                if mm and indent_of(sub) <= 4:
+                # only the keys at the indent of the first entry are events; deeper ones (branches, types, paths) are filters
+                if mm and indent_of(sub) <= 4 and indent_of(sub) == event_indent:
                     found.add(mm.group(1))
             return found
         return found
@@ -513,8 +519,11 @@ def main(argv=None) -> int:
     ap.add_argument("--threshold", type=int, default=None, help="new findings tolerated with --check (default: 'threshold' of the repository settings, or 0)")
     ap.add_argument("--config", default=CONFIG_FILE, help="settings file inside each repository (default " + CONFIG_FILE + "); 'none' ignores it")
     ap.add_argument("--baseline", help="baseline inside each repository (default: the one of the settings or " + DEFAULT_BASELINE + ")")
-    ap.add_argument("--write-baseline", action="store_true", help="WRITE the baseline of each analysed repository with today's findings (the only option that writes)")
+    ap.add_argument("--write-baseline", action="store_true", help="WRITE the baseline of ONE repository (--root a repository, or --repo) with today's findings; not with --check (the only option that writes)")
     args = ap.parse_args(argv)
+    if args.check and args.write_baseline:
+        print("--check and --write-baseline cannot be used together: the check would pass on the findings just accepted", file=sys.stderr)
+        return 2
     root = Path(args.root)
     if not root.is_dir():
         print(f"root does not exist: {root}", file=sys.stderr)
@@ -526,12 +535,16 @@ def main(argv=None) -> int:
     owners = OWN_OWNERS + tuple(o.lower() for o in args.allow_owner)
     speed = args.speed or bool(rules and rules & SPEED_RULES)
     repos = scan(root, set(args.repo) if args.repo else None, owners, frozenset(args.skip), speed)
+    if args.write_baseline and len(repos) != 1:
+        print(f"--write-baseline writes the baseline of one repository and {len(repos)} were found: name it with --repo, or give it as --root", file=sys.stderr)
+        return 2
     cfg = None if args.config == "none" else args.config
     apply_config_and_baseline(repos, cfg, args.baseline)
     filter_findings(repos, rules, args.min_severity)
     if args.write_baseline:
+        silenced = sum(len(r["findings"]) for r in repos.values())
         for path in write_baselines(repos, cfg, args.baseline):
-            print("baseline written: " + path, file=sys.stderr)
+            print(f"baseline written: {path} (it silences {silenced} finding(s))", file=sys.stderr)
         apply_config_and_baseline(repos, cfg, args.baseline)
     summary = summarize(repos)
     if args.json:

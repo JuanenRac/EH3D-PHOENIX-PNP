@@ -1393,7 +1393,8 @@ impl<T: Transport> Remote<T> {
         match self.order(id, Order::Cancel) {
             Ok(_) => Ok(None),
             Err(why) => Err(format!(
-                "the server did not take the cancel of the job {id}: {why}"
+                "the server did not take the cancel of the job {id}: {why}\n{}",
+                self.still_running(id)
             )),
         }
     }

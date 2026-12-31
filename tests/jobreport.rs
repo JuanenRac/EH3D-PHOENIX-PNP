@@ -181,6 +181,7 @@ fn a_tip_that_is_worn_is_a_finding_and_a_row_in_every_form_of_the_report() {
         "{text}"
     );
     assert!(!text.contains("WARNING tip N75"), "{text}");
+    assert!(r.text(Lang::Es).contains("AVISO punta N45: 101 piezas"));
     // the other languages have their own words
     let words: Vec<String> = Lang::ALL
         .iter()

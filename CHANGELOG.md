@@ -10,6 +10,7 @@ All notable changes to this project are documented here.
 - A table of parts with both a "do not mount" column and a "mount" column is now read by both, and a row where they say the contrary is refused.
 - The IPC name of an 0805 chip is now `CAPC2012...` (a half of a tenth goes down), a quantity of the BOM larger than its references is now bought, and `dfm-check` measures the free ring of a mark to the edge of pads and holes, so it may report more.
 - In the window, closing or loading other files with changes of the tables not saved takes the same order twice.
+- A file that `schedule`, `simulate` (its reports), `loadsheet` or `job-export` would replace and that holds something else is first copied to `<name>.bak`; the same file cannot be given for two outputs, and a board file that a panel names is never an output.
 - With a Klipper profile the stop order now shuts Klipper down (`M112`), and Klipper has to be restarted before connecting again. Simulator only.
 
 ### Changed
@@ -22,6 +23,11 @@ All notable changes to this project are documented here.
 - **Safety:** a stop that the second link to a node loses is sent again within a fifth of a second; `server-job --pause` and `--cancel` fail unless the job gets there; following a job survives a few lost answers and says that it may still be running; `driver-run` and `bringup` say when the motors may not have been released; a secret that is refused is no longer written in the error.
 - **What is read:** an unknown unit of a column of places is refused; the marks of a board are set aside in `assist`, `lot-trace`, `split-job`, `failure-odds` and the other commands of the workshop; a saved job with another number of nozzles is refused before anything changes; the tip is checked at every pick.
 - **Files and reports:** the queue and the record of the nozzle tips keep their last good copy; `equivalents` keeps the decimals of an angle; `bom-order` and `bom-merge` say when a quantity is not the number of references; `import-openpnp` says how many feeders were left out; `feeder-check` warns of tapes that do not fit side by side; `feeder-slots` asks to check the rotation; `ipc-name --make` warns of an unusual family; a program of notice is ended also when waiting for it fails.
+- **Outputs that are there:** the commands that plan keep what they replace, the list of `--missing` is written also when the checks stop the plan, and the window saves nothing at all when one of its files is there and cannot be read.
+- **A closed pipe:** a program that stops reading the output (`| head`) no longer breaks a command in the middle of its work.
+- **What is said:** the commands of the workshop name the parts not to be mounted; `equivalents` warns when a part would go on another size; `import-openpnp --require-all` fails when a feeder is left out; a cancel that the server does not take says that the job may still be running; the lock of a queue says how old it is; the worn tip in the work report and the moves of `safety-replay` are in the language asked for; the Spanish and Portuguese messages use one word for the nozzle.
+- **Exit codes and scripts:** an error that carries a code of the program ends with 1 whatever words it uses, and `build.bat` fails when the build fails.
+- **Documents and tools:** the maturity of the READMEs is the one of the manifest, the shared checks are those of EH3D-DOCS, and the count of tests includes the ones of the window and of the helpers.
 - **One token for each server:** the token kept in the keychain belongs to the server address it was written for, so it is no longer sent to another server when `server_address` changes. It takes the matching change of EH3D-COMMON, whose commit the workflows name. Tried with a keychain in memory only.
 
 ## [0.3.0] - Never guess before a board is given work

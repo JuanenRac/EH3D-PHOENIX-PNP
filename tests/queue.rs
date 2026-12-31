@@ -715,7 +715,11 @@ fn the_commands_refuse_what_they_cannot_do() {
     // a lock left by a run that stopped is told, and taken away by the person
     std::fs::write(q, queue_of(&["a"]).to_text()).unwrap();
     std::fs::write(dir.join("q.csv.lock"), "").unwrap();
-    assert!(fails(&["queue-run", q]).contains("another queue-run"));
+    let told = fails(&["queue-run", q]);
+    assert!(
+        told.contains("another queue-run") && told.contains(" min)"),
+        "{told}"
+    );
     assert!(
         dir.join("q.csv.lock").exists(),
         "a lock that is not ours was taken away"

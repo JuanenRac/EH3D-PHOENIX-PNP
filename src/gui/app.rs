@@ -1649,6 +1649,20 @@ impl AppState {
                 ));
             }
         }
+        // a file that is there and cannot be read cannot be compared or kept: nothing at all is written, so that the plan and its sheets never come from two saves
+        let unreadable: Vec<&str> = files
+            .iter()
+            .map(|(name, _)| *name)
+            .filter(|name| {
+                std::fs::read(dir.join(name))
+                    .is_err_and(|e| e.kind() != std::io::ErrorKind::NotFound)
+            })
+            .collect();
+        if !unreadable.is_empty() {
+            let said = outside::unreadable(&unreadable.join(", "), self.ui.lang);
+            self.log.warn(said.clone());
+            return Err(said);
+        }
         // a file that was written before and that another program saved since is not written over without a second save
         let changed: Vec<&str> = files
             .iter()
@@ -1703,15 +1717,24 @@ impl AppState {
                 ],
             ));
         }
+        // every file is written beside first and only then are they all put in place
+        let beside = |name: &str| dir.join(format!("{name}.tmp"));
         for (name, text) in &files {
+            if let Err(e) = std::fs::write(beside(name), text) {
+                for (made, _) in &files {
+                    let _ = std::fs::remove_file(beside(made));
+                }
+                return Err(format!("{name}: {e}"));
+            }
+        }
+        for (name, _) in &files {
             let target = dir.join(name);
-            let tmp = dir.join(format!("{name}.tmp"));
-            std::fs::write(&tmp, text)
-                .and_then(|()| std::fs::rename(&tmp, &target))
-                .map_err(|e| {
-                    let _ = std::fs::remove_file(&tmp);
-                    format!("{name}: {e}")
-                })?;
+            std::fs::rename(beside(name), &target).map_err(|e| {
+                for (made, _) in &files {
+                    let _ = std::fs::remove_file(beside(made));
+                }
+                format!("{name}: {e}")
+            })?;
             self.seen.remember(&target);
         }
         self.saved_edits = self.ws.edited_files();

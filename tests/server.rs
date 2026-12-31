@@ -2642,3 +2642,42 @@ fn an_order_to_pause_is_settled_by_asking_for_the_job() {
     let settled = r.settle(first, "paused", 5, &mut || {}).unwrap();
     assert_eq!(settled.state, "paused");
 }
+
+/// A server in memory that never gets the order to cancel, and counts how often it is sent.
+struct Deaf {
+    server: SimServer,
+    cancels: u32,
+}
+
+impl Transport for Deaf {
+    fn call(
+        &mut self,
+        method: &str,
+        path: &str,
+        body: Option<&Value>,
+    ) -> Result<(u16, Value), String> {
+        if path.ends_with("/cancel") {
+            self.cancels += 1;
+            return Err("the order was lost".to_string());
+        }
+        self.server.call(method, path, body)
+    }
+}
+
+#[test]
+fn a_cancel_that_is_lost_is_sent_again_and_the_job_is_said_to_go_on() {
+    let mut r = sim();
+    let request = loaded(&mut r);
+    let deaf = Deaf {
+        server: r.transport,
+        cancels: 0,
+    };
+    let mut r = Remote::new(deaf, &target());
+    let end = r.run_job_unless("board", &request, 10, &mut || {}, &|| true);
+    match end {
+        Ok(_) => panic!("a cancel that never arrived was taken for done"),
+        Err(why) => assert!(why.contains("may still be running"), "{why}"),
+    }
+    // as often as `server_attempts` of the target says
+    assert_eq!(r.transport.cancels, 3);
+}

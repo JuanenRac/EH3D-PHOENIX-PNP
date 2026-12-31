@@ -3573,6 +3573,19 @@
           }
         },
         {
+          "name": "outputs.rs",
+          "desc": {
+            "en": "tests of what the commands do with files that are there, what they say and a closed output",
+            "es": "pruebas de lo que hacen los comandos con los archivos que ya existen, lo que dicen y una salida cerrada",
+            "de": "Tests, was die Befehle mit vorhandenen Dateien tun, was sie sagen, und einer geschlossenen Ausgabe",
+            "fr": "tests de ce que les commandes font des fichiers déjà là, de ce qu'elles disent et d'une sortie fermée",
+            "it": "test di cosa fanno i comandi con i file già presenti, di cosa dicono e di un'uscita chiusa",
+            "ja": "既存ファイルの扱い、コマンドが伝える内容、閉じた出力のテスト",
+            "zh": "命令如何处理已有文件、给出什么提示以及输出被关闭时的测试",
+            "pt": "testes do que os comandos fazem com ficheiros já existentes, do que dizem e de uma saída fechada"
+          }
+        },
+        {
           "name": "panel.rs",
           "desc": {
             "en": "tests of panels and of their fiducials",

@@ -52,6 +52,7 @@ pub fn import_openpnp(mut args: Vec<String>) -> Result<(), String> {
     let packages = flag(&mut args, "--packages")?;
     let parts = flag(&mut args, "--parts")?;
     let out_dir = flag(&mut args, "--out-dir")?;
+    let require_all = switch(&mut args, "--require-all");
     finish(&args, 0)?;
     if machine.is_none() && packages.is_none() && parts.is_none() {
         return Err(
@@ -146,6 +147,12 @@ pub fn import_openpnp(mut args: Vec<String>) -> Result<(), String> {
     }
     if errors > 0 {
         fail(format!("{errors} rows could not be read"))
+    } else if require_all && imp.feeders_in_file > imp.feeders.len() {
+        fail(format!(
+            "{} of {} feeders were not imported",
+            imp.feeders_in_file - imp.feeders.len(),
+            imp.feeders_in_file
+        ))
     } else {
         Ok(())
     }
@@ -234,6 +241,7 @@ pub fn assist_cmd(mut args: Vec<String>) -> Result<(), String> {
     let mut inputs = vec![path.clone()];
     let mut parsed = parse_all(&read_text(&path, cfg.max_file_bytes)?, &cfg.profile)?;
     crate::cmd_flow::set_marks_aside(&mut parsed.parts, &cfg);
+    crate::cmd_flow::say_left_out(&parsed.dnp, lang);
     let feeders = match &feeders_path {
         Some(p) => {
             inputs.push(p.clone());

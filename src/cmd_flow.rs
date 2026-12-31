@@ -95,9 +95,35 @@ pub(crate) fn set_marks_aside(parts: &mut Vec<Part>, cfg: &MachineConfig) {
     }
 }
 
+/// Says on the error output which parts a column of mounting leaves out.
+pub(crate) fn say_left_out(dnp: &[Part], lang: Lang) {
+    if dnp.is_empty() {
+        return;
+    }
+    let names: Vec<&str> = dnp.iter().map(|p| p.reference.as_str()).collect();
+    eprintln!(
+        "{}",
+        eh3d_phoenix_pnp::msg8::say(
+            lang,
+            &[
+                "not to be mounted, left out: {names}",
+                "no se montan, quedan fuera: {names}",
+                "nicht zu bestücken, weggelassen: {names}",
+                "à ne pas monter, laissés de côté : {names}",
+                "da non montare, esclusi: {names}",
+                "実装対象外のため除外：{names}",
+                "不贴装，已排除：{names}",
+                "não são para montar, ficam de fora: {names}",
+            ],
+            &[("names", names.join(", "))],
+        )
+    );
+}
+
 fn tables(cfg: &MachineConfig, parts_path: &str, feeders_path: &str) -> Result<Tables, String> {
     let mut parsed = parse_all(&read_text(parts_path, cfg.max_file_bytes)?, &cfg.profile)?;
     set_marks_aside(&mut parsed.parts, cfg);
+    say_left_out(&parsed.dnp, cfg.language);
     let feeders =
         feeding::from_csv_with(&read_text(feeders_path, cfg.max_file_bytes)?, cfg.tray_fill)
             .map_err(|e| e.localized(cfg.language))?;
