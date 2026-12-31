@@ -550,7 +550,7 @@ fn serve_with(
     let keep = seen.clone();
     let handle = thread::spawn(move || {
         let mut server = SimServer::new(&["m1"]);
-        server.steps_per_read = 100;
+        server.steps_per_read = 1;
         server.require_authorization = authorize;
         for _ in 0..n {
             let (mut s, _) = listener.accept().unwrap();
@@ -2578,4 +2578,67 @@ fn the_token_moves_from_the_settings_file_to_the_keychain_by_the_one_switch_of_t
     assert_eq!(plain.server_token, "tok-plain");
     assert!(MachineConfig::parse("server_token_keychain = maybe\n").is_err());
     let _ = std::fs::remove_dir_all(&dir);
+}
+
+/// A server in memory whose link loses answers: the first `skip` questions about a job are answered and the `lose` that follow are not.
+struct Lossy {
+    server: SimServer,
+    skip: u32,
+    lose: u32,
+}
+
+impl Transport for Lossy {
+    fn call(
+        &mut self,
+        method: &str,
+        path: &str,
+        body: Option<&Value>,
+    ) -> Result<(u16, Value), String> {
+        if method == "GET" {
+            if self.skip > 0 {
+                self.skip -= 1;
+            } else if self.lose > 0 {
+                self.lose -= 1;
+                return Err("the answer was lost".to_string());
+            }
+        }
+        self.server.call(method, path, body)
+    }
+}
+
+#[test]
+fn a_few_lost_answers_do_not_end_the_following_of_a_job_and_many_say_that_it_goes_on() {
+    for (lose, survives) in [(3, true), (1000, false)] {
+        let mut r = sim();
+        let request = loaded(&mut r);
+        let job = r.create("board", &request).unwrap();
+        r.order(&job.id, Order::Start).unwrap();
+        let mut server = r.transport;
+        server.steps_per_read = 1;
+        let lossy = Lossy {
+            server,
+            skip: 1,
+            lose,
+        };
+        let mut r = Remote::new(lossy, &target());
+        let end = r.follow(&job.id, 50, &mut |_| {}, &mut || {});
+        match end {
+            Ok(end) => assert!(survives && end.finished(), "{}", end.line()),
+            Err(why) => assert!(!survives && why.contains("may still be running"), "{why}"),
+        }
+    }
+}
+
+#[test]
+fn an_order_to_pause_is_settled_by_asking_for_the_job() {
+    let mut r = sim();
+    r.transport.steps_per_read = 1;
+    let request = loaded(&mut r);
+    let job = r.create("board", &request).unwrap();
+    r.order(&job.id, Order::Start).unwrap();
+    let mut first = r.order(&job.id, Order::Pause).unwrap();
+    // as a server that answers before the machine has stopped
+    first.state = "running".to_string();
+    let settled = r.settle(first, "paused", 5, &mut || {}).unwrap();
+    assert_eq!(settled.state, "paused");
 }

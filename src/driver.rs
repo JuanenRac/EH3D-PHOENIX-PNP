@@ -1176,6 +1176,14 @@ impl<L: Link> Session<L> {
     }
 
     /// Ends the session the proper way: the motors are released.
+    /// `close`, and an error when the session is stopped: a stopped session sends nothing more, so nothing says that the motors were released.
+    pub fn release(&mut self) -> Result<(), Failure> {
+        if self.state == State::Halted {
+            return Err(Failure::new(Kind::Halted, Why::Stopped));
+        }
+        self.close()
+    }
+
     pub fn close(&mut self) -> Result<(), Failure> {
         if self.state == State::Halted {
             return Ok(());

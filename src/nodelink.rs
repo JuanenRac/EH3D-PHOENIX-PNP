@@ -29,7 +29,7 @@ use std::collections::BTreeSet;
 use std::sync::atomic::{AtomicBool, AtomicU32, Ordering};
 use std::sync::mpsc::{self, RecvTimeoutError};
 use std::sync::{Arc, Mutex};
-use std::time::Duration;
+use std::time::{Duration, Instant};
 
 /// The name of the signal that the interlocks of the axes read for the head.
 pub const XY_CLEAR: &str = "xy_clear";
@@ -597,6 +597,9 @@ fn run_order<T>(
     }
 }
 
+/// How soon a stop that did not arrive on the second link is sent again.
+const STOP_RETRY: Duration = Duration::from_millis(200);
+
 /// A second link to a node, on which it is asked for its state while an order is waited for on the first, as the contract of the nodes says.
 struct Beat {
     link: Box<dyn NodeLink + Send>,
@@ -630,6 +633,7 @@ impl Beat {
         let (result, answered, missed, heard) = std::thread::scope(|scope| {
             let asking = scope.spawn(move || {
                 let (mut answered, mut missed, mut heard) = (0u32, 0u32, false);
+                let mut beat_at = Instant::now();
                 loop {
                     // a request that came before this link was listening is not missed either
                     if let Some((handle, path)) = &listening {
@@ -638,11 +642,20 @@ impl Beat {
                             deliver_stop(&mut **link, handle, path);
                         }
                     }
-                    match waiting.recv_timeout(period) {
+                    // the next question, or sooner while a stop is still to be delivered
+                    let due = period.saturating_sub(beat_at.elapsed());
+                    let pending = listening
+                        .as_ref()
+                        .is_some_and(|(handle, _)| handle.is_requested());
+                    let wait = if pending { due.min(STOP_RETRY) } else { due };
+                    match waiting.recv_timeout(wait) {
                         Err(RecvTimeoutError::Timeout) => {
-                            match link.call("GET", "/api/status", true) {
-                                Ok(_) => answered = answered.saturating_add(1),
-                                Err(_) => missed = missed.saturating_add(1),
+                            if beat_at.elapsed() >= period {
+                                match link.call("GET", "/api/status", true) {
+                                    Ok(_) => answered = answered.saturating_add(1),
+                                    Err(_) => missed = missed.saturating_add(1),
+                                }
+                                beat_at = Instant::now();
                             }
                         }
                         Ok(()) => {}

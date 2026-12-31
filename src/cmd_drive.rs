@@ -509,9 +509,26 @@ fn run_on<L: Link>(
         None => s.park(),
         Some(_) => Ok(()),
     };
-    let _ = s.close();
+    let released = s.release();
+    if let Err(f) = &released {
+        let row: [&str; 8] = [
+            "WARNING: the motors may not have been released: {why}. Check them by hand",
+            "AVISO: puede que los motores no se hayan soltado: {why}. Compruébelos a mano",
+            "WARNUNG: die Motoren wurden möglicherweise nicht freigegeben: {why}. Von Hand prüfen",
+            "ATTENTION : les moteurs n'ont peut-être pas été relâchés : {why}. Vérifiez-les à la main",
+            "ATTENZIONE: i motori potrebbero non essere stati rilasciati: {why}. Controllarli a mano",
+            "警告：モーターが解放されていない可能性があります：{why}。手で確認してください",
+            "警告：电机可能未释放：{why}。请手动检查",
+            "AVISO: os motores podem não ter sido libertados: {why}. Verifique-os à mão",
+        ];
+        eprintln!("{}", say(lang, &row, &[("why", session_text(f, lang))]));
+    }
     match report.failed {
         None => match parked {
+            Ok(()) if released.is_err() => fail(format!(
+                "{} parts were placed and the session was not closed",
+                report.placed
+            )),
             Ok(()) => Ok(report.placed),
             Err(f) => {
                 let row: [&str; 8] = [
@@ -867,7 +884,7 @@ pub fn bringup(mut args: Vec<String>) -> Result<(), String> {
         let r = s.run_op(&Op::Move(t, feed));
         step(&name, r);
     }
-    step("close", s.close());
+    step("close", s.release());
     let mut failed = 0usize;
     for (name, r) in &results {
         match r {

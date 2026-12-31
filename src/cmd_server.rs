@@ -350,8 +350,14 @@ pub fn server_send(mut args: Vec<String>) -> Result<(), String> {
     )?;
     if end.state == "done" {
         Ok(())
-    } else {
+    } else if end.finished() {
         fail(format!("the job did not end done: {}", end.line()))
+    } else {
+        fail(format!(
+            "the job did not end done: {}\n{}",
+            end.line(),
+            r.still_running(&job.id)
+        ))
     }
 }
 
@@ -503,12 +509,39 @@ pub fn server_job(mut args: Vec<String>) -> Result<(), String> {
         Some(Order::Start) => r.start(id, named.as_deref())?,
         Some(other) => r.order(id, other)?,
     };
+    let job = match order {
+        Some(Order::Pause) => settled(&mut r, job, "paused", &mut pause(&t, false))?,
+        Some(Order::Cancel) => settled(&mut r, job, "cancelled", &mut pause(&t, false))?,
+        _ => job,
+    };
     println!("{}", job.line());
     if order.is_none() {
         println!("{}", job.authorization_text(r.lang));
     }
     Ok(())
 }
+
+/// The job once it is in the state that an order asked for; the command fails when it does not get there.
+fn settled<T: eh3d_phoenix_pnp::server::Transport>(
+    r: &mut eh3d_phoenix_pnp::server::Remote<T>,
+    first: JobInfo,
+    wanted: &str,
+    wait: &mut dyn FnMut(),
+) -> Result<JobInfo, String> {
+    let job = r.settle(first, wanted, SETTLE_POLLS, wait)?;
+    if job.state == wanted {
+        Ok(job)
+    } else {
+        fail(format!(
+            "the job is not {wanted}: {}\n{}",
+            job.line(),
+            r.still_running(&job.id)
+        ))
+    }
+}
+
+/// How many times a job is asked for after an order to pause or cancel it.
+const SETTLE_POLLS: u32 = 20;
 
 /// A whole number from the text of a word of a command.
 fn whole(text: &str, what: &str, hi: u64) -> Result<u64, String> {

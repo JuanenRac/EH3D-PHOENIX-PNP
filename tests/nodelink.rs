@@ -1693,3 +1693,32 @@ fn a_feeder_node_with_its_stop_button_open_refuses_the_acknowledgement() {
     node.acknowledge_node().unwrap();
     assert_eq!(node.guard().held(), None);
 }
+
+#[test]
+fn a_stop_that_the_second_link_loses_is_sent_again_without_waiting_for_the_next_question() {
+    let sim = SimHead::new(2, "t");
+    // the next question of the second link is ten seconds away
+    sim.set_link_lost_ms(30_000);
+    let handle = StopHandle::new();
+    let mut head = Head::new(WaitsForStop { node: sim.clone() }, 3)
+        .keep_alive(Box::new(LosesStops {
+            node: sim.clone(),
+            lose: 1,
+        }))
+        .with_stop(handle.clone());
+    head.refresh().unwrap();
+    let asker = handle.clone();
+    let thread = std::thread::spawn(move || {
+        std::thread::sleep(Duration::from_millis(100));
+        asker.request();
+    });
+    let start = Instant::now();
+    let _ = head.pick(1);
+    thread.join().unwrap();
+    assert!(
+        start.elapsed() < Duration::from_secs(5),
+        "{:?}",
+        start.elapsed()
+    );
+    assert!(sim.stops() >= 1);
+}
