@@ -537,6 +537,18 @@ impl<L: Link> Session<L> {
         self.ordered = Some((lines, order));
     }
 
+    /// Gives the order that is due before the next line, if any, and counts that line.
+    fn order_due(&mut self) -> Option<Failure> {
+        let due = self.ordered.filter(|(after, _)| self.sent >= *after);
+        self.sent += 1;
+        let (_, order) = due?;
+        self.ordered = None;
+        Some(match order {
+            Order::Stop => self.stop(),
+            Order::Emergency => self.emergency_stop(),
+        })
+    }
+
     /// The stop button: the line that cuts the moves (`quick_stop`), then the lines of `safe_stop`; nothing more is sent until a new session.
     pub fn stop(&mut self) -> Failure {
         let line = self.profile.quick_stop.clone();
@@ -662,14 +674,9 @@ impl<L: Link> Session<L> {
         if self.state == State::Halted {
             return Err(Failure::new(Kind::Halted, Why::Stopped));
         }
-        if let Some((_, order)) = self.ordered.filter(|(after, _)| self.sent >= *after) {
-            self.ordered = None;
-            return Err(match order {
-                Order::Stop => self.stop(),
-                Order::Emergency => self.emergency_stop(),
-            });
+        if let Some(failure) = self.order_due() {
+            return Err(failure);
         }
-        self.sent += 1;
         let mut tries = 0u32;
         loop {
             let answer = self.link.exchange(line, timeout_s);
@@ -958,6 +965,10 @@ impl<L: Link> Session<L> {
     fn send_wait(&mut self, line: &str, timeout_s: f64) -> Result<(), Waited> {
         if self.state == State::Halted {
             return Err(Waited::Failed(Failure::new(Kind::Halted, Why::Stopped)));
+        }
+        // the wait is where a button matters most: the move is under way
+        if let Some(failure) = self.order_due() {
+            return Err(Waited::Failed(failure));
         }
         match self.link.exchange(line, timeout_s) {
             Err(LinkError::Timeout) => {
