@@ -2518,6 +2518,34 @@ fn the_commands_authorise_a_job_with_the_hash_that_server_status_shows() {
 }
 
 #[test]
+fn the_token_of_one_server_is_not_given_to_another() {
+    use eh3d_phoenix_pnp::server::resolve_token;
+    let dir = std::env::temp_dir().join(format!("phoenix-pnp-per-server-{}", std::process::id()));
+    std::fs::create_dir_all(&dir).unwrap();
+    let file = dir.join("machine.cfg");
+    let first = "mode = server\nserver_address = 10.20.30.40:18200\nserver_token = tok-first\nserver_machine = pnp-1\n";
+    std::fs::write(&file, first).unwrap();
+    let vault = sc::MemoryVault::default();
+    let mut cfg = MachineConfig::parse(first).unwrap();
+    resolve_token(&mut cfg, &file, Some(&vault));
+    assert_eq!(cfg.server_token, "tok-first");
+    // the person points the settings at another server: nothing of the first one goes to it
+    let moved = std::fs::read_to_string(&file)
+        .unwrap()
+        .replace("10.20.30.40:18200", "10.20.30.41:18200");
+    std::fs::write(&file, &moved).unwrap();
+    let mut other = MachineConfig::parse(&moved).unwrap();
+    resolve_token(&mut other, &file, Some(&vault));
+    assert_eq!(other.server_token, "");
+    // the first server still has its own
+    let back = moved.replace("10.20.30.41:18200", "10.20.30.40:18200");
+    let mut again = MachineConfig::parse(&back).unwrap();
+    resolve_token(&mut again, &file, Some(&vault));
+    assert_eq!(again.server_token, "tok-first");
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
+#[test]
 fn the_token_moves_from_the_settings_file_to_the_keychain_by_the_one_switch_of_the_client() {
     use eh3d_phoenix_pnp::server::resolve_token;
     let dir = std::env::temp_dir().join(format!("phoenix-pnp-keychain-{}", std::process::id()));
