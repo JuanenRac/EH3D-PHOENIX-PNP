@@ -1606,6 +1606,46 @@ impl AppState {
             self.log.warn(said.clone());
             return Err(said);
         }
+        // a file that this window did not write (an older plan, one of another program) is copied aside before it is replaced
+        for (name, text) in &files {
+            let target = dir.join(name);
+            if self.seen.knows(&target)
+                || std::fs::read(&target).map_or(true, |b| b == text.as_bytes())
+            {
+                continue;
+            }
+            let copy = (1..1000)
+                .map(|n| match n {
+                    1 => dir.join(format!("{name}.bak")),
+                    _ => dir.join(format!("{name}.{n}.bak")),
+                })
+                .find(|c| !c.exists())
+                .ok_or_else(|| format!("{name}: too many copies in the folder"))?;
+            std::fs::copy(&target, &copy).map_err(|e| format!("{name}: {e}"))?;
+            self.log.info(crate::msg8::say(
+                self.ui.lang,
+                &[
+                    "the {name} that was there is kept as {copy}",
+                    "el {name} que había se conserva como {copy}",
+                    "die vorhandene Datei {name} bleibt als {copy} erhalten",
+                    "le fichier {name} présent est conservé sous {copy}",
+                    "il file {name} che c'era è conservato come {copy}",
+                    "既存の {name} は {copy} として残しました",
+                    "原有的 {name} 已保留为 {copy}",
+                    "o {name} que existia fica guardado como {copy}",
+                ],
+                &[
+                    ("name", name.to_string()),
+                    (
+                        "copy",
+                        copy.file_name()
+                            .unwrap_or_default()
+                            .to_string_lossy()
+                            .into_owned(),
+                    ),
+                ],
+            ));
+        }
         for (name, text) in &files {
             let target = dir.join(name);
             let tmp = dir.join(format!("{name}.tmp"));

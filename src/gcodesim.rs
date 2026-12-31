@@ -66,6 +66,10 @@ pub struct GcodeSim {
     feed_mm_min: f64,
     now_s: f64,
     motion_end_s: f64,
+    /// The moves that were taken and are not over: where from, where to, when they start and end.
+    queue: Vec<([f64; 4], [f64; 4], f64, f64)>,
+    /// `M112`: nothing is taken until the board is reset.
+    killed: bool,
     pins: BTreeMap<i64, i64>,
     named_pins: BTreeMap<String, f64>,
     faults: Faults,
@@ -111,6 +115,8 @@ impl GcodeSim {
             feed_mm_min: 1000.0,
             now_s: 0.0,
             motion_end_s: 0.0,
+            queue: Vec::new(),
+            killed: false,
             pins: BTreeMap::new(),
             named_pins: BTreeMap::new(),
             faults,
@@ -122,6 +128,47 @@ impl GcodeSim {
             seed,
             log: Vec::new(),
         }
+    }
+
+    /// Where the head is now: part of the way while a move is under way.
+    pub fn position_now(&self) -> (f64, f64, f64) {
+        let p = self.head_now();
+        (p[0], p[1], p[2])
+    }
+
+    fn head_now(&self) -> [f64; 4] {
+        match self.queue.iter().find(|m| m.3 > self.now_s) {
+            None => self.pos,
+            Some((from, to, start, end)) => {
+                let t = ((self.now_s - start) / (end - start).max(1e-9)).clamp(0.0, 1.0);
+                std::array::from_fn(|i| from[i] + (to[i] - from[i]) * t)
+            }
+        }
+    }
+
+    /// The moves that were taken and are not over.
+    pub fn queued_moves(&self) -> usize {
+        self.queue.iter().filter(|m| m.3 > self.now_s).count()
+    }
+
+    /// Drops the moves that are not over and leaves the head where it is.
+    fn cut_moves(&mut self) {
+        self.pos = self.head_now();
+        self.queue.clear();
+        self.motion_end_s = self.now_s;
+    }
+
+    /// Whether an emergency stop left the board halted.
+    pub fn needs_reset(&self) -> bool {
+        self.killed
+    }
+
+    /// The reset of the board (its button or its power): it takes lines again and no longer knows where the head is.
+    pub fn reset(&mut self) {
+        self.cut_moves();
+        self.killed = false;
+        self.halted = false;
+        self.homed = false;
     }
 
     /// The sensitivity for homing without switches that the controller was given for X (0) or Y (1): `M914` in Marlin, `SET_TMC_FIELD` in Klipper.
@@ -213,6 +260,12 @@ impl GcodeSim {
         self.received += 1;
         self.log.push(line.trim().to_string());
         let n = self.received;
+        if self.killed {
+            // Marlin says nothing more; Klipper says that it is shut down
+            return self
+                .klipper
+                .then(|| (vec![self.error_text("Printer is shutdown")], 0.0));
+        }
         if self.faults.halt_at == Some(n) {
             self.halted = true;
         }
@@ -299,7 +352,11 @@ impl GcodeSim {
                     + (target[2] - self.pos[2]).powi(2))
                 .sqrt();
                 let t = d / (self.feed_mm_min / 60.0) * slow;
-                self.motion_end_s = self.motion_end_s.max(self.now_s) + t;
+                let start = self.motion_end_s.max(self.now_s);
+                self.motion_end_s = start + t;
+                self.queue.retain(|m| m.3 > self.now_s);
+                self.queue
+                    .push((self.pos, target, start, self.motion_end_s));
                 self.pos = target;
                 (self.done(vec![]), 0.0)
             }
@@ -343,6 +400,15 @@ impl GcodeSim {
             // the acceleration is taken and remembered in the log only: the time of a move here does not use it
             "M204" if !self.klipper => (self.done(vec![]), 0.0),
             "SET_VELOCITY_LIMIT" if self.klipper => (self.done(vec![]), 0.0),
+            "M410" if !self.klipper => {
+                self.cut_moves();
+                (self.done(vec![]), 0.0)
+            }
+            "M112" => {
+                self.cut_moves();
+                self.killed = true;
+                (vec![self.error_text("Printer halted. kill() called!")], 0.0)
+            }
             "M114" => {
                 let o = self.faults.report_offset;
                 let p = self.pos;

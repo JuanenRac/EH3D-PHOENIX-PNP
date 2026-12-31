@@ -503,6 +503,7 @@ pub enum Text {
     GlobalStopFailed,
     GlobalStopUnsupported,
     PasteDraw,
+    BoardOriginX,
 }
 
 impl Text {
@@ -1108,4 +1109,5 @@ static TABLE: &[[&str; 8]] = &[
     ["The system refused the keyboard hook: Esc is read only while this window has the focus.", "El sistema rechazó el gancho de teclado: Esc solo se lee mientras esta ventana tiene el foco.", "Das System hat den Tastatur-Hook abgelehnt: Esc wird nur gelesen, solange dieses Fenster den Fokus hat.", "Le système a refusé le crochet clavier : Échap n'est lu que lorsque cette fenêtre a le focus.", "Il sistema ha rifiutato l'hook di tastiera: Esc viene letto solo mentre questa finestra ha il focus.", "システムがキーボードフックを拒否しました。Esc はこのウィンドウにフォーカスがあるときだけ読み取ります。", "系统拒绝了键盘钩子：只有此窗口有焦点时才读取 Esc。", "O sistema recusou o gancho de teclado: o Esc só é lido enquanto esta janela tem o foco."],
     ["This system cannot read Esc in the background: it works only while this window has the focus.", "Este sistema no puede leer Esc en segundo plano: solo funciona mientras esta ventana tiene el foco.", "Dieses System kann Esc im Hintergrund nicht lesen: Es wirkt nur, solange dieses Fenster den Fokus hat.", "Ce système ne peut pas lire Échap en arrière-plan : il ne marche que lorsque cette fenêtre a le focus.", "Questo sistema non può leggere Esc in secondo piano: funziona solo mentre questa finestra ha il focus.", "このシステムではバックグラウンドの Esc を読み取れません。このウィンドウにフォーカスがあるときだけ動作します。", "此系统无法在后台读取 Esc：仅在此窗口有焦点时有效。", "Este sistema não consegue ler o Esc em segundo plano: só funciona enquanto esta janela tem o foco."],
     ["Draw the openings", "Dibujar las aperturas", "Öffnungen zeichnen", "Dessiner les ouvertures", "Disegna le aperture", "開口部を描画", "绘制开口", "Desenhar as aberturas"],
+    ["Left edge of the board, X (mm)", "Borde izquierdo de la placa, X (mm)", "Linke Kante der Platine, X (mm)", "Bord gauche de la carte, X (mm)", "Bordo sinistro della scheda, X (mm)", "基板の左端 X (mm)", "电路板左边缘 X (mm)", "Margem esquerda da placa, X (mm)"],
 ];

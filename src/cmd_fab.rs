@@ -21,12 +21,15 @@ use eh3d_phoenix_pnp::catalog::Catalog;
 use eh3d_phoenix_pnp::config::MachineConfig;
 use eh3d_phoenix_pnp::cplconv::{self, Conversion, Dialect};
 use eh3d_phoenix_pnp::dfm;
+use eh3d_phoenix_pnp::error::{Code, PnpError};
 use eh3d_phoenix_pnp::fpsearch;
 use eh3d_phoenix_pnp::ipcname::{self, Density, IpcName, Shape};
 use eh3d_phoenix_pnp::jlcpcb::{self, DnpMode, Options};
-use eh3d_phoenix_pnp::parts::{parse_all, BottomRotation};
+use eh3d_phoenix_pnp::msg8::pick;
+use eh3d_phoenix_pnp::parts::{parse_all, BottomRotation, Side};
 use eh3d_phoenix_pnp::stencil;
 use eh3d_phoenix_pnp::tower;
+use std::path::Path;
 
 /// A pair `X,Y` from the text of an option.
 fn pair(text: &str, what: &str) -> Result<(f64, f64), String> {
@@ -381,8 +384,31 @@ pub fn dfm_check(mut args: Vec<String>) -> Result<(), String> {
     }
 }
 
+const MIRRORED: [&str; 8] = [
+    "the file of the bottom side is mirrored in X (x is now -x)",
+    "el fichero de la cara inferior va reflejado en X (x pasa a ser -x)",
+    "die Datei der Unterseite ist in X gespiegelt (aus x wird -x)",
+    "le fichier de la face inférieure est en miroir sur X (x devient -x)",
+    "il file del lato inferiore è specchiato in X (x diventa -x)",
+    "下面のファイルは X 方向に反転しています（x は -x になります）",
+    "底面文件已沿 X 方向镜像（x 变为 -x）",
+    "o ficheiro da face inferior está espelhado em X (x passa a -x)",
+];
+
+/// `out.csv` as `out_top.csv` or `out_bottom.csv`.
+fn side_path(out: &str, side: Side) -> String {
+    let word = if side == Side::Top { "top" } else { "bottom" };
+    let path = Path::new(out);
+    let stem = path.file_stem().unwrap_or_default().to_string_lossy();
+    let name = match path.extension() {
+        Some(e) => format!("{stem}_{word}.{}", e.to_string_lossy()),
+        None => format!("{stem}_{word}"),
+    };
+    path.with_file_name(name).to_string_lossy().into_owned()
+}
+
 /// `stencil-apertures FEATURES [--out F]`: the openings of the paste stencil for the pads of a table of features (reduced by the settings `stencil_*`, the thermal pads split into windows) and
-/// the warnings, in the language of `--lang`. `--out` writes the openings. The exit code is 1 when there is a warning.
+/// the warnings, in the language of `--lang`. `--out F.csv` writes the openings of each side that has pads in a file of its own, `F_top.csv` and `F_bottom.csv`, the bottom one mirrored in X. The exit code is 1 when there is a warning.
 pub fn stencil_apertures(mut args: Vec<String>) -> Result<(), String> {
     let (lang, cfg) = language_and_config(&mut args)?;
     let out = flag(&mut args, "--out")?;
@@ -392,10 +418,24 @@ pub fn stencil_apertures(mut args: Vec<String>) -> Result<(), String> {
         .ok_or("stencil-apertures needs a table of features")?;
     let features = dfm::parse_features(&read_text(path, cfg.max_file_bytes)?)
         .map_err(|e| e.localized(lang))?;
-    let made = stencil::make(&features, &stencil::Settings::from_config(&cfg));
+    let settings = stencil::Settings::from_config(&cfg);
+    let made = stencil::make(&features, &settings);
     print!("{}", made.text(lang));
     if let Some(o) = &out {
-        deliver(&made.csv(), Some(o), std::slice::from_ref(path), lang)?;
+        // a stencil is printed on one side of the board: one file for each side
+        let sides: Vec<(String, String)> = stencil::by_side(&features, &settings)
+            .into_iter()
+            .map(|(side, s)| (side_path(o, side), s.csv()))
+            .collect();
+        if let Some((there, _)) = sides.iter().find(|(p, _)| Path::new(p).exists()) {
+            return Err(PnpError::new(Code::ReportExists, there.as_str()).localized(lang));
+        }
+        for (p, csv) in &sides {
+            deliver(csv, Some(p), std::slice::from_ref(path), lang)?;
+        }
+        if sides.iter().any(|(p, _)| *p == side_path(o, Side::Bottom)) {
+            println!("{}", pick(lang, &MIRRORED));
+        }
     }
     match made.warnings.len() {
         0 => Ok(()),
