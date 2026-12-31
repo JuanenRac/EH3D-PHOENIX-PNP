@@ -671,6 +671,73 @@ fn klipper_is_not_sent_the_quick_stop_of_marlin() {
     assert_eq!(DriverProfile::default().emergency_stop, "M112");
 }
 
+fn klipper() -> DriverProfile {
+    DriverProfile::parse(&example("driver_klipper.cfg")).unwrap()
+}
+
+#[test]
+fn on_klipper_the_stop_button_shuts_klipper_down_as_the_emergency_does() {
+    let profile = klipper();
+    let mut s = homed(&profile);
+    s.order_after(4, Order::Stop);
+    let failure = s.move_to(&FAR, 12000.0).unwrap_err();
+    for word in ["M112", "restart Klipper"] {
+        assert!(failure.detail.contains(word), "{}", failure.detail);
+    }
+    assert!(failure.localized(Lang::Es).contains("reiniciar Klipper"));
+    assert!(failure.localized(Lang::Pt).contains("reinicie o Klipper"));
+    assert_eq!(s.link.sim.log[4..], ["M112"]);
+    assert_eq!(s.link.sim.queued_moves(), 0);
+    assert!(s.link.sim.needs_reset());
+
+    let mut s = homed(&profile);
+    s.order_after(4, Order::Emergency);
+    let failure = s.move_to(&FAR, 12000.0).unwrap_err();
+    assert!(
+        failure.detail.contains("restart Klipper"),
+        "{}",
+        failure.detail
+    );
+    assert_eq!(s.link.sim.log[4..], ["M112"]);
+}
+
+#[test]
+fn a_klipper_profile_with_a_stop_line_of_its_own_keeps_it() {
+    let text = example("driver_klipper.cfg").replace("quick_stop = none", "quick_stop = M400");
+    let profile = DriverProfile::parse(&text).unwrap();
+    let mut s = homed(&profile);
+    s.order_after(4, Order::Stop);
+    let failure = s.move_to(&FAR, 12000.0).unwrap_err();
+    assert!(failure.detail.contains("M400"), "{}", failure.detail);
+    assert_eq!(s.link.sim.log[4], "M400");
+    assert!(!s.link.sim.needs_reset());
+}
+
+#[test]
+fn driver_run_on_klipper_sends_m112_for_the_stop_order() {
+    let dir = temp("orders_klipper");
+    let board = top_board(&dir);
+    let log = dir.join("klipper.csv");
+    let out = run(&[
+        "driver-run",
+        &board,
+        "examples/feeders.csv",
+        "examples/driver_klipper.cfg",
+        "--packages",
+        "examples/packages.csv",
+        "--stop-after",
+        "5",
+        "--log-out",
+        &log.to_string_lossy(),
+    ]);
+    let said = text(&out.stdout) + &text(&out.stderr);
+    assert_eq!(out.status.code(), Some(1), "{said}");
+    assert!(said.contains("restart Klipper"), "{said}");
+    let log = std::fs::read_to_string(&log).unwrap();
+    assert!(log.contains("M112") && !log.contains("M410"), "{log}");
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
 #[test]
 fn driver_run_takes_the_stop_and_the_emergency_orders() {
     let dir = temp("orders");
