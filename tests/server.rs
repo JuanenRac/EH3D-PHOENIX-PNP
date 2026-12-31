@@ -64,6 +64,12 @@ fn board() -> Vec<Part> {
     parse(&std::fs::read_to_string(root().join("examples/board.pos")).unwrap()).unwrap()
 }
 
+fn top_of_board() -> Vec<Part> {
+    let mut parts = board();
+    parts.retain(|p| p.side == eh3d_phoenix_pnp::parts::Side::Top);
+    parts
+}
+
 fn feeders() -> Vec<eh3d_phoenix_pnp::feeding::FeederSpec> {
     feeders_from_csv(&std::fs::read_to_string(root().join("examples/feeders.csv")).unwrap())
         .unwrap()
@@ -668,6 +674,8 @@ fn server_send_against_the_server_in_memory_loads_the_feeders_and_places_every_p
     let o = run(&[
         "server-send",
         "examples/board.pos",
+        "--side",
+        "top",
         "examples/feeders.csv",
         "--sim",
         "--follow",
@@ -675,12 +683,14 @@ fn server_send_against_the_server_in_memory_loads_the_feeders_and_places_every_p
     assert!(o.status.success(), "{}", err(&o));
     let text = out(&o);
     assert!(text.contains("feeders: 4 slots loaded on sim-1"), "{text}");
-    assert!(text.contains("prepared: 7 placements on sim-1"), "{text}");
-    assert!(text.contains("done, 7 of 7 (100%)"), "{text}");
+    assert!(text.contains("prepared: 6 placements on sim-1"), "{text}");
+    assert!(text.contains("done, 6 of 6 (100%)"), "{text}");
     // without --start the job waits
     let o = run(&[
         "server-send",
         "examples/board.pos",
+        "--side",
+        "top",
         "examples/feeders.csv",
         "--sim",
     ]);
@@ -688,6 +698,8 @@ fn server_send_against_the_server_in_memory_loads_the_feeders_and_places_every_p
     let o = run(&[
         "server-send",
         "examples/board.pos",
+        "--side",
+        "top",
         "examples/feeders.csv",
         "--sim",
         "--start",
@@ -705,12 +717,21 @@ fn the_parts_that_no_feeder_holds_stop_server_send_unless_partial_is_said() {
     )
     .unwrap();
     let f = feeders.to_string_lossy().into_owned();
-    let o = run(&["server-send", "examples/board.pos", &f, "--sim"]);
-    assert_eq!(o.status.code(), Some(1));
-    assert!(err(&o).contains("4 parts have no feeder"), "{}", err(&o));
     let o = run(&[
         "server-send",
         "examples/board.pos",
+        &f,
+        "--sim",
+        "--side",
+        "top",
+    ]);
+    assert_eq!(o.status.code(), Some(1));
+    assert!(err(&o).contains("3 parts have no feeder"), "{}", err(&o));
+    let o = run(&[
+        "server-send",
+        "examples/board.pos",
+        "--side",
+        "top",
         &f,
         "--sim",
         "--partial",
@@ -718,7 +739,7 @@ fn the_parts_that_no_feeder_holds_stop_server_send_unless_partial_is_said() {
     ]);
     assert!(o.status.success(), "{}", err(&o));
     assert!(
-        out(&o).contains("left out, no feeder holds them: C1, C2, U1, D1"),
+        out(&o).contains("left out, no feeder holds them: C1, C2, U1"),
         "{}",
         out(&o)
     );
@@ -728,6 +749,8 @@ fn the_parts_that_no_feeder_holds_stop_server_send_unless_partial_is_said() {
     let o = run(&[
         "server-send",
         "examples/board.pos",
+        "--side",
+        "top",
         &none.to_string_lossy(),
         "--sim",
         "--partial",
@@ -748,6 +771,8 @@ fn the_options_of_server_send_are_checked() {
         let mut all = vec![
             "server-send",
             "examples/board.pos",
+            "--side",
+            "top",
             "examples/feeders.csv",
             "--sim",
         ];
@@ -764,6 +789,8 @@ fn the_options_of_server_send_are_checked() {
     let o = run(&[
         "server-send",
         "examples/board.pos",
+        "--side",
+        "top",
         "examples/feeders.csv",
         "--sim",
         "--offset",
@@ -785,13 +812,15 @@ fn the_commands_talk_to_a_server_with_the_token_and_never_print_it() {
     let o = run(&[
         "server-send",
         "examples/board.pos",
+        "--side",
+        "top",
         "examples/feeders.csv",
         "--follow",
         "--config",
         &cfg,
     ]);
     assert!(o.status.success(), "{} {}", out(&o), err(&o));
-    assert!(out(&o).contains("done, 7 of 7 (100%)"), "{}", out(&o));
+    assert!(out(&o).contains("done, 6 of 6 (100%)"), "{}", out(&o));
     let o2 = run(&["server-status", "--config", &cfg]);
     assert!(o2.status.success(), "{}", err(&o2));
     assert!(
@@ -852,6 +881,8 @@ fn server_request_writes_the_two_requests_that_server_send_would_make() {
     let o = run(&[
         "server-request",
         "examples/board.pos",
+        "--side",
+        "top",
         "examples/feeders.csv",
         "--out",
         &d,
@@ -860,7 +891,7 @@ fn server_request_writes_the_two_requests_that_server_send_would_make() {
     ]);
     assert!(o.status.success(), "{}", err(&o));
     assert!(
-        out(&o).contains("4 feeders and 7 placements written"),
+        out(&o).contains("4 feeders and 6 placements written"),
         "{}",
         out(&o)
     );
@@ -878,7 +909,9 @@ fn server_request_writes_the_two_requests_that_server_send_would_make() {
     assert_eq!(feeders, feeders_request(&rows, true));
     assert_eq!(
         place,
-        placements(&board(), &rows, (10.0, -5.5)).unwrap().request
+        placements(&top_of_board(), &rows, (10.0, -5.5))
+            .unwrap()
+            .request
     );
     // what is written is what a server in memory takes
     let mut r = sim();
@@ -891,6 +924,8 @@ fn server_request_writes_the_two_requests_that_server_send_would_make() {
     let again = run(&[
         "server-request",
         "examples/board.pos",
+        "--side",
+        "top",
         "examples/feeders.csv",
         "--out",
         &d,
@@ -905,6 +940,8 @@ fn server_request_wants_a_folder_and_leaves_out_parts_without_a_feeder_only_when
     let o = run(&[
         "server-request",
         "examples/board.pos",
+        "--side",
+        "top",
         "examples/feeders.csv",
     ]);
     assert!(err(&o).contains("needs --out DIR"), "{}", err(&o));
@@ -917,9 +954,17 @@ fn server_request_wants_a_folder_and_leaves_out_parts_without_a_feeder_only_when
     .unwrap();
     let f = feeders.to_string_lossy().into_owned();
     let d = dir.join("o").to_string_lossy().into_owned();
-    let o = run(&["server-request", "examples/board.pos", &f, "--out", &d]);
+    let o = run(&[
+        "server-request",
+        "examples/board.pos",
+        &f,
+        "--out",
+        &d,
+        "--side",
+        "top",
+    ]);
     assert_eq!(o.status.code(), Some(1));
-    assert!(err(&o).contains("4 parts have no feeder"), "{}", err(&o));
+    assert!(err(&o).contains("3 parts have no feeder"), "{}", err(&o));
     assert!(
         !Path::new(&d).exists(),
         "nothing is made when the request is refused"
@@ -927,6 +972,8 @@ fn server_request_wants_a_folder_and_leaves_out_parts_without_a_feeder_only_when
     let o = run(&[
         "server-request",
         "examples/board.pos",
+        "--side",
+        "top",
         &f,
         "--out",
         &d,
@@ -943,6 +990,8 @@ fn server_request_wants_a_folder_and_leaves_out_parts_without_a_feeder_only_when
         vec![
             "server-request",
             "examples/board.pos",
+            "--side",
+            "top",
             f.as_str(),
             "--out",
             d.as_str(),
@@ -1507,6 +1556,9 @@ fn the_commands_of_the_feeders_and_of_the_calibration_work_against_the_server_in
         "--sim",
         "--follow",
         "--dry-run",
+        "--load-feeders",
+        "--side",
+        "top",
     ]);
     assert!(o.status.success(), "{}", err(&o));
     assert!(
@@ -1514,7 +1566,7 @@ fn the_commands_of_the_feeders_and_of_the_calibration_work_against_the_server_in
         "{}",
         out(&o)
     );
-    assert!(out(&o).contains("done, 7 of 7 (100%)"), "{}", out(&o));
+    assert!(out(&o).contains("done, 6 of 6 (100%)"), "{}", out(&o));
 }
 
 #[test]
@@ -2419,6 +2471,8 @@ fn the_commands_authorise_a_job_with_the_hash_that_server_status_shows() {
         "server-send",
         "examples/board.pos",
         "examples/feeders.csv",
+        "--side",
+        "top",
         "--start",
     ]);
     assert_eq!(o.status.code(), Some(1), "{}", out(&o));
@@ -2435,6 +2489,8 @@ fn the_commands_authorise_a_job_with_the_hash_that_server_status_shows() {
         "examples/board.pos",
         "examples/feeders.csv",
         "--keep-feeders",
+        "--side",
+        "top",
     ]);
     assert!(o.status.success(), "{}", err(&o));
     let sent = after(&out(&o), "toolpath_sha256 (server): ");

@@ -388,9 +388,12 @@ impl Workspace {
                 if sets_language {
                     self.lang = cfg.language;
                 }
-                self.cfg = cfg;
-                self.refit();
-                self.reparse_parts()?;
+                // the parts are read with the new settings on a copy: when that fails, the window keeps the old settings, parts and plan together
+                let mut next = self.clone();
+                next.cfg = cfg;
+                next.refit();
+                next.reparse_parts()?;
+                *self = next;
             }
             FileKind::Packages => {
                 let mut table = Catalog::new();
@@ -634,27 +637,27 @@ impl Workspace {
         (lo <= hi).then_some(hi - lo)
     }
 
-    /// The options of the plan for `parts`: the bottom side needs a width, and the one of the parts is used when none was set.
-    pub fn planning_options(&self, parts: &[Part]) -> Options {
-        let mut options = self.options;
-        if options.side == Side::Bottom && options.board_width_mm.is_none() {
-            let (mut lo, mut hi) = (f64::MAX, f64::MIN);
-            for p in parts {
-                lo = lo.min(p.x);
-                hi = hi.max(p.x);
-            }
-            if lo <= hi {
-                options.origin_x_mm = lo;
-                options.board_width_mm = Some(hi - lo);
-            }
-        }
-        options
+    /// The options of the plan. The bottom side is mirrored about the middle of the board, so it needs the width the person gives: the extent of the parts is not the board.
+    pub fn planning_options(&self) -> Options {
+        self.options
     }
 
-    /// The plan, the picks and the checks. The bottom side needs a width; the one of the parts is used when none was set.
+    /// Where the board is, for the bottom side: its width (`None` or 0 = not given) and the X of its left edge.
+    pub fn set_board(&mut self, width_mm: Option<f64>, origin_x_mm: f64) {
+        self.options.board_width_mm = width_mm.filter(|w| *w > 0.0);
+        self.options.origin_x_mm = origin_x_mm;
+    }
+
+    /// The plan, the picks and the checks. The bottom side needs the width of the board.
     pub fn make_plan(&self) -> Result<Planned, PnpError> {
         let parts = self.active_parts();
-        let options = self.planning_options(&parts);
+        let options = self.planning_options();
+        if self.fit.is_some() && options.side == Side::Bottom {
+            return Err(PnpError::new(
+                Code::FiducialBad,
+                "the measured marks correct the top side only",
+            ));
+        }
         let picks = feeding::assign(&parts, &self.feeders, Some(options.side));
         let side_parts: Vec<Part> = parts
             .iter()
@@ -817,6 +820,11 @@ impl Workspace {
         self.packages_text = Some(self.catalog.packages_csv());
         self.edited = true;
         true
+    }
+
+    /// A table was changed in the window: saving writes it out.
+    pub fn mark_edited(&mut self) {
+        self.edited = true;
     }
 
     /// The tables as they are now, when they were changed in the window: the file names and their texts.

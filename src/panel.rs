@@ -595,6 +595,21 @@ pub fn grid_panel(spec: &Grid) -> Result<String, PnpError> {
             )));
         }
     }
+    // a pitch smaller than the board, as it lies turned, would put the boards on top of each other
+    if spec.board_width_mm > 0.0 && spec.board_height_mm > 0.0 {
+        let (s, c) = spec.rotation_deg.to_radians().sin_cos();
+        let (w, h) = (spec.board_width_mm, spec.board_height_mm);
+        for (what, pitch, size, many) in [
+            ("X", spec.pitch_x_mm, w * c.abs() + h * s.abs(), spec.cols),
+            ("Y", spec.pitch_y_mm, w * s.abs() + h * c.abs(), spec.rows),
+        ] {
+            if many > 1 && pitch < size - 1e-6 {
+                return Err(setting(format!(
+                    "the pitch along {what} ({pitch} mm) is smaller than the board ({size:.3} mm): the boards would overlap"
+                )));
+            }
+        }
+    }
     let names: Vec<String> = (1..=spec.cols * spec.rows)
         .map(|n| format!("P{n}"))
         .collect();

@@ -2650,6 +2650,32 @@
           }
         },
         {
+          "name": "careful.rs",
+          "desc": {
+            "en": "tests of what is never guessed before a board, queue or server gets work",
+            "es": "pruebas de lo que no se puede suponer ni dejar fuera antes de dar trabajo a una placa, una cola o un servidor",
+            "de": "Tests dessen, was nicht geraten oder ausgelassen werden darf, bevor eine Platine, Warteschlange oder ein Server Arbeit bekommt",
+            "fr": "tests de ce qui ne doit être ni deviné ni oublié avant de donner du travail à une carte, une file ou un serveur",
+            "it": "test di ciò che non va indovinato né tralasciato prima di dare lavoro a una scheda, una coda o un server",
+            "ja": "基板、キュー、サーバーに作業を渡す前に推測や漏れがあってはならないことのテスト",
+            "zh": "向电路板、队列或服务器交付任务之前不得猜测或遗漏事项的测试",
+            "pt": "testes do que não se pode adivinhar nem deixar de fora antes de dar trabalho a uma placa, fila ou servidor"
+          }
+        },
+        {
+          "name": "care_gui.rs",
+          "desc": {
+            "en": "tests of what the window must not guess, lose or keep showing as current",
+            "es": "pruebas de lo que la ventana no debe suponer, perder ni seguir mostrando como actual",
+            "de": "Tests dessen, was das Fenster nicht raten, verlieren oder weiter als aktuell zeigen darf",
+            "fr": "tests de ce que la fenêtre ne doit ni deviner, ni perdre, ni continuer d'afficher comme actuel",
+            "it": "test di ciò che la finestra non deve indovinare, perdere o continuare a mostrare come attuale",
+            "ja": "ウィンドウが推測したり失ったり最新として表示し続けたりしてはならないことのテスト",
+            "zh": "窗口不得猜测、丢失或继续当作最新显示事项的测试",
+            "pt": "testes do que a janela não deve adivinhar, perder nem continuar a mostrar como atual"
+          }
+        },
+        {
           "name": "changeover.rs",
           "desc": {
             "en": "tests of the changes between jobs: reels to change, put in, keep, the queue, the command",

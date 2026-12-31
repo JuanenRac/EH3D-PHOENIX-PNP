@@ -93,11 +93,15 @@ fn the_place_is_moved_and_turned_by_what_the_camera_sees() {
     let first = j.plan().plan.placements[0].clone();
     j.step().unwrap();
     assert_eq!(j.machine().holding(0), Some(first.reference.as_str()));
-    // the part is 0.2 mm to the right of the nozzle and 0.1 mm below it, turned 3 degrees: the head goes 0.2 to the left and 0.1 up of the place, and the nozzle turns 3 less
+    // the part is 0.2 mm to the right of the nozzle and 0.1 mm below it, turned 3 degrees: the nozzle turns to the place, 3 degrees less, the offset turns with it and the head goes
+    // the other way by the turned offset
     j.step().unwrap();
     let (x, y) = j.machine().position();
-    assert!(near(x, first.x - 0.2), "{x} {}", first.x);
-    assert!(near(y, first.y + 0.1), "{y} {}", first.y);
+    let turn = (first.nozzle_place_deg - first.nozzle_pick_deg - 3.0).to_radians();
+    let (s, c) = turn.sin_cos();
+    let (dx, dy) = (0.2 * c + 0.1 * s, 0.2 * s - 0.1 * c);
+    assert!(near(x, first.x - dx), "{x} {}", first.x);
+    assert!(near(y, first.y - dy), "{y} {}", first.y);
     let texts = texts(&j);
     let looked = "look 1 at nozzle 1: X 0.200 Y -0.100 mm, turned 3.000 degrees";
     assert!(texts.iter().any(|t| t == looked), "{texts:?}");

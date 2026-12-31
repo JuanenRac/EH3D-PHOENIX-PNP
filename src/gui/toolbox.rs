@@ -439,6 +439,8 @@ pub struct Toolbox {
     pub info: String,
     pub output: String,
     pub made_by: Option<Tool>,
+    /// The data of the window changed since the result was asked for.
+    pub stale: bool,
     /// What went wrong, in the language of the window; empty when nothing did.
     pub error: String,
     /// What was done last (written, applied), in the language of the window; empty when nothing was.
@@ -519,10 +521,34 @@ impl Toolbox {
             info: String::new(),
             output: String::new(),
             made_by: None,
+            stale: false,
             error: String::new(),
             notice: String::new(),
             cancel: Arc::default(),
         }
+    }
+
+    /// The data changed: a result that is on the screen is told as old and is no longer saved or applied.
+    pub fn mark_old(&mut self, lang: Lang) {
+        self.stale = true;
+        if self.made_by.take().is_none() {
+            return;
+        }
+        let said = crate::msg8::say(
+            lang,
+            &[
+                "OLD RESULT: the data changed since it was made; run the tool again",
+                "RESULTADO ANTIGUO: los datos cambiaron desde que se hizo; ejecute la herramienta otra vez",
+                "ALTES ERGEBNIS: die Daten haben sich seither geändert; das Werkzeug erneut ausführen",
+                "ANCIEN RÉSULTAT : les données ont changé depuis ; relancez l'outil",
+                "RISULTATO VECCHIO: i dati sono cambiati da allora; eseguire di nuovo lo strumento",
+                "古い結果です。データが変わりました。ツールをもう一度実行してください",
+                "结果已过时：数据已更改，请重新运行工具",
+                "RESULTADO ANTIGO: os dados mudaram desde então; execute a ferramenta outra vez",
+            ],
+            &[],
+        );
+        self.info = format!("{said}\n{}", self.info);
     }
 
     /// Takes the starting values of the forms from the configuration again (when a configuration was loaded).
@@ -613,6 +639,7 @@ impl Toolbox {
         self.info.clear();
         self.output.clear();
         self.made_by = None;
+        self.stale = false;
         self.error.clear();
         self.notice.clear();
     }
@@ -1228,7 +1255,7 @@ pub fn compare_text(ws: &Workspace, lang: Lang) -> Result<(String, String), Stri
         );
     }
     let planned = ws.make_plan().map_err(|e| failed(e, lang))?;
-    let options = ws.planning_options(&planned.parts);
+    let options = ws.planning_options();
     let found = compare::compare(
         &planned.parts,
         &ws.feeders,

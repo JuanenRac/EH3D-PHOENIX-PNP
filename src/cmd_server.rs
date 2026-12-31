@@ -13,10 +13,11 @@ use crate::cli_args::{finish, flag, num, switch};
 use crate::cmd_import::load_process;
 use crate::cmd_nodes::fail;
 use crate::commands::read_text;
+use eh3d_phoenix_pnp::catalog::Catalog;
 use eh3d_phoenix_pnp::config::MachineConfig;
 use eh3d_phoenix_pnp::error::{Code, Lang, PnpError};
-use eh3d_phoenix_pnp::feeding;
-use eh3d_phoenix_pnp::parts::parse_all;
+use eh3d_phoenix_pnp::feeding::{self, FeederSpec};
+use eh3d_phoenix_pnp::parts::{parse_all, Part, Side};
 use eh3d_phoenix_pnp::report;
 use eh3d_phoenix_pnp::server::{
     self, calibrate_request, dry_run, feeder_rows, feeders_request, placements, Calibrate, JobInfo,
@@ -85,15 +86,99 @@ fn print_progress(last: &mut Option<(String, u64)>, info: &JobInfo) {
     }
 }
 
-/// `server-send PARTS FEEDERS [--offset X,Y] [--keep-feeders] [--start] [--follow] [--timeout S] [--sim] [--partial] [--dry-run]`: puts the table of feeders on the machine of the server (unless
-/// `--keep-feeders`), prepares the placements as a job and, with `--start` or `--follow`, starts it; `--follow` reads the job until it is over. The parts that no feeder holds are told, and
-/// with no `--partial` they stop the command. `--dry-run` asks the server to go through the job without taking a part off a feeder. `--sim` does it all against a server in memory, to see what
-/// would be sent. The exit code is 1 when the job did not end `done`.
+/// The words that say which side of the board is up and where the board is.
+struct BoardWords {
+    side: Option<Side>,
+    width: Option<f64>,
+    origin_x: f64,
+    catalog: Option<Catalog>,
+}
+
+/// `[--side top|bottom] [--board-width MM] [--origin-x MM] [--packages F | --catalog F]`
+fn board_words(
+    args: &mut Vec<String>,
+    cfg: &MachineConfig,
+    lang: Lang,
+) -> Result<BoardWords, String> {
+    let side = match flag(args, "--side")?.as_deref() {
+        None => None,
+        Some("top") => Some(Side::Top),
+        Some("bottom") => Some(Side::Bottom),
+        Some(other) => return Err(format!("--side '{other}' is not top or bottom")),
+    };
+    let width = match flag(args, "--board-width")? {
+        Some(v) => Some(num(&v, "--board-width")?),
+        None => None,
+    };
+    let origin_x = match flag(args, "--origin-x")? {
+        Some(v) => num(&v, "--origin-x")?,
+        None => 0.0,
+    };
+    let mut catalog = None;
+    if let Some(p) = flag(args, "--packages")? {
+        catalog
+            .get_or_insert_with(Catalog::new)
+            .add_packages(&read_text(&p, cfg.max_file_bytes)?)
+            .map_err(|e| e.localized(lang))?;
+    }
+    if let Some(p) = flag(args, "--catalog")? {
+        catalog
+            .get_or_insert_with(Catalog::new)
+            .add_parts(&read_text(&p, cfg.max_file_bytes)?)
+            .map_err(|e| e.localized(lang))?;
+    }
+    Ok(BoardWords {
+        side,
+        width,
+        origin_x,
+        catalog,
+    })
+}
+
+/// The parts of the table as the job of the server places them.
+fn board_of(
+    words: &BoardWords,
+    parts_path: &str,
+    feeders: &[FeederSpec],
+    cfg: &MachineConfig,
+    lang: Lang,
+) -> Result<Vec<Part>, String> {
+    let parsed = parse_all(&read_text(parts_path, cfg.max_file_bytes)?, &cfg.profile)?;
+    if !parsed.dnp.is_empty() {
+        let names: Vec<&str> = parsed.dnp.iter().map(|p| p.reference.as_str()).collect();
+        println!("not to be mounted, left out: {}", names.join(", "));
+    }
+    let mut parts = parsed.parts;
+    cfg.rotation_table()
+        .map_err(|e| e.localized(lang))?
+        .apply(&mut parts);
+    let parts = server::board_parts(
+        &parts,
+        cfg,
+        words.catalog.as_ref(),
+        words.side,
+        words.width,
+        words.origin_x,
+    )?;
+    server::refuse_turned_feeders(&parts, feeders)?;
+    if let Some(w) = server::slot_warning(feeders) {
+        eprintln!("warning: {w}");
+    }
+    Ok(parts)
+}
+
+/// `server-send PARTS FEEDERS [--side top|bottom] [--board-width MM] [--origin-x MM] [--packages F | --catalog F] [--offset X,Y] [--keep-feeders] [--start] [--follow] [--timeout S] [--sim]
+/// [--partial] [--dry-run [--load-feeders]]`: puts the table of feeders on the machine of the server (unless `--keep-feeders`), prepares the placements of one side as a job and, with
+/// `--start` or `--follow`, starts it; `--follow` reads the job until it is over. The parts that no feeder holds are told, and with no `--partial` they stop the command. `--dry-run` asks
+/// the server to go through the job without taking a part off a feeder, and leaves the table of feeders of the server as it is unless `--load-feeders` is said. `--sim` does it all against
+/// a server in memory, to see what would be sent. The exit code is 1 when the job did not end `done`.
 pub fn server_send(mut args: Vec<String>) -> Result<(), String> {
     let (lang, cfg) = language_and_config(&mut args)?;
     let sim = switch(&mut args, "--sim");
     let dry = switch(&mut args, "--dry-run");
-    let keep = switch(&mut args, "--keep-feeders");
+    let load_in_dry = switch(&mut args, "--load-feeders");
+    let keep = switch(&mut args, "--keep-feeders") || (dry && !load_in_dry);
+    let words = board_words(&mut args, &cfg, lang)?;
     let follow = switch(&mut args, "--follow");
     let start = switch(&mut args, "--start") || follow;
     let partial = switch(&mut args, "--partial");
@@ -122,14 +207,14 @@ pub fn server_send(mut args: Vec<String>) -> Result<(), String> {
         _ => return Err("server-send needs a table of parts and a table of feeders".into()),
     };
     let t = target(&cfg, sim)?;
-    let parsed = parse_all(&read_text(&parts_path, cfg.max_file_bytes)?, &cfg.profile)?;
     let feeders = feeding::from_csv_with(
         &read_text(&feeders_path, cfg.max_file_bytes)?,
         cfg.tray_fill,
     )
     .map_err(|e| e.localized(cfg.language))?;
+    let parts = board_of(&words, &parts_path, &feeders, &cfg, lang)?;
     let rows = feeder_rows(&feeders)?;
-    let mut made = placements(&parsed.parts, &rows, offset)?;
+    let mut made = placements(&parts, &rows, offset)?;
     if dry {
         made.request = dry_run(made.request);
     }
@@ -160,6 +245,8 @@ pub fn server_send(mut args: Vec<String>) -> Result<(), String> {
             ));
         }
         println!("feeders: {} slots loaded on {}", rows.len(), t.machine);
+    } else if dry {
+        println!("dry run: the table of feeders of the server is left as it is");
     }
     let name = std::path::Path::new(&parts_path)
         .file_stem()
@@ -218,17 +305,18 @@ pub fn server_request(mut args: Vec<String>) -> Result<(), String> {
         }
         None => (0.0, 0.0),
     };
+    let words = board_words(&mut args, &cfg, lang)?;
     let dir = flag(&mut args, "--out")?.ok_or("server-request needs --out DIR")?;
     finish(&args, 2)?;
     let [parts_path, feeders_path] = args.as_slice() else {
         return Err("server-request needs a table of parts and a table of feeders".into());
     };
-    let parsed = parse_all(&read_text(parts_path, cfg.max_file_bytes)?, &cfg.profile)?;
     let feeders =
         feeding::from_csv_with(&read_text(feeders_path, cfg.max_file_bytes)?, cfg.tray_fill)
             .map_err(|e| e.localized(lang))?;
+    let parts = board_of(&words, parts_path, &feeders, &cfg, lang)?;
     let rows = feeder_rows(&feeders)?;
-    let made = placements(&parsed.parts, &rows, offset)?;
+    let made = placements(&parts, &rows, offset)?;
     if !made.unmatched.is_empty() && !partial {
         return Err(format!(
             "{} parts have no feeder that holds their value and package ({}); use --partial to leave them out",

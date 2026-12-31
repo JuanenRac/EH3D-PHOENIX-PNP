@@ -24,11 +24,11 @@ GPL-3.0-or-later - see LICENSE
 
 ---
 
-**Honesty check - what actually runs today:** a Rust library and a command line program (`phoenix-pnp`) with 2364 tests that run on a computer: reads the position file of a board, gives each part its feeder (with priorities, trays and strips), reads the settings of the machine from a file, plans the order of the placements for a head with up to six nozzles (ranks, nozzle tips, angle limits, time of the moves, panels), writes a load sheet and, on a simulated machine, carries the plan out step by step with injected failures. It also has a window (built with `--features gui`) whose logic is tested without a screen; the drawing itself is not covered by tests, and although the program takes pictures of its own window (`--shot`), no person has reviewed the drawing on a screen. It does not drive any machine: it has not been tried on a machine and it has not been checked against a collection of real files.
+**Honesty check - what actually runs today:** a Rust library and a command line program (`phoenix-pnp`) with 2394 tests that run on a computer: reads the position file of a board, gives each part its feeder (with priorities, trays and strips), reads the settings of the machine from a file, plans the order of the placements for a head with up to six nozzles (ranks, nozzle tips, angle limits, time of the moves, panels), writes a load sheet and, on a simulated machine, carries the plan out step by step with injected failures. It also has a window (built with `--features gui`) whose logic is tested without a screen; the drawing itself is not covered by tests, and although the program takes pictures of its own window (`--shot`), no person has reviewed the drawing on a screen. It can send orders to a server and to nodes, but it has not been tried on a machine and it has not been checked against a collection of real files.
 
 ---
 
-> **Safety and security status:** this program does not control any machine and is not a safety system. What it produces must be checked by a person before anything is run on a machine; nothing here has run on real hardware.
+> **Safety and security status:** this program is not a safety system. Its machine and camera are simulated, but it can send real orders to a server and to the nodes of a machine, and that has never been tried on real hardware. What it produces or sends must be checked by a person before anything is run on a machine.
 
 
 ## 📋 At a glance
@@ -37,7 +37,7 @@ GPL-3.0-or-later - see LICENSE
 |---|---|
 | Version | `0.2.9` |
 | Maturity | Scaffolding |
-| Tests | 2364 |
+| Tests | 2394 |
 | Stack | Rust |
 | On real hardware | Not tried: nothing here has run on a machine |
 
@@ -53,7 +53,7 @@ Each line is one part of this repository and the light says how far it is today.
 |---|---|---|
 | Core | 🟡 | reads the position file of a board, gives each part its feeder (priority, tray, strip), plans the order of the placements for a head with up to six nozzles with ranks, nozzle tips, angle limits and the time of the moves, plans panels and writes the load sheet; tested on a computer with normal and damaged input, not with a collection of real files. |
 | Command line | 🟡 | `phoenix-pnp` runs the same functions as the library (`parts`, `check`, `plan`, `schedule`, `preflight`, `simulate`, `loadsheet`, `config-check`, `check-bottom`, `tables-check`, `recipe-check`, `import-centroid`, `vision-test`) and prints the result; every error comes back as a message with its `PHOENIX-PNP-NNN` code and a non-zero exit code. |
-| Tests | 🟡 | 2364 tests pass (`cargo test`), with normal cases, edge cases, damaged input and small generated cases. |
+| Tests | 🟡 | 2394 tests pass (`cargo test`), with normal cases, edge cases, damaged input and small generated cases. |
 | Machine configuration | 🟡 | a `key = value` file with a version, a validator that names the line, and the safety limits (travel of Z, limits of X and Y, retries, nozzle angles); the values have not been compared with a real machine. |
 | Simulator and job | 🟡 | a virtual clock, failures injected by chance (with a seed) or at a chosen place, retries, the policies alert and defer, feeders that switch off after repeated faults, pause, step by step, and a saved state to resume from; it only simulates, nothing has driven a machine. |
 | Security | 🟡 | Plain safe Rust (`forbid(unsafe_code)`): nothing panics on the files it is given and a bad value is an error with its reason; no independent review. |
@@ -315,13 +315,13 @@ phoenix-pnp reel-runway PARTS FEEDERS [--boards N] [--out F]  how many whole boa
 phoenix-pnp nozzle-compare PARTS FEEDERS [--max N] [--out F]  the board planned with one to six nozzles on the head: batches, tips, travel, seconds, what each nozzle saves (exits with 1 if no plan can be made)
 phoenix-pnp simulate-hotspots PARTS FEEDERS [--runs N] [--seed S] [--out F]  the feeders that give trouble over many simulated runs: failed picks, switched off, put aside (exits with 1 if one does)
 phoenix-pnp queue-changeover QUEUE [--out F]  what to change on the feeders between the jobs of a queue: reels to change, to put in, that may stay (exits with 1 if a reel is to be changed)
-phoenix-pnp server-send PARTS FEEDERS [--start] [--follow] [--dry-run] [--sim]  with mode = server, sends the feeders and the placements to the EH3D server as jobs; --follow reads the job (exits with 1 if it did not end done)
+phoenix-pnp server-send PARTS FEEDERS [--side top|bottom] [--board-width MM] [--start] [--follow] [--dry-run [--load-feeders]] [--sim]  with mode = server, sends the feeders and the placements to the EH3D server as jobs; --follow reads the job (exits with 1 if it did not end done)
 phoenix-pnp server-status [JOB]  the machine of the server (its state and the feeders it holds) or how a job goes, its hash and whether it is authorised
 phoenix-pnp server-job ID --authorize HASH|--start [--hash HASH]|--pause|--resume|--cancel  authorises a job with the hash of the server, or tells it what to do, and says how it stands
 phoenix-pnp server-feeders [list | set SLOT PART COUNT | clear SLOT]  the feeders the machine of the server holds, or one slot declared, refilled or emptied at once (exits with 1 if a feeder holds no parts)
 phoenix-pnp server-process [list] | push PROCESS | pull ID --out F  the processes of boards the server keeps, so that several programs see the same phases
 phoenix-pnp server-calibrate feeder|nozzle|camera TARGET [--offset X,Y]  a calibration job on the machine of the server, started and followed (exits with 1 if it did not end done)
-phoenix-pnp server-request PARTS FEEDERS --out DIR  writes the two requests that server-send would make (feeders.json, place.json) for other programs
+phoenix-pnp server-request PARTS FEEDERS --out DIR [--side top|bottom] [--board-width MM]  writes the two requests that server-send would make (feeders.json, place.json) for other programs
 phoenix-pnp camera-shots LONG_MM SHORT_MM [--vision F]  the pictures that see a part bigger than the camera (exits with 1 over shot_max)
 phoenix-pnp camera-selftest [--points N] [--noise PX] [--seed S] [--tol MM]  a made-up camera, looked at by chance, fitted as camera-calibrate does: how far the fit is from the truth (exits with 1 over MM)
 phoenix-pnp machine-template [NAME] [--out F]  the starting points for the settings of a machine (desktop-1, desktop-2, dual-head, production-4, simulation, server, full), printed or written
@@ -502,7 +502,7 @@ The last line opens the window; so does `phoenix-pnp` with no command when it wa
 
 ## 🧪 Testing
 
-The suite has 2364 tests (`cargo test`, run on Windows and Linux in the CI). They check the normal cases, the edge cases and damaged input: empty files, garbage and cut files never panic. Small generated cases (from a fixed seed, so they give the same numbers on every run) check that the plan does not depend on the order of the files, that a walk is never made longer, that a job saved and resumed anywhere ends as the one that never stopped, and that lengths and angles convert back and forth. The CI also runs `cargo fmt --check`, `cargo clippy` with warnings as errors and `python -I tools/ci_validate.py`.
+The suite has 2394 tests (`cargo test`, run on Windows and Linux in the CI). They check the normal cases, the edge cases and damaged input: empty files, garbage and cut files never panic. Small generated cases (from a fixed seed, so they give the same numbers on every run) check that the plan does not depend on the order of the files, that a walk is never made longer, that a job saved and resumed anywhere ends as the one that never stopped, and that lengths and angles convert back and forth. The CI also runs `cargo fmt --check`, `cargo clippy` with warnings as errors and `python -I tools/ci_validate.py`.
 
 ## 🏗️ Build & Release
 
@@ -722,6 +722,8 @@ EH3D-PHOENIX-PNP/
 │   ├── calibrate.rs                             tests of the calibrations: the fits, the files, the lines of the configuration, the G-code
 │   ├── calibsim.rs                              tests of the camera calibration on a made-up camera: fit, mirror, noise, the command
 │   ├── camera.rs                                tests of the camera model, the cameras of the heads and the camera of the simulator
+│   ├── careful.rs                               tests of what is never guessed before a board, queue or server gets work
+│   ├── care_gui.rs                              tests of what the window must not guess, lose or keep showing as current
 │   ├── changeover.rs                            tests of the changes between jobs: reels to change, put in, keep, the queue, the command
 │   ├── cli_all.rs                               tests that every command answers an error line, never a panic, and the help names them all
 │   ├── cmdpanel.rs                              tests of the command panels: the arguments, the run, the time limit and the cut output

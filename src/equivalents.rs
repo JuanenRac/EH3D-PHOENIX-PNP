@@ -27,7 +27,7 @@ pub struct Groups {
 fn key(value: &str, package: &str) -> String {
     format!(
         "{}|{}",
-        value.trim().to_ascii_lowercase(),
+        crate::parts::value_key(value),
         package.trim().to_ascii_lowercase()
     )
 }

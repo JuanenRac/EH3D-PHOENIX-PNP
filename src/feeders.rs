@@ -25,7 +25,7 @@ impl Feeder {
     pub fn key(&self) -> String {
         format!(
             "{}|{}",
-            self.value.trim().to_ascii_lowercase(),
+            crate::parts::value_key(&self.value),
             self.package.trim().to_ascii_lowercase()
         )
     }

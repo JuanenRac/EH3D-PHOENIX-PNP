@@ -579,7 +579,7 @@ fn the_parts_put_aside_come_in_the_csv_with_their_reason() {
         "--report-csv",
         &csv,
     ]);
-    assert!(o.status.success(), "{}", err(&o));
+    assert_eq!(o.status.code(), Some(1), "{}", err(&o));
     let text = std::fs::read_to_string(&csv).unwrap();
     let lines: Vec<&str> = text.lines().collect();
     assert!(lines.contains(&"total,placed,0,,,,,,"), "{text}");

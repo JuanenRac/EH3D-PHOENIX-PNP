@@ -907,7 +907,7 @@ impl PnpApp {
                 );
             }
             ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                ui.label(RichText::new(tr(Text::StatusSimulator, lang)).color(col(pal.dim)));
+                ui.label(RichText::new(self.status_machine_words()).color(col(pal.dim)));
                 ui.label(RichText::new("mm").color(col(pal.dim)));
             });
         });
@@ -2726,7 +2726,8 @@ impl PnpApp {
                         ui.label(tr(Text::ColRot, lang));
                         ui.add(
                             egui::DragValue::new(&mut spec.tape_rotation)
-                                .range(0.0..=359.0)
+                                .range(0.0..=360.0)
+                                .clamp_existing_to_range(false)
                                 .speed(1.0),
                         );
                     }
@@ -2746,7 +2747,11 @@ impl PnpApp {
                         ui.label(tr(Text::ColPitchY, lang));
                         ui.add(egui::DragValue::new(pitch_y).speed(0.1).max_decimals(3));
                         ui.label(tr(Text::ColRot, lang));
-                        ui.add(egui::DragValue::new(rotation).range(0.0..=359.0));
+                        ui.add(
+                            egui::DragValue::new(rotation)
+                                .range(0.0..=360.0)
+                                .clamp_existing_to_range(false),
+                        );
                         ui.label(tr(Text::ColFill, lang));
                         let fills = [
                             (TrayFill::Rows, Text::FillRows),
@@ -2769,7 +2774,11 @@ impl PnpApp {
                         ui.label(tr(Text::ColPitch, lang));
                         ui.add(egui::DragValue::new(pitch).speed(0.1).max_decimals(3));
                         ui.label(tr(Text::ColRot, lang));
-                        ui.add(egui::DragValue::new(rotation).range(0.0..=359.0));
+                        ui.add(
+                            egui::DragValue::new(rotation)
+                                .range(0.0..=360.0)
+                                .clamp_existing_to_range(false),
+                        );
                     }
                 }
                 if ui.button(tr(Text::DeleteRow, lang)).clicked() {
@@ -3185,6 +3194,28 @@ impl PnpApp {
         });
     }
 
+    /// What the status bar says about the machine: the window simulates, but with a server in the settings its server tools act on the machine of the server.
+    fn status_machine_words(&self) -> String {
+        let lang = self.s.lang();
+        if self.s.ws.cfg.mode != crate::server::Mode::Server {
+            return tr(Text::StatusSimulator, lang).to_string();
+        }
+        crate::msg8::say(
+            lang,
+            &[
+                "The window simulates; its server tools act on the machine of the server",
+                "La ventana simula; sus herramientas de servidor actúan sobre la máquina del servidor",
+                "Das Fenster simuliert; seine Server-Werkzeuge wirken auf die Maschine des Servers",
+                "La fenêtre simule ; ses outils serveur agissent sur la machine du serveur",
+                "La finestra simula; i suoi strumenti server agiscono sulla macchina del server",
+                "このウィンドウはシミュレーションです。サーバーツールはサーバーの装置を操作します",
+                "本窗口为模拟；其服务器工具操作服务器上的机器",
+                "A janela simula; as ferramentas de servidor atuam na máquina do servidor",
+            ],
+            &[],
+        )
+    }
+
     fn machine_tab(&mut self, ui: &mut egui::Ui) {
         let pal = self.s.ui.theme.palette();
         let lang = self.s.lang();
@@ -3192,6 +3223,9 @@ impl PnpApp {
         let mut speed = self.s.ws.cfg.x_speed_mm_s;
         let mut order = self.s.ws.cfg.order;
         let mut side = self.s.ws.options.side;
+        let mut width = self.s.ws.options.board_width_mm.unwrap_or(0.0);
+        let mut origin_x = self.s.ws.options.origin_x_mm;
+        let mut board_changed = false;
         let mut rate = self.s.session.rate();
         let (mut machine_changed, mut order_changed, mut side_changed, mut rate_changed) =
             (false, false, false, false);
@@ -3215,6 +3249,18 @@ impl PnpApp {
                             .changed();
                     });
                 ui.end_row();
+                if side == Side::Bottom {
+                    ui.label(tr(Text::BoardWidth, lang));
+                    board_changed |= ui
+                        .add(egui::DragValue::new(&mut width).range(0.0..=10_000.0))
+                        .changed();
+                    ui.end_row();
+                    ui.label("origin_x_mm");
+                    board_changed |= ui
+                        .add(egui::DragValue::new(&mut origin_x).range(-10_000.0..=10_000.0))
+                        .changed();
+                    ui.end_row();
+                }
                 ui.label(tr(Text::Nozzles, lang));
                 machine_changed |= ui
                     .add(egui::DragValue::new(&mut nozzles).range(1..=6))
@@ -3250,6 +3296,9 @@ impl PnpApp {
             });
         if side_changed {
             self.s.set_side(side);
+        }
+        if board_changed {
+            self.s.set_board(Some(width), origin_x);
         }
         if machine_changed {
             self.s.set_machine(nozzles, speed);

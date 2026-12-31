@@ -192,6 +192,65 @@ pub fn queue_dir(queue_path: &str) -> std::path::PathBuf {
     std::path::absolute(parent).unwrap_or_else(|_| parent.to_path_buf())
 }
 
+/// What one board of an entry asks of its table of feeders, and what that table holds of those kinds. A kind that no feeder holds is not listed: the plan itself refuses it. A panel is not
+/// counted (`None`), as in `from_queue`.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct BoardNeed {
+    /// The table of feeders, as a path.
+    pub feeders: String,
+    /// For each kind: how many one board takes and how many the feeders that are switched on hold.
+    pub kinds: BTreeMap<String, (u64, u64)>,
+}
+
+pub fn board_need(
+    e: &crate::queue::Entry,
+    dir: &std::path::Path,
+    cfg: &crate::config::MachineConfig,
+    lang: crate::error::Lang,
+    read: &dyn Fn(&str, u64) -> Result<String, String>,
+) -> Result<Option<BoardNeed>, String> {
+    use crate::parts::{parse_all, Side};
+    use crate::queue::{self, Kind};
+    if e.kind == Kind::Panel {
+        return Ok(None);
+    }
+    let l = |err: crate::error::PnpError| err.localized(lang);
+    let own = if e.config.trim().is_empty() {
+        cfg.clone()
+    } else {
+        let p = queue::resolve(&e.config, dir);
+        let text = read(&p, crate::config::MAX_CONFIG_BYTES as u64)?;
+        crate::config::MachineConfig::parse(&text).map_err(l)?
+    };
+    let source = queue::resolve(&e.source, dir);
+    let mut parts = parse_all(&read(&source, own.max_file_bytes)?, &own.profile)?.parts;
+    crate::marks::take_fiducial_parts(&mut parts, &own.fiducial_words, &own.fiducial_refs);
+    let side = if e.side.trim().eq_ignore_ascii_case("bottom") {
+        Side::Bottom
+    } else {
+        Side::Top
+    };
+    let feeders_path = queue::resolve(&e.feeders, dir);
+    let feeders =
+        crate::feeding::from_csv_with(&read(&feeders_path, own.max_file_bytes)?, own.tray_fill)
+            .map_err(l)?;
+    let mut held: BTreeMap<String, u64> = BTreeMap::new();
+    for f in feeders.iter().filter(|f| f.enabled) {
+        *held.entry(f.base.key()).or_insert(0) += u64::from(f.base.count);
+    }
+    let mut kinds: BTreeMap<String, (u64, u64)> = BTreeMap::new();
+    for p in parts.iter().filter(|p| p.side == side) {
+        let key = p.key();
+        if let Some(&have) = held.get(&key) {
+            kinds.entry(key).or_insert((0, have)).0 += 1;
+        }
+    }
+    Ok(Some(BoardNeed {
+        feeders: feeders_path,
+        kinds,
+    }))
+}
+
 /// Whether the feeders hold enough parts for all the jobs of the queue file `path` that are still to be made, one after the other, and the job in which each reel that falls short runs
 /// out. Jobs that share a table of feeders share its reels; a panel is not counted (the report says so). `read` reads a text file of at most the given bytes (it is the command's reader
 /// or the window's). This is what `queue-stock` and the Queue stock tool of the window both run.
@@ -237,16 +296,14 @@ pub fn from_queue(
         } else {
             Side::Top
         };
+        let mut parts = parsed.parts;
+        crate::marks::take_fiducial_parts(&mut parts, &own.fiducial_words, &own.fiducial_refs);
         groups
             .entry(queue::resolve(&e.feeders, &dir))
             .or_default()
             .push(JobNeed {
                 name: e.name.clone(),
-                parts: parsed
-                    .parts
-                    .into_iter()
-                    .filter(|p| p.side == side)
-                    .collect(),
+                parts: parts.into_iter().filter(|p| p.side == side).collect(),
                 boards,
             });
     }

@@ -174,7 +174,7 @@ fn a_chip_package_of_the_table_is_named_by_the_convention_from_its_size() {
             .unwrap()
             .name()
             .unwrap(),
-        "CAPC1005X35L"
+        "CAPC1005X55L"
     );
     assert_eq!(
         from_package("LED-1206", Density::Most).unwrap().family,

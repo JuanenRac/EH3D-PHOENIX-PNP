@@ -235,7 +235,12 @@ fn the_command_says_which_parts_are_left_for_a_person_and_never_writes_over_a_fi
         "--state",
         p(&state),
     ]);
-    assert!(o.status.success(), "{}", String::from_utf8_lossy(&o.stderr));
+    assert_eq!(
+        o.status.code(),
+        Some(1),
+        "{}",
+        String::from_utf8_lossy(&o.stderr)
+    );
     let base = [
         "aside-sheet",
         "examples/board.pos",

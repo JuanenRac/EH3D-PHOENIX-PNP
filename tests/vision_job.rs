@@ -484,7 +484,7 @@ fn simulate_measures_pictures_with_the_vision_settings_of_a_file() {
         "--vision",
         &narrow.to_string_lossy(),
     ]);
-    assert!(o.status.success(), "{}", err(&o));
+    assert_eq!(o.status.code(), Some(1), "{}", err(&o));
     let text = out(&o);
     assert!(
         text.lines()

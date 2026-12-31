@@ -16,7 +16,9 @@ use crate::config::MAX_CONFIG_BYTES;
 use crate::error::{Code, Lang, PnpError};
 use crate::parts::{parse_all, Part};
 use crate::preflight::has_errors;
-use crate::server::{self, calibrate_request, dry_run, feeder_rows, placements, Calibrate};
+use crate::server::{
+    self, board_parts, calibrate_request, dry_run, feeder_rows, placements, Calibrate,
+};
 use crate::{
     asidesheet, asmexport, asmimport, boardstats, bommerge, changeover, configdiff, deplete,
     exchange, feeding, hotspots, job, jobdiff, journal, nozzles, nozzlez, panelfids, partsdiff,
@@ -280,7 +282,7 @@ pub fn feeder_slots_text(
         return Err("(load a table of parts and a table of feeders)".to_string());
     }
     let parts = ws.active_parts();
-    let options = ws.planning_options(&parts);
+    let options = ws.planning_options();
     let found = slots::optimize(
         &parts,
         &feeding::to_csv(&ws.feeders),
@@ -347,7 +349,7 @@ pub fn nozzle_compare_text(
         return Err("(load a table of parts and a table of feeders)".to_string());
     }
     let planned = ws.make_plan().map_err(|e| e.localized(lang))?;
-    let options = ws.planning_options(&planned.parts);
+    let options = ws.planning_options();
     let rows = nozzles::compare(
         &planned.parts,
         &ws.feeders,
@@ -453,27 +455,33 @@ pub fn server_machine_run(
         }
     };
     let mut said = String::new();
+    // the changes of single slots, told only when the script does not reach its end (the table shows them when it does)
+    let mut changed = String::new();
     let mut table = None;
-    for (n, raw) in script.lines().enumerate() {
-        let line = raw.trim();
-        if line.is_empty() || line.starts_with('#') {
-            continue;
-        }
-        let at = |why: String| format!("line {}: {why}", n + 1);
-        if stopped() {
-            return Err(at(tr(Text::CmdStopped, lang).to_string()));
-        }
-        let words: Vec<&str> = line.split_whitespace().collect();
-        match words.as_slice() {
+    // what was done is told also when a later line fails or is stopped: the server has already carried it out
+    let mut run = || -> Result<(), String> {
+        for (n, raw) in script.lines().enumerate() {
+            let line = raw.trim();
+            if line.is_empty() || line.starts_with('#') {
+                continue;
+            }
+            let at = |why: String| format!("line {}: {why}", n + 1);
+            if stopped() {
+                return Err(at(tr(Text::CmdStopped, lang).to_string()));
+            }
+            let words: Vec<&str> = line.split_whitespace().collect();
+            match words.as_slice() {
             ["list"] => table = Some(r.feeders_table().map_err(at)?),
             ["set", slot, part, count] => {
                 let slot = script_number(slot, "the slot", u64::from(u32::MAX)).map_err(at)? as u32;
                 let count = script_number(count, "the count", u64::MAX).map_err(at)?;
                 table = Some(r.set_feeder(slot, part, count).map_err(at)?);
+                changed.push_str(&format!("line {}: {line}\n", n + 1));
             }
             ["clear", slot] => {
                 let slot = script_number(slot, "the slot", u64::from(u32::MAX)).map_err(at)? as u32;
                 table = Some(r.clear_feeder(slot).map_err(at)?);
+                changed.push_str(&format!("line {}: {line}\n", n + 1));
             }
             ["calibrate", what, target] | ["calibrate", what, target, _] => {
                 let what = Calibrate::parse(what)
@@ -525,7 +533,18 @@ pub fn server_machine_run(
                     return Err(at("(load a table of parts and a table of feeders)".to_string()));
                 }
                 let rows = feeder_rows(&ws.feeders).map_err(at)?;
-                let made = placements(&ws.parts, &rows, (0.0, 0.0)).map_err(at)?;
+                // the side and the board of the window, without the parts a fix left out
+                let parts = board_parts(
+                    &ws.active_parts(),
+                    &ws.cfg,
+                    Some(&ws.catalog),
+                    Some(ws.options.side),
+                    ws.options.board_width_mm,
+                    ws.options.origin_x_mm,
+                )
+                .map_err(at)?;
+                server::refuse_turned_feeders(&parts, &ws.feeders).map_err(at)?;
+                let made = placements(&parts, &rows, (0.0, 0.0)).map_err(at)?;
                 if !made.unmatched.is_empty() {
                     return Err(at(format!(
                         "{} parts have no feeder that holds their value and package ({})",
@@ -556,6 +575,12 @@ pub fn server_machine_run(
                 ))
             }
         }
+        }
+        Ok(())
+    };
+    let done = run();
+    if let Err(why) = done {
+        return Err(format!("{changed}{said}{why}"));
     }
     let table = match table {
         Some(t) => t,

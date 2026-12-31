@@ -6,8 +6,9 @@
 //! Feeders with more than a tape at a fixed place: a priority, a tray of cells or a strip with a pitch, and a way to switch one off. The table of feeders is the same CSV as before with
 //! more optional columns, and the choice of the feeder for a part does not depend on the order in which the parts or the feeders are listed.
 
-use crate::error::{Code, PnpError};
+use crate::error::{Code, Lang, PnpError};
 use crate::feeders::Feeder;
+use crate::msg8::say;
 use crate::parts::{csv_field, detect_delimiter, read_records_numbered, Part, Side};
 use crate::parts::{decimal_points, length_with};
 use crate::units::rotate_xy;
@@ -117,6 +118,42 @@ impl TrayFill {
             }
         }
     }
+}
+
+/// The warning for the trays and strips whose `rotation` is not 0, or `None` when there is none. For them the column turns the way the parts are counted only: the parts are
+/// taken as lying at 0 degrees, so a tray or a strip that was set down turned places its parts turned.
+pub fn turned_warning<'a>(
+    specs: impl IntoIterator<Item = &'a FeederSpec>,
+    lang: Lang,
+) -> Option<String> {
+    let ids: Vec<&str> = specs
+        .into_iter()
+        .filter(|f| {
+            matches!(
+                f.kind,
+                FeederKind::Strip { rotation, .. } | FeederKind::Tray { rotation, .. }
+                    if rotation != 0.0
+            )
+        })
+        .map(|f| f.base.id.as_str())
+        .collect();
+    if ids.is_empty() {
+        return None;
+    }
+    Some(say(
+        lang,
+        &[
+            "warning: the rotation of a tray or a strip does not turn its parts, they are placed as if they lay at 0 degrees: check {ids}",
+            "aviso: el giro de una bandeja o una tira no gira sus piezas, se colocan como si estuvieran a 0 grados: comprueba {ids}",
+            "Warnung: die Drehung eines Trays oder Streifens dreht seine Teile nicht, sie werden wie bei 0 Grad platziert: prüfe {ids}",
+            "attention : la rotation d'un plateau ou d'une bande coupée ne tourne pas ses composants, ils sont posés comme à 0 degré : vérifiez {ids}",
+            "avviso: la rotazione di un vassoio o di una striscia non ruota i componenti, vengono posati come a 0 gradi: controlla {ids}",
+            "警告: トレイやストリップの回転は部品を回しません。部品は 0 度として実装されます。確認してください: {ids}",
+            "警告：托盘或料条的旋转不会转动元件，元件按 0 度贴装：请检查 {ids}",
+            "aviso: a rotação de um tabuleiro ou de uma tira não roda os componentes, são colocados como se estivessem a 0 graus: verifique {ids}",
+        ],
+        &[("ids", ids.join(", "))],
+    ))
 }
 
 #[derive(Debug, Clone, PartialEq)]

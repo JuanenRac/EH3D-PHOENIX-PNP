@@ -269,6 +269,16 @@ pub fn common(args: &mut Vec<String>) -> Result<Common, String> {
         }
         None => None,
     };
+    // marks measured on the turned board are already mirrored: mirroring the plan again would put every part on the wrong side of the board
+    if fiducials.is_some() && opts.side == Side::Bottom {
+        return Err(crate::cmd_nodes::not_passed(
+            PnpError::new(
+                Code::FiducialBad,
+                "the measured marks of a panel are read for the top side only",
+            )
+            .localized(lang),
+        ));
+    }
     Ok(Common {
         local,
         cfg,
@@ -468,6 +478,9 @@ fn prepare(mut args: Vec<String>, extra: usize) -> Result<Prepared, String> {
     }
     seen.move_picks(&mut feeders)?;
     let picks = feeding::assign(&parts, &feeders, Some(c.opts.side));
+    if let Some(warning) = feeding::turned_warning(feeders.iter().filter(|f| f.enabled), lang) {
+        eprintln!("{warning}");
+    }
     if c.panel.is_none() {
         inputs.push(args[0].clone());
     }
@@ -1472,6 +1485,13 @@ pub fn simulate(mut args: Vec<String>) -> Result<(), String> {
     }
     for (r, why) in job.deferred() {
         println!("put aside: {r}: {why}");
+    }
+    // a board with parts left to a person is not a finished board: the code of exit says so, and the queue does not count it
+    let aside = job.deferred().len();
+    if aside > 0 {
+        return crate::cmd_nodes::fail(format!(
+            "{aside} parts were put aside and are not on the board"
+        ));
     }
     Ok(())
 }

@@ -26,12 +26,30 @@ pub struct Part {
     pub side: Side,
 }
 
+/// A value as it is compared: without regard to case, but for an `M` or `m` right after a figure, which is the prefix mega or milli (`1M` is not `1m`). `meg` says mega in any case.
+pub fn value_key(value: &str) -> String {
+    let chars: Vec<char> = value.trim().chars().collect();
+    let mut out = String::with_capacity(chars.len());
+    for (i, &c) in chars.iter().enumerate() {
+        let after_figure = i > 0 && chars[i - 1].is_ascii_digit();
+        let meg = chars.len() > i + 2
+            && chars[i + 1].eq_ignore_ascii_case(&'e')
+            && chars[i + 2].eq_ignore_ascii_case(&'g');
+        if c == 'M' && after_figure && !meg {
+            out.push(c);
+        } else {
+            out.push(c.to_ascii_lowercase());
+        }
+    }
+    out
+}
+
 impl Part {
-    /// What a feeder holds: the value and the package, without regard to case.
+    /// What a feeder holds: the value (see `value_key`) and the package, without regard to case.
     pub fn key(&self) -> String {
         format!(
             "{}|{}",
-            self.value.trim().to_ascii_lowercase(),
+            value_key(&self.value),
             self.package.trim().to_ascii_lowercase()
         )
     }

@@ -886,6 +886,14 @@ impl Job {
 
     /// Takes the pause away and clears the error of a job that was stopped, so that the step that failed is tried again.
     pub fn resume(&mut self) {
+        // going on after the stop at the limit of faults is the person having looked at the feeder: its faults are not counted again
+        if let Some(failure) = self.failure() {
+            if failure.error.code == Code::FeederFaultWindow {
+                if let Some(&f) = self.index.get(&failure.feeder) {
+                    self.windows[f].clear();
+                }
+            }
+        }
         self.paused = false;
         self.error = None;
     }
@@ -1288,7 +1296,9 @@ impl Job {
             }
         }
         self.machine.set_extra_fail(SimOp::Pick, 0.0);
-        if let Some(faults) = self.record(f, !picked) {
+        // a pick that went well never stops the job here: the part is on the nozzle and the job has to carry it on
+        let limit = self.record(f, !picked);
+        if let Some(faults) = limit.filter(|_| !picked) {
             return Err(self.window_error(f, faults));
         }
         if picked {
@@ -1487,7 +1497,12 @@ impl Job {
         // the camera found the part off the nozzle by this much: the head goes to the place less that, and the nozzle turns less that
         let correction = self.corrections[nozzle];
         let mut target = match correction {
-            Some(c) => (pl.x - c.dx_mm, pl.y - c.dy_mm),
+            Some(c) => {
+                // the offset was seen with the nozzle at the angle of the pick: it turns with the nozzle on the way to the place
+                let turn = pl.nozzle_place_deg - pl.nozzle_pick_deg - c.rotation_deg;
+                let (dx, dy) = crate::units::rotate_xy(c.dx_mm, c.dy_mm, turn);
+                (pl.x - dx, pl.y - dy)
+            }
             None => (pl.x, pl.y),
         };
         // the offset learned for the package, when there is one: the machine puts the parts of that package off by it, so the head goes the other way

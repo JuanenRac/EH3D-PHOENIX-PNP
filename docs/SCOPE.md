@@ -1,6 +1,6 @@
 # EH3D-PHOENIX-PNP: scope
 
-Status: **simulator**. EH3D-PHOENIX-PNP is a library, a command line and a window for the assembly of boards by pick and place. Everything it does with a machine is a simulation: a simulated machine, a simulated camera and a simulated G-code controller. It has not placed a part, no port has been opened by it and no real camera has been read. This page says what it is for, what it will not do and where it sits among the other programs of the suite.
+Status: **simulator**. EH3D-PHOENIX-PNP is a library, a command line and a window for the assembly of boards by pick and place. Its machine, camera and G-code controller are simulated. It can also send real orders to the EH3D server and to the nodes of the feeders and of the head; none of that has been tried on hardware. It has not placed a part, no port has been opened by it and no real camera has been read. This page says what it is for, what it will not do and where it sits among the other programs of the suite.
 
 ## Purpose
 

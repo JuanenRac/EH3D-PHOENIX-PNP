@@ -138,6 +138,7 @@ pub fn apply(ws: &mut Workspace, fix: &Fix) -> bool {
             ws.remember();
             let f = &mut ws.feeders[at];
             f.base.count = f.base.count.saturating_add(*missing);
+            ws.mark_edited();
             true
         }
     }

@@ -749,6 +749,55 @@ fn stopped_word(lang: Lang) -> String {
     .to_string()
 }
 
+/// Sends a stop that no node has taken yet, a few times more. `send` is a question to the node, which carries the stop first.
+fn insist_on_stop(stop: &StopHandle, mut send: impl FnMut()) {
+    for _ in 0..5 {
+        if !stop.is_requested() {
+            break;
+        }
+        std::thread::sleep(std::time::Duration::from_millis(200));
+        send();
+    }
+}
+
+/// What became of the stop that was asked for: whether every node that was asked took it.
+fn stop_report(lang: Lang, stops: &[&StopHandle]) -> String {
+    let arrived = stops
+        .iter()
+        .filter(|s| s.asked() > 0)
+        .all(|s| s.delivered() > 0 && !s.is_requested());
+    let said = if arrived {
+        pick(
+            lang,
+            &[
+                "the node confirmed the stop",
+                "el nodo confirmó la parada",
+                "der Knoten hat den Stopp bestätigt",
+                "le nœud a confirmé l'arrêt",
+                "il nodo ha confermato l'arresto",
+                "ノードが停止を確認しました",
+                "节点已确认停止",
+                "o nó confirmou a paragem",
+            ],
+        )
+    } else {
+        pick(
+            lang,
+            &[
+                "THE STOP DID NOT ARRIVE: use the physical stop",
+                "LA PARADA NO LLEGÓ: use la parada física",
+                "DER STOPP IST NICHT ANGEKOMMEN: den physischen Stopp benutzen",
+                "L'ARRÊT N'EST PAS ARRIVÉ : utilisez l'arrêt physique",
+                "L'ARRESTO NON È ARRIVATO: usare l'arresto fisico",
+                "停止は届きませんでした：物理的な停止装置を使ってください",
+                "停止指令未送达：请使用实体急停",
+                "A PARAGEM NÃO CHEGOU: use a paragem física",
+            ],
+        )
+    };
+    format!("{} - {said}", stopped_word(lang))
+}
+
 fn yes_no_word(lang: Lang, yes: bool) -> &'static str {
     if yes {
         pick(lang, &["yes", "sí", "ja", "oui", "sì", "はい", "是", "sim"])
@@ -923,6 +972,9 @@ pub fn node_order(mut args: Vec<String>) -> Result<(), String> {
             let done = feeders.advance(slot, count).map_err(text);
             // a stop that nothing has carried yet goes out now
             let _ = feeders.refresh();
+            insist_on_stop(&stop, || {
+                let _ = feeders.refresh();
+            });
             done
         }
         NodeOrder::Pick(_) | NodeOrder::Place(_) | NodeOrder::Z(..) => {
@@ -937,11 +989,18 @@ pub fn node_order(mut args: Vec<String>) -> Result<(), String> {
             }
             .map_err(text);
             let _ = head.refresh();
+            insist_on_stop(&stop, || {
+                let _ = head.refresh();
+            });
             done
         }
     };
     if stop.asked() > 0 {
-        return fail(stopped_word(lang));
+        let report = stop_report(lang, &[&stop]);
+        return fail(match &done {
+            Err(why) => format!("{why} - {report}"),
+            Ok(()) => report,
+        });
     }
     match done {
         Ok(()) => {
@@ -1115,6 +1174,15 @@ pub fn node_job(mut args: Vec<String>) -> Result<(), String> {
     // a stop that nothing has carried yet goes out now
     let _ = head.refresh();
     let _ = feeders.refresh();
+    insist_on_stop(&head_stop, || {
+        let _ = head.refresh();
+    });
+    insist_on_stop(&feed_stop, || {
+        let _ = feeders.refresh();
+    });
+    if head_stop.asked() > 0 || feed_stop.asked() > 0 {
+        println!("{}", stop_report(lang, &[&head_stop, &feed_stop]));
+    }
     if failed.is_none() && head_stop.asked() > 0 {
         failed = orders
             .last()

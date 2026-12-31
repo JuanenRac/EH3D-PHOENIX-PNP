@@ -45,13 +45,27 @@ const CHIPS: [(&str, f64, f64, f64); 10] = [
     ("2512", 6.3, 3.2, 0.6),
 ];
 
+/// The usual greatest height of the chip capacitors, by code: they are much taller than the resistors of the same code. The real height depends on the part: measure it.
+const CAPACITOR_HEIGHTS: [(&str, f64); 10] = [
+    ("01005", 0.22),
+    ("0201", 0.33),
+    ("0402", 0.55),
+    ("0603", 0.9),
+    ("0805", 1.35),
+    ("1206", 1.8),
+    ("1210", 2.7),
+    ("1812", 2.7),
+    ("2010", 2.7),
+    ("2512", 2.7),
+];
+
 /// The small outlines: the name, the body and the height.
 const SMALL: [(&str, f64, f64, f64); 11] = [
     ("SOT-23", 2.9, 1.3, 1.1),
     ("SOT-23-3", 2.9, 1.3, 1.1),
     ("SOT-23-5", 2.9, 1.6, 1.1),
     ("SOT-23-6", 2.9, 1.6, 1.1),
-    ("SOT-223", 6.5, 3.5, 1.6),
+    ("SOT-223", 6.5, 3.5, 1.8),
     ("SOT-89", 4.5, 2.5, 1.5),
     ("SOT-323", 2.0, 1.25, 0.95),
     ("SC-70", 2.0, 1.25, 0.95),
@@ -179,7 +193,10 @@ pub fn generate(name: &str) -> Result<PackageSpec, PnpError> {
         let letters = letters.trim_end_matches('-');
         if letters.chars().all(|c| c.is_ascii_alphabetic()) && letters.len() <= 4 {
             if let Some((_, l, s, h)) = CHIPS.iter().find(|c| c.0 == code) {
-                return Ok(spec(written, *l, *s, *h));
+                let tall = (letters == "C")
+                    .then(|| CAPACITOR_HEIGHTS.iter().find(|c| c.0 == code))
+                    .flatten();
+                return Ok(spec(written, *l, *s, tall.map_or(*h, |t| t.1)));
             }
         }
     }
@@ -228,12 +245,13 @@ pub fn generate(name: &str) -> Result<PackageSpec, PnpError> {
         [kind @ ("QFP" | "LQFP" | "TQFP"), n] => {
             let n = pins(n, written)?;
             let side = lookup(&QFP_SIDE, n, written, kind)?;
-            Ok(spec(written, side, side, if *kind == "TQFP" { 1.0 } else { 1.4 }))
+            // the height over the board: the body and the stand-off of the leads
+            Ok(spec(written, side, side, if *kind == "TQFP" { 1.2 } else { 1.6 }))
         }
         [kind @ ("QFP" | "LQFP" | "TQFP"), n, body] => {
             pins(n, written)?;
             let (l, s) = body_of(body, written)?;
-            Ok(spec(written, l, s, if *kind == "TQFP" { 1.0 } else { 1.4 }))
+            Ok(spec(written, l, s, if *kind == "TQFP" { 1.2 } else { 1.6 }))
         }
         _ => Err(bad(format!(
             "'{written}' is not a package that is known (chips by EIA code, SOT, SOD, SOIC, TSSOP, QFN, DFN and QFP): write its row by hand"

@@ -559,6 +559,34 @@ fn leg(
     )
 }
 
+/// Where a part goes in the frame of the machine and how it is turned. The bottom side is mirrored about the middle of the board. `package_turn_deg` is the correction of the rotation
+/// for the package (`rotation`), already added to the angle of the part: it is a turn of the part as the machine sees it, so on the mirrored side it is added after the mirror.
+pub fn machine_place(
+    part: &Part,
+    side: Side,
+    board_width_mm: Option<f64>,
+    origin_x_mm: f64,
+    package_turn_deg: f64,
+) -> ((f64, f64), f64) {
+    match (side, board_width_mm) {
+        (Side::Bottom, Some(w)) => (
+            (2.0 * origin_x_mm + w - part.x, part.y),
+            (180.0 - part.rotation + 2.0 * package_turn_deg).rem_euclid(360.0),
+        ),
+        _ => ((part.x, part.y), part.rotation),
+    }
+}
+
+/// How far the place of a part moves with `component_origin = pads_center`, for a part turned `rot_deg` in the machine; (0, 0) with `cad_origin`. `rot_deg` is the final angle on
+/// either side, so the offset of the table is used with the same sign on both.
+pub fn origin_shift(cfg: &MachineConfig, dx_mm: f64, dy_mm: f64, rot_deg: f64) -> (f64, f64) {
+    if cfg.component_origin == ComponentOrigin::PadsCenter {
+        rotate_xy(dx_mm, dy_mm, rot_deg)
+    } else {
+        (0.0, 0.0)
+    }
+}
+
 /// Plans the parts that have a feeder (see `feeding::assign`) for one side of the board. The heights of a bent board and the stroke of a drag feeder are followed when the configuration
 /// asks for them (`plan_height_map`, `plan_drag_positions`); by default the board is flat and a strip moves one pitch at each pick.
 pub fn plan_advanced(
@@ -647,6 +675,7 @@ pub fn plan_advanced_with(
         AxisMotion::new(cfg.y_speed_mm_s, cfg.y_accel_mm_s2, cfg.y_jerk_mm_s3)?,
     );
     let defaults = cfg.part_defaults();
+    let turns = cfg.rotation_table()?;
     // the tip of every kind of part when the configuration has rules for the tips (none: the tips of the catalog and the defaults)
     let tip_of = crate::tips::resolve(parts, picks, opts.side, catalog, cfg);
     // a drag feeder brings its pockets in turn to the place of the feeder; without the setting a strip moves one pitch at each pick
@@ -691,24 +720,16 @@ pub fn plan_advanced_with(
         if p.side != opts.side {
             continue;
         }
-        let (x, rot) = match (opts.side, opts.board_width_mm) {
-            (Side::Bottom, Some(w)) => (
-                2.0 * opts.origin_x_mm + w - p.x,
-                (180.0 - p.rotation).rem_euclid(360.0),
-            ),
-            _ => (p.x, p.rotation),
-        };
+        let (place, rot) = machine_place(
+            p,
+            opts.side,
+            opts.board_width_mm,
+            opts.origin_x_mm,
+            turns.offset_for(&p.package),
+        );
         let props = catalog.resolve(p, &defaults);
-        let mut at = (x, p.y);
-        if cfg.component_origin == ComponentOrigin::PadsCenter {
-            let dx = if opts.side == Side::Bottom {
-                -props.origin_dx_mm
-            } else {
-                props.origin_dx_mm
-            };
-            let (ox, oy) = rotate_xy(dx, props.origin_dy_mm, rot);
-            at = (at.0 + ox, at.1 + oy);
-        }
+        let (ox, oy) = origin_shift(cfg, props.origin_dx_mm, props.origin_dy_mm, rot);
+        let at = (place.0 + ox, place.1 + oy);
         // nothing is guessed outside the measured area: a place that is not in the grid refuses the plan
         let dz = match height_base {
             Some((grid, base)) => {

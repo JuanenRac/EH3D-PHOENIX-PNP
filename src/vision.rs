@@ -1240,8 +1240,8 @@ pub fn measure_joined(cfg: &VisionConfig, tiles: &[Tile]) -> Result<Joined, PnpE
     })
 }
 
-/// Measures the part in a picture with the steps of the settings. The mistakes are `PHOENIX-PNP-037` (no spot of the size of the part), `038` (the one spot has an area out of the range) and
-/// `039` (more than one spot could be the part).
+/// Measures the part in a picture with the steps of the settings. The mistakes are `PHOENIX-PNP-037` (no spot of the size of the part), `038` (the one spot has an area out of the range, or
+/// is cut by the edge of the picture) and `039` (more than one spot could be the part).
 pub fn measure_image(cfg: &VisionConfig, img: &Image) -> Result<Reading, PnpError> {
     let (w, h) = (img.width, img.height);
     let (part, level) = binarize(cfg, img)?;
@@ -1283,6 +1283,17 @@ pub fn measure_image(cfg: &VisionConfig, img: &Image) -> Result<Reading, PnpErro
                 "the spot has {area} pixels, the part can have {} to {}",
                 cfg.min_area_px, cfg.max_area_px
             ),
+        ));
+    }
+    // a part cut by the edge is only partly seen: its middle and its angle would be those of the piece that is in the picture
+    let cut = label
+        .iter()
+        .enumerate()
+        .any(|(i, &l)| l == id && (i % w == 0 || i % w == w - 1 || i / w == 0 || i / w == h - 1));
+    if cut {
+        return Err(PnpError::new(
+            Code::VisionAreaOutOfRange,
+            "the part reaches the edge of the picture: it is only partly seen",
         ));
     }
     reading_of(cfg, &label, id, area, w, h, level)

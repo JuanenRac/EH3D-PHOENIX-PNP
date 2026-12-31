@@ -217,7 +217,9 @@ fn simulate_shows_a_part_that_is_put_aside() {
         "--config",
         &cfg,
     ]);
-    assert!(o.status.success(), "{}", err(&o));
+    // parts put aside: the board is not finished
+    assert_eq!(o.status.code(), Some(1), "{}", err(&o));
+    assert!(err(&o).contains("6 parts were put aside"), "{}", err(&o));
     let text = out(&o);
     assert!(text.contains("placed 0 of 6, 6 put aside"), "{text}");
     assert!(text.contains("put aside: "), "{text}");
@@ -510,7 +512,11 @@ fn a_fiducial_fit_that_misses_too_much_is_refused_unless_the_configuration_allow
     assert!(err(&o).contains("the limit is 0.5 mm"), "{}", err(&o));
     assert!(!std::path::Path::new(&plan).exists());
     let config = path(&dir, "machine.cfg");
-    std::fs::write(&config, "fiducial_max_residual_mm = 1.5\n").unwrap();
+    std::fs::write(
+        &config,
+        "fiducial_max_residual_mm = 1.5\nfiducial_check = warn\n",
+    )
+    .unwrap();
     let mut with_config = args.to_vec();
     with_config.extend(["--config", config.as_str()]);
     let o = run(&with_config);
@@ -524,7 +530,7 @@ fn a_fiducial_fit_that_misses_too_much_is_refused_unless_the_configuration_allow
     // forcing a similarity on four marks leaves 2 mm on the mark that is off (by hand: the turn is -0.01, the scale 1.01) and nothing on the opposite one
     std::fs::write(
         &config,
-        "fiducial_max_residual_mm = 2.5\nfiducial_mode = similarity\n",
+        "fiducial_max_residual_mm = 2.5\nfiducial_mode = similarity\nfiducial_check = warn\n",
     )
     .unwrap();
     let o = run(&with_config);
@@ -686,7 +692,7 @@ fn simulate_lists_the_failures_by_package_and_by_feeder_and_the_parts_per_hour()
         "--report",
         &report,
     ]);
-    assert!(o.status.success(), "{}", err(&o));
+    assert_eq!(o.status.code(), Some(1), "{}", err(&o));
     let text = out(&o);
     // the top side has R1 R2 R3 (R_0603), C1 C2 (C_0603) and U1 (QFN-32): only the three resistors are placed
     assert!(text.contains("placed 3 of 6, 3 put aside"), "{text}");
