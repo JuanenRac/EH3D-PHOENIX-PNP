@@ -508,7 +508,7 @@ pub enum Text {
 
 impl Text {
     /// How many words there are (the last variant, plus one).
-    pub const COUNT: usize = Text::PasteDraw as usize + 1;
+    pub const COUNT: usize = Text::BoardOriginX as usize + 1;
 }
 
 /// The name of a language in that language.
