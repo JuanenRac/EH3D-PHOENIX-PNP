@@ -45,6 +45,10 @@ pub struct JobPlan {
     pub plan: Plan,
     /// The references of the parts that are marks of the board and are not placed.
     pub marks: Vec<String>,
+    /// The references of the parts that the table says are not to be mounted.
+    pub dnp: Vec<String>,
+    /// The warning for turned trays and strips of the job, if any.
+    pub turned: Option<String>,
     /// What the marks next to the parts moved, when the job was given them.
     pub local: Option<Refined>,
 }
@@ -748,7 +752,10 @@ pub fn plan_job_seen(
     seen: &Seen,
 ) -> Result<JobPlan, String> {
     let catalog = tables.catalog;
-    let mut board = parts::parse(parts_text)?;
+    // the columns and the rules of the settings, as the other planners read the table
+    let parsed = parts::parse_all(parts_text, &cfg.profile)?;
+    let dnp: Vec<String> = parsed.dnp.into_iter().map(|p| p.reference).collect();
+    let mut board = parsed.parts;
     let taken = marks::take_fiducial_parts(&mut board, &cfg.fiducial_words, &cfg.fiducial_refs);
     let refined = match local {
         Some(input) => {
@@ -784,6 +791,7 @@ pub fn plan_job_seen(
     seen.move_picks(&mut specs)?;
     let feeders: Vec<Feeder> = specs.iter().map(|f| f.base.clone()).collect();
     let assigned = assign_side(&board, &feeders, Some(options.side));
+    let turned = feeding::turned_warning(&specs, lang);
     if let Some(spec) = assigned
         .assignments
         .iter()
@@ -823,7 +831,25 @@ pub fn plan_job_seen(
         ..Settings::default()
     };
     let mut planned = plan(&board, &feeders, &assigned, &settings)?;
+    // the same final place as the plan of `schedule`: the turn of the package on the mirrored side and the origin of the parts
+    let turns = cfg.rotation_table().map_err(|e| e.localized(lang))?;
+    let defaults = cfg.part_defaults();
     for p in &mut planned.placements {
+        if let Some(part) = board.iter().find(|q| q.reference == p.reference) {
+            if options.side == Side::Bottom {
+                p.rotation = (p.rotation + 2.0 * turns.offset_for(&part.package)).rem_euclid(360.0);
+                p.nozzle_place_deg = p.rotation;
+            }
+            let props = catalog.resolve(part, &defaults);
+            let (ox, oy) = crate::planner::origin_shift(
+                cfg,
+                props.origin_dx_mm,
+                props.origin_dy_mm,
+                p.rotation,
+            );
+            p.x += ox;
+            p.y += oy;
+        }
         if let Some(spec) = specs.iter().find(|f| f.base.id == p.feeder) {
             p.nozzle_pick_deg = spec.tape_rotation;
         }
@@ -920,6 +946,8 @@ pub fn plan_job_seen(
     Ok(JobPlan {
         plan: planned,
         marks: taken.into_iter().map(|p| p.reference).collect(),
+        dnp,
+        turned,
         local: refined,
     })
 }

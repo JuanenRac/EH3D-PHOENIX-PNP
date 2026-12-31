@@ -19,28 +19,30 @@ fn size(name: &str) -> (f64, f64, f64, f64) {
 
 #[test]
 fn the_chips_have_the_bodies_of_their_codes_whatever_the_letters_and_the_separator() {
-    for (code, long, short, height) in [
-        ("01005", 0.4, 0.2, 0.13),
-        ("0201", 0.6, 0.3, 0.23),
-        ("0402", 1.0, 0.5, 0.35),
-        ("0603", 1.6, 0.8, 0.5),
-        ("0805", 2.0, 1.25, 0.5),
-        ("1206", 3.2, 1.6, 0.55),
-        ("1210", 3.2, 2.5, 0.55),
-        ("1812", 4.5, 3.2, 0.6),
-        ("2010", 5.0, 2.5, 0.6),
-        ("2512", 6.3, 3.2, 0.6),
+    // the last column is the height of a capacitor of the code, taller than the other chips
+    for (code, long, short, height, capacitor) in [
+        ("01005", 0.4, 0.2, 0.13, 0.22),
+        ("0201", 0.6, 0.3, 0.23, 0.33),
+        ("0402", 1.0, 0.5, 0.35, 0.55),
+        ("0603", 1.6, 0.8, 0.5, 0.9),
+        ("0805", 2.0, 1.25, 0.5, 1.35),
+        ("1206", 3.2, 1.6, 0.55, 1.8),
+        ("1210", 3.2, 2.5, 0.55, 2.7),
+        ("1812", 4.5, 3.2, 0.6, 2.7),
+        ("2010", 5.0, 2.5, 0.6, 2.7),
+        ("2512", 6.3, 3.2, 0.6, 2.7),
     ] {
         for name in [
             code.to_string(),
             format!("R{code}"),
-            format!("c_{code}"),
             format!("LED-{code}"),
             format!("FB_{code}"),
         ] {
             let (l, s, h, _) = size(&name);
             assert_eq!((l, s, h), (long, short, height), "{name}");
         }
+        let (l, s, h, _) = size(&format!("c_{code}"));
+        assert_eq!((l, s, h), (long, short, capacitor), "c_{code}");
     }
     // the name is kept as it was written
     assert_eq!(generate(" r_0603 ").unwrap().name, "r_0603");
@@ -58,7 +60,7 @@ fn the_small_outlines_the_soic_and_the_tssop_have_their_bodies() {
         ("sot-23-3", 2.9, 1.3, 1.1),
         ("SOT_23_5", 2.9, 1.6, 1.1),
         ("SOT-23-6", 2.9, 1.6, 1.1),
-        ("SOT-223", 6.5, 3.5, 1.6),
+        ("SOT-223", 6.5, 3.5, 1.8),
         ("SOT-89", 4.5, 2.5, 1.5),
         ("SOT-323", 2.0, 1.25, 0.95),
         ("SC-70", 2.0, 1.25, 0.95),
@@ -106,10 +108,10 @@ fn the_square_packages_take_the_body_of_their_pins_or_the_one_in_the_name() {
         ("qfn_48", 7.0, 0.9),
         ("VQFN-64", 9.0, 0.9),
         ("DFN-20", 4.0, 0.9),
-        ("LQFP-48", 7.0, 1.4),
-        ("QFP-64", 10.0, 1.4),
-        ("TQFP-100", 14.0, 1.0),
-        ("LQFP-144", 20.0, 1.4),
+        ("LQFP-48", 7.0, 1.6),
+        ("QFP-64", 10.0, 1.6),
+        ("TQFP-100", 14.0, 1.2),
+        ("LQFP-144", 20.0, 1.6),
     ] {
         let (l, s, h, _) = size(name);
         assert_eq!((l, s, h), (side, side, height), "{name}");
@@ -118,7 +120,7 @@ fn the_square_packages_take_the_body_of_their_pins_or_the_one_in_the_name() {
     assert_eq!(size("QFN-32-4x5"), (5.0, 4.0, 0.9, 12.0));
     assert_eq!(size("DFN-8-3x3").0, 3.0);
     assert_eq!(size("QFN-24-4.5X3.2").0, 4.5);
-    assert_eq!(size("TQFP-44-10x10").2, 1.0);
+    assert_eq!(size("TQFP-44-10x10").2, 1.2);
     // a number of pins the table does not have, a body that is not one, pins that are not a number
     assert!(generate("QFN-33").unwrap_err().detail.contains("32-5x5"));
     for bad in [

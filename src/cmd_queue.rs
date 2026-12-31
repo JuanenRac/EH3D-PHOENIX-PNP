@@ -16,6 +16,7 @@ use crate::commands::{plan_identity, simulate};
 use eh3d_phoenix_pnp::config::{MachineConfig, MAX_CONFIG_BYTES};
 use eh3d_phoenix_pnp::error::PnpError;
 use eh3d_phoenix_pnp::queue::{self, Entry, Kind, Queue, State};
+use eh3d_phoenix_pnp::queuestock;
 use std::path::Path;
 
 /// The most bytes of a queue file.
@@ -90,6 +91,14 @@ pub fn queue_add(mut args: Vec<String>) -> Result<(), String> {
         None => 1,
     };
     let panel = switch(&mut args, "--panel");
+    let width = match flag(&mut args, "--board-width")? {
+        Some(v) => Some(num(&v, "--board-width")?),
+        None => None,
+    };
+    let origin_x = match flag(&mut args, "--origin-x")? {
+        Some(v) => num(&v, "--origin-x")?,
+        None => 0.0,
+    };
     let held = held_to(&mut args)?;
     let relative_switch = switch(&mut args, "--relative");
     let (lang, _) = language_and_config(&mut args)?;
@@ -124,6 +133,16 @@ pub fn queue_add(mut args: Vec<String>) -> Result<(), String> {
         entry.catalog = existing(c, "the catalog")?;
     }
     entry.side = side.unwrap_or_default();
+    if let Some(w) = width {
+        if !(w.is_finite() && w > 0.0 && origin_x.is_finite()) {
+            return Err("--board-width is a width over 0 and --origin-x a number".into());
+        }
+        entry.board = format!("{w};{origin_x}");
+    }
+    // without the width the bottom side cannot be planned, so the entry could never run: it is said now
+    if entry.side.trim().eq_ignore_ascii_case("bottom") && entry.board.is_empty() {
+        return Err("a job of the bottom side needs --board-width MM (and --origin-x MM)".into());
+    }
     if relative {
         let dir = queue_dir(path);
         for v in [
@@ -136,6 +155,7 @@ pub fn queue_add(mut args: Vec<String>) -> Result<(), String> {
             *v = queue::relative_to(v, &dir);
         }
     }
+    let _lock = Lock::take(path)?;
     let mut q = load(path, lang)?;
     q.add(entry).map_err(|e| e.localized(lang))?;
     store_held(path, &q, lang, held.as_deref())?;
@@ -194,6 +214,8 @@ pub fn queue_confirm(mut args: Vec<String>) -> Result<(), String> {
     let [path, name] = args.as_slice() else {
         return Err("queue-confirm needs a queue file and the name of an entry".into());
     };
+    // queue-run writes the whole queue back after every board: a change made meanwhile would be lost
+    let _lock = Lock::take(path)?;
     let mut q = load(path, lang)?;
     let e = q
         .get(name)
@@ -218,6 +240,7 @@ pub fn queue_edit(mut args: Vec<String>) -> Result<(), String> {
                 .into(),
         );
     };
+    let _lock = Lock::take(path)?;
     let mut q = load(path, lang)?;
     let l = |e: PnpError| e.localized(lang);
     match action.as_str() {
@@ -244,7 +267,7 @@ pub fn queue_edit(mut args: Vec<String>) -> Result<(), String> {
     Ok(())
 }
 
-/// A file that says that a queue is being run, so that two runs do not write the same queue; it is taken away when the run ends.
+/// A file that says that a queue is being run or changed, so that two commands do not write the same queue; it is taken away when the command ends.
 struct Lock(String);
 
 impl Lock {
@@ -256,7 +279,7 @@ impl Lock {
             .open(&path)
             .map(|_| Lock(path.clone()))
             .map_err(|_| {
-                format!("{path} exists: another queue-run is under way, or one stopped without finishing (when none is running, take the file away)")
+                format!("{path} exists: another queue-run is under way, or a command stopped without finishing (when none is running, take the file away)")
             })
     }
 }
@@ -289,9 +312,32 @@ pub fn queue_run(mut args: Vec<String>) -> Result<(), String> {
     }
     let l = |e: PnpError| e.localized(lang);
     let mut problems = 0;
+    // what the boards made in this run have taken off each table of feeders: the simulated machine starts every board with full reels
+    let mut taken: std::collections::BTreeMap<(String, String), u64> = Default::default();
+    let read = |p: &str, max: u64| crate::commands::read_text(p, max);
     'jobs: for name in names {
         let e = q.get(&name).cloned().ok_or("the entry is gone")?;
         for _ in e.done..e.boards {
+            // a file that cannot be read here is told by the plan below
+            let need = queuestock::board_need(&e, &dir, &cfg, lang, &read)
+                .ok()
+                .flatten();
+            if let Some(n) = &need {
+                let short = n.kinds.iter().find(|(kind, (one, held))| {
+                    let used = taken.get(&(n.feeders.clone(), (*kind).clone()));
+                    used.copied().unwrap_or(0) + one > *held
+                });
+                if let Some((kind, _)) = short {
+                    println!(
+                        "{name}: not run - the feeders do not hold enough parts of {kind} for another board"
+                    );
+                    problems += 1;
+                    if cfg.queue_stop_on_failure {
+                        break 'jobs;
+                    }
+                    continue 'jobs;
+                }
+            }
             // the plan is looked at again before every board: a file that changed voids the confirmation
             let id = match plan_identity(e.arguments_in(&dir)) {
                 Ok(id) => id,
@@ -321,6 +367,11 @@ pub fn queue_run(mut args: Vec<String>) -> Result<(), String> {
                 Ok(()) => {
                     q.board_done(&name).map_err(l)?;
                     store(&path, &q, lang)?;
+                    if let Some(n) = need {
+                        for (kind, (one, _)) in n.kinds {
+                            *taken.entry((n.feeders.clone(), kind)).or_insert(0) += one;
+                        }
+                    }
                 }
                 Err(msg) => {
                     q.set_state(&name, State::Failed, &msg).map_err(l)?;

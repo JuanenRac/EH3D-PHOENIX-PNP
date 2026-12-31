@@ -17,7 +17,7 @@ use crate::cmd_nodes::fail;
 use crate::cmd_tools::language_and_config;
 use crate::commands::read_text;
 use eh3d_phoenix_pnp::msg8::{num as show, say};
-use eh3d_phoenix_pnp::parts::parse;
+use eh3d_phoenix_pnp::parts::parse_all;
 use eh3d_phoenix_pnp::{drag, equivalents, feeding, heightmap, toolpath};
 
 /// `toolpath-hash PARTS FEEDERS PROFILE [--side top|bottom] [--board-width MM] [--origin-x MM] [--pick-offsets F] [--loose-seen F] [--partial] (--packages F | --catalog F) [--lots F] [--expect HASH] [--script-out F]`: plans the board, writes the lines that the profile gives for
@@ -196,7 +196,7 @@ pub fn height_map(mut args: Vec<String>) -> Result<(), String> {
         ));
     }
     if let Some(pf) = &parts_file {
-        let parts = parse(&read_text(pf, cfg.max_file_bytes)?)?;
+        let parts = parse_all(&read_text(pf, cfg.max_file_bytes)?, &cfg.profile)?.parts;
         let zero = zero.unwrap_or_else(|| grid.default_zero());
         let list = heightmap::corrections(&grid, &parts, zero)?;
         let outside: Vec<&str> = list
@@ -279,8 +279,13 @@ pub fn equivalents_cmd(mut args: Vec<String>) -> Result<(), String> {
     if args.len() < 3 {
         return Err("equivalents needs the parts, the feeders and the table of groups".into());
     }
-    let parts = parse(&read_text(&args[0], cfg.max_file_bytes)?)?;
-    let specs = feeding::from_csv(&read_text(&args[1], cfg.max_file_bytes)?)
+    let parsed = parse_all(&read_text(&args[0], cfg.max_file_bytes)?, &cfg.profile)?;
+    if !parsed.dnp.is_empty() {
+        let names: Vec<&str> = parsed.dnp.iter().map(|p| p.reference.as_str()).collect();
+        println!("not to be mounted, left out: {}", names.join(", "));
+    }
+    let parts = parsed.parts;
+    let specs = feeding::from_csv_with(&read_text(&args[1], cfg.max_file_bytes)?, cfg.tray_fill)
         .map_err(|e| e.localized(lang))?;
     let feeders: Vec<_> = specs
         .iter()

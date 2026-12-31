@@ -217,7 +217,9 @@ fn simulate_shows_a_part_that_is_put_aside() {
         "--config",
         &cfg,
     ]);
-    assert!(o.status.success(), "{}", err(&o));
+    // parts put aside: the board is not finished
+    assert_eq!(o.status.code(), Some(1), "{}", err(&o));
+    assert!(err(&o).contains("6 parts were put aside"), "{}", err(&o));
     let text = out(&o);
     assert!(text.contains("placed 0 of 6, 6 put aside"), "{text}");
     assert!(text.contains("put aside: "), "{text}");
@@ -686,7 +688,7 @@ fn simulate_lists_the_failures_by_package_and_by_feeder_and_the_parts_per_hour()
         "--report",
         &report,
     ]);
-    assert!(o.status.success(), "{}", err(&o));
+    assert_eq!(o.status.code(), Some(1), "{}", err(&o));
     let text = out(&o);
     // the top side has R1 R2 R3 (R_0603), C1 C2 (C_0603) and U1 (QFN-32): only the three resistors are placed
     assert!(text.contains("placed 3 of 6, 3 put aside"), "{text}");

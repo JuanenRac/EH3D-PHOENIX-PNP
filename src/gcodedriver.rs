@@ -1355,6 +1355,21 @@ impl DriverProfile {
                 Fault::Missing("the lines that leave the machine safe when something fails".into()),
             ));
         }
+        // a stop has to leave nothing on: the pump, the blow-off, the valves and any other output the profile switches
+        if let Some(on) = self
+            .actuators
+            .iter()
+            .find(|a| !self.safe_stop.contains(&a.off))
+        {
+            return Err(ProfileError::new(
+                last_line,
+                "safe_stop",
+                Fault::Order(format!(
+                    "safe_stop must hold the line that switches off every actuator: '{}' of '{}' is not in it",
+                    on.off, on.name
+                )),
+            ));
+        }
         Ok(())
     }
 

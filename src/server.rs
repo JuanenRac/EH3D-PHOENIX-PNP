@@ -19,10 +19,12 @@
 //! the server for it, shows it, and authorises and starts with that very text. It never works it out itself, and the fingerprint of the lines of `toolpath` is another number that is
 //! never sent here.
 
-use crate::config::MachineConfig;
+use crate::catalog::Catalog;
+use crate::config::{ComponentOrigin, MachineConfig};
 use crate::feeding::FeederSpec;
 use crate::parts::{Part, Side};
 use crate::process::Process;
+use crate::sha256::sha256_hex;
 use eh3d_serverclient as sc;
 use serde_json::{json, Value};
 use std::collections::BTreeMap;
@@ -533,12 +535,70 @@ pub struct FeederRow {
     pub key: String,
 }
 
-/// The feeders that are switched on, each in a slot of the server (the first in slot 1, in the order of the table).
+/// The numbers of the column `slot` of the switched-on feeders, when every one has a number that the server can hold and no two share it.
+fn written_slots(on: &[&FeederSpec]) -> Option<Vec<u32>> {
+    let mut seen = std::collections::HashSet::new();
+    on.iter()
+        .map(|f| {
+            f.slot
+                .as_deref()?
+                .trim()
+                .parse::<u32>()
+                .ok()
+                .filter(|n| (1..=MAX_SLOTS).contains(n) && seen.insert(*n))
+        })
+        .collect()
+}
+
+/// What to tell the person before the table is sent, when the slots of the server cannot be the ones written in the column `slot` (the ones of the set-up sheet).
+pub fn slot_warning(feeders: &[FeederSpec]) -> Option<String> {
+    let on: Vec<&FeederSpec> = feeders.iter().filter(|f| f.enabled).collect();
+    if written_slots(&on).is_some() || on.iter().all(|f| f.slot.is_none()) {
+        return None;
+    }
+    let both: Vec<String> = on
+        .iter()
+        .enumerate()
+        .map(|(i, f)| {
+            format!(
+                "{}: slot {} of the table is slot {} of the server",
+                f.base.id,
+                f.slot.as_deref().unwrap_or("(none)"),
+                i + 1
+            )
+        })
+        .collect();
+    Some(format!(
+        "the column slot does not hold a number from 1 to {MAX_SLOTS}, each once, for every feeder, so the server numbers them in the order of the table ({})",
+        both.join("; ")
+    ))
+}
+
+/// Two different parts may come to the same name once the characters the server refuses are replaced and the name is cut: each of them then carries a mark made from what it really is.
+fn tell_apart(rows: &mut [FeederRow]) {
+    let mut keys: BTreeMap<String, std::collections::BTreeSet<String>> = BTreeMap::new();
+    for r in rows.iter() {
+        keys.entry(r.part.clone())
+            .or_default()
+            .insert(r.key.clone());
+    }
+    for r in rows.iter_mut() {
+        if keys.get(&r.part).is_some_and(|k| k.len() > 1) {
+            let mark: String = sha256_hex(r.key.as_bytes()).chars().take(8).collect();
+            let short: String = r.part.chars().take(55).collect();
+            r.part = format!("{short}_{mark}");
+        }
+    }
+}
+
+/// The feeders that are switched on, each in a slot of the server: the number of the column `slot` when every feeder has a good one, else 1, 2, 3 in the order of the table
+/// (`slot_warning` says so).
 pub fn feeder_rows(feeders: &[FeederSpec]) -> Result<Vec<FeederRow>, String> {
     let mut rows = Vec::new();
-    for f in feeders.iter().filter(|f| f.enabled) {
-        let slot = rows.len() as u32 + 1;
-        if slot > MAX_SLOTS {
+    let on: Vec<&FeederSpec> = feeders.iter().filter(|f| f.enabled).collect();
+    let written = written_slots(&on);
+    for (index, f) in on.iter().enumerate() {
+        if rows.len() as u32 >= MAX_SLOTS {
             return Err(format!(
                 "more than {MAX_SLOTS} feeders are switched on: a machine of the server has no more slots"
             ));
@@ -552,13 +612,96 @@ pub fn feeder_rows(feeders: &[FeederSpec]) -> Result<Vec<FeederRow>, String> {
         }
         rows.push(FeederRow {
             id: f.base.id.clone(),
-            slot,
+            slot: written.as_ref().map_or(index as u32 + 1, |w| w[index]),
             part: part_name(&f.base.value, &f.base.package),
             count,
             key: f.base.key(),
         });
     }
+    tell_apart(&mut rows);
     Ok(rows)
+}
+
+/// The parts of one side of a board, each where the machine has to put it: the same place and angle as the plan of this program. The marks of the board are left out, the bottom side
+/// is mirrored about the middle of the board and `component_origin` is followed. `parts` already carry the corrections of the rotation. With no `side` the table has to hold parts of
+/// one side only: a job of the server is placed all on the side that is up.
+pub fn board_parts(
+    parts: &[Part],
+    cfg: &MachineConfig,
+    catalog: Option<&Catalog>,
+    side: Option<Side>,
+    board_width_mm: Option<f64>,
+    origin_x_mm: f64,
+) -> Result<Vec<Part>, String> {
+    let mut board = parts.to_vec();
+    crate::marks::take_fiducial_parts(&mut board, &cfg.fiducial_words, &cfg.fiducial_refs);
+    let side = match side {
+        Some(s) => s,
+        None => {
+            let top = board.iter().any(|p| p.side == Side::Top);
+            let bottom = board.iter().any(|p| p.side == Side::Bottom);
+            if top && bottom {
+                return Err(
+                    "the table has parts on both sides: say which side is up with --side top or --side bottom".into(),
+                );
+            }
+            if bottom {
+                Side::Bottom
+            } else {
+                Side::Top
+            }
+        }
+    };
+    board.retain(|p| p.side == side);
+    if side == Side::Bottom && !board_width_mm.is_some_and(|w| w.is_finite() && w > 0.0) {
+        return Err("the bottom side needs the width of the board to be mirrored".into());
+    }
+    if !origin_x_mm.is_finite() {
+        return Err("the origin of the board is not a number".into());
+    }
+    if cfg.component_origin == ComponentOrigin::PadsCenter && catalog.is_none() {
+        return Err(
+            "component_origin = pads_center needs the table of packages that holds the offsets (--packages or --catalog)".into(),
+        );
+    }
+    let turns = cfg
+        .rotation_table()
+        .map_err(|e| e.localized(cfg.language))?;
+    let defaults = cfg.part_defaults();
+    for p in &mut board {
+        let (place, rot) = crate::planner::machine_place(
+            p,
+            side,
+            board_width_mm,
+            origin_x_mm,
+            turns.offset_for(&p.package),
+        );
+        let shift = catalog.map_or((0.0, 0.0), |c| {
+            let props = c.resolve(p, &defaults);
+            crate::planner::origin_shift(cfg, props.origin_dx_mm, props.origin_dy_mm, rot)
+        });
+        p.x = place.0 + shift.0;
+        p.y = place.1 + shift.1;
+        p.rotation = rot;
+    }
+    Ok(board)
+}
+
+/// The server has no field for the angle at which a part lies in its feeder, so a job that takes a part from a feeder with `rotation` other than 0 would put it down turned.
+pub fn refuse_turned_feeders(parts: &[Part], feeders: &[FeederSpec]) -> Result<(), String> {
+    let turned: Vec<&str> = feeders
+        .iter()
+        .filter(|f| f.enabled && f.tape_rotation.rem_euclid(360.0) != 0.0)
+        .filter(|f| parts.iter().any(|p| p.key() == f.base.key()))
+        .map(|f| f.base.id.as_str())
+        .collect();
+    if turned.is_empty() {
+        return Ok(());
+    }
+    Err(format!(
+        "the parts of the feeders {} lie turned (column rotation) and the server has no field for that angle: they would be put down turned",
+        turned.join(", ")
+    ))
 }
 
 /// The request that puts the table of feeders on the machine.

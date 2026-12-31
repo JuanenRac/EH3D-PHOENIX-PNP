@@ -446,6 +446,32 @@ pub fn job_of(
             )
         );
     }
+    if let Some(warning) = &job.turned {
+        eprintln!("{warning}");
+    }
+    if !job.dnp.is_empty() {
+        let row: [&str; 8] = [
+            "{n} parts are not to be mounted and are left out ({names})",
+            "{n} piezas no se montan y quedan fuera ({names})",
+            "{n} Teile werden nicht bestückt und bleiben weg ({names})",
+            "{n} composants ne sont pas à monter et sont laissés de côté ({names})",
+            "{n} componenti non vanno montati e sono esclusi ({names})",
+            "{n} 個の部品は実装対象外のため除外します（{names}）",
+            "{n} 个元件不贴装，已排除（{names}）",
+            "{n} componentes não são para montar e ficam de fora ({names})",
+        ];
+        println!(
+            "{}",
+            say(
+                lang,
+                &row,
+                &[
+                    ("n", job.dnp.len().to_string()),
+                    ("names", job.dnp.join(", "))
+                ]
+            )
+        );
+    }
     Ok(job.plan)
 }
 

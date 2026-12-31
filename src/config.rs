@@ -1179,7 +1179,7 @@ impl Default for MachineConfig {
             part_size_tol_mm: 0.3,
             part_angle_tol_deg: 5.0,
             part_offset_max_mm: 2.0,
-            fiducial_check: FiducialCheck::Warn,
+            fiducial_check: FiducialCheck::Refuse,
             fiducial_max_rotation_deg: 5.0,
             fiducial_scale_tol_percent: 1.0,
             fiducial_shear_tol_deg: 0.5,

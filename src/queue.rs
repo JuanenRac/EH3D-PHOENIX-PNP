@@ -26,6 +26,9 @@ pub const MAX_ENTRIES: usize = 500;
 pub const MAX_BOARDS: u32 = 1_000_000;
 const HEADER: &str =
     "name,kind,source,feeders,config,packages,catalog,side,boards,done,state,confirmed,detail";
+/// The header of a queue that holds the place of a board: one column more. A queue with no entry of that kind is written as before.
+const HEADER_BOARD: &str =
+    "name,kind,source,feeders,config,packages,catalog,side,boards,done,state,confirmed,detail,board";
 const SUM: &str = "# checksum = ";
 
 fn bad(message: impl Into<String>) -> PnpError {
@@ -180,6 +183,8 @@ pub struct Entry {
     pub confirmed: String,
     /// What happened last, in a line.
     pub detail: String,
+    /// The width of the board and the X of its left edge, as WIDTH;ORIGIN_X (empty for none); the bottom side needs it.
+    pub board: String,
 }
 
 /// Whether `name` can name an entry.
@@ -210,7 +215,20 @@ impl Entry {
         }
     }
 
+    /// The width and the origin of the board that the entry holds, when it holds them.
+    pub fn board_place(&self) -> Option<(f64, f64)> {
+        let (w, x) = self.board.split_once(';')?;
+        let (w, x): (f64, f64) = (w.trim().parse().ok()?, x.trim().parse().ok()?);
+        (w.is_finite() && w > 0.0 && x.is_finite()).then_some((w, x))
+    }
+
     fn check(&self) -> Result<(), PnpError> {
+        if !self.board.is_empty() && self.board_place().is_none() {
+            return Err(bad(format!(
+                "{}: the board is not WIDTH;ORIGIN_X",
+                self.name
+            )));
+        }
         if !name_ok(&self.name) {
             return Err(bad(format!(
                 "the name '{}' is empty, too long or has a character other than letters, digits, _ - and .",
@@ -286,6 +304,14 @@ impl Entry {
             a.push(self.source.clone());
         }
         a.push(self.feeders.clone());
+        if let Some((w, x)) = self.board_place() {
+            a.extend([
+                "--board-width".to_string(),
+                w.to_string(),
+                "--origin-x".to_string(),
+                x.to_string(),
+            ]);
+        }
         a
     }
 
@@ -361,13 +387,15 @@ impl Queue {
             .next()
             .map(|(_, r)| r.iter().map(|h| h.to_ascii_lowercase()).collect())
             .unwrap_or_default();
-        if head.join(",") != HEADER {
-            return Err(bad(format!("the first row must be exactly: {HEADER}")));
-        }
+        let columns = match head.join(",") {
+            h if h == HEADER => 13,
+            h if h == HEADER_BOARD => 14,
+            _ => return Err(bad(format!("the first row must be exactly: {HEADER}"))),
+        };
         let mut queue = Queue::new();
         for (row, f) in it {
-            if f.len() != 13 {
-                return Err(bad(format!("row {row}: {} fields, not 13", f.len())));
+            if f.len() != columns {
+                return Err(bad(format!("row {row}: {} fields, not {columns}", f.len())));
             }
             let number = |cell: &str, what: &str| -> Result<u32, PnpError> {
                 cell.trim()
@@ -394,6 +422,7 @@ impl Queue {
                     .ok_or_else(|| bad(format!("row {row}: the state '{}' is not known", f[10])))?,
                 confirmed: f[11].clone(),
                 detail: f[12].clone(),
+                board: f.get(13).cloned().unwrap_or_default(),
             };
             queue
                 .add(entry)
@@ -404,9 +433,11 @@ impl Queue {
 
     /// The queue as text, with the checksum of the text as its last line; `parse` reads it back as the same queue.
     pub fn to_text(&self) -> String {
-        let mut out = format!("{HEADER}\n");
+        let with_board = self.entries.iter().any(|e| !e.board.is_empty());
+        let header = if with_board { HEADER_BOARD } else { HEADER };
+        let mut out = format!("{header}\n");
         for e in &self.entries {
-            let fields = [
+            let mut fields = vec![
                 csv_field(&e.name),
                 e.kind.name().to_string(),
                 csv_field(&e.source),
@@ -421,6 +452,9 @@ impl Queue {
                 csv_field(&e.confirmed),
                 csv_field(&e.detail),
             ];
+            if with_board {
+                fields.push(csv_field(&e.board));
+            }
             out.push_str(&fields.join(","));
             out.push('\n');
         }
