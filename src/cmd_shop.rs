@@ -46,7 +46,8 @@ struct Loaded {
 fn load(cfg: &MachineConfig, lang: Lang, parts: &str, feeders: &str) -> Result<Loaded, String> {
     let parts_text = read_text(parts, cfg.max_file_bytes)?;
     let feeders_text = read_text(feeders, cfg.max_file_bytes)?;
-    let parsed = parse_all(&parts_text, &cfg.profile)?;
+    let mut parsed = parse_all(&parts_text, &cfg.profile)?;
+    crate::cmd_flow::set_marks_aside(&mut parsed.parts, cfg);
     let feeder_list =
         feeding::from_csv_with(&feeders_text, cfg.tray_fill).map_err(|e| e.localized(lang))?;
     let picks = feeding::assign(&parsed.parts, &feeder_list, None);

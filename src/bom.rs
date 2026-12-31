@@ -75,6 +75,23 @@ fn column(header: &[String], names: &[&str]) -> Option<usize> {
 }
 
 impl Bom {
+    /// A line for each row whose declared quantity is not the number of its references, for the commands that buy from the BOM: the larger of the two counts is taken.
+    pub fn quantity_notes(&self) -> Vec<String> {
+        self.lines
+            .iter()
+            .filter_map(|l| {
+                let q = l.quantity?;
+                (q != l.references.len()).then(|| {
+                    format!(
+                        "warning: line {}: the quantity is {q} and the row lists {} references",
+                        l.line,
+                        l.references.len()
+                    )
+                })
+            })
+            .collect()
+    }
+
     /// Reads a BOM. The header is the first row; the columns are found by name, without regard to case, and only the references are needed.
     pub fn parse(text: &str, max_rows: usize) -> Result<Bom, PnpError> {
         let text = text.trim_start_matches('\u{feff}');
@@ -472,7 +489,12 @@ pub fn order(
             total: 0,
             references: Vec::new(),
         });
-        line.per_board += refs.len();
+        // the same count as the cost: a quantity larger than the references of the row is bought too
+        let undeclared = row
+            .quantity
+            .unwrap_or(0)
+            .saturating_sub(row.references.len());
+        line.per_board += refs.len() + undeclared;
         line.references.extend(refs);
     }
     let mut out: Vec<OrderLine> = lines.into_values().collect();

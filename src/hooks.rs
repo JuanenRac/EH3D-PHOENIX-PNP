@@ -561,7 +561,11 @@ pub fn run_call_with(folder: &Path, call: &Call, timeout_s: f64, payload: Option
         match child.try_wait() {
             Ok(Some(s)) => break Some(s),
             Ok(None) => {}
-            Err(e) => return Outcome::Failed(format!("{}: {e}", call.program)),
+            Err(e) => {
+                let _ = child.kill();
+                let _ = child.wait();
+                return Outcome::Failed(format!("{}: {e}", call.program));
+            }
         }
         if started.elapsed() >= limit {
             let _ = child.kill();

@@ -95,6 +95,28 @@ pub fn import_openpnp(mut args: Vec<String>) -> Result<(), String> {
         "{p} encapsulamentos, {a} peças e {f} alimentadores lidos; {e} erros, {w} avisos",
     ];
     let errors = imp.errors();
+    if imp.feeders_in_file > imp.feeders.len() {
+        println!(
+            "{}",
+            say(
+                lang,
+                &[
+                    "WARNING: {f} of {m} feeders were imported; the table of feeders is not complete",
+                    "AVISO: se importaron {f} de {m} alimentadores; la tabla de alimentadores no está completa",
+                    "WARNUNG: {f} von {m} Zuführern importiert; die Zuführertabelle ist nicht vollständig",
+                    "ATTENTION : {f} alimentateurs sur {m} importés ; le tableau n'est pas complet",
+                    "ATTENZIONE: importati {f} alimentatori su {m}; la tabella non è completa",
+                    "警告：フィーダ {m} 台中 {f} 台を取り込みました。フィーダ表は不完全です",
+                    "警告：{m} 个供料器中只导入了 {f} 个；供料器表不完整",
+                    "AVISO: foram importados {f} de {m} alimentadores; a tabela de alimentadores não está completa",
+                ],
+                &[
+                    ("f", imp.feeders.len().to_string()),
+                    ("m", imp.feeders_in_file.to_string()),
+                ],
+            )
+        );
+    }
     println!(
         "{}",
         say(
@@ -210,7 +232,8 @@ pub fn assist_cmd(mut args: Vec<String>) -> Result<(), String> {
     }
     let path = args.first().ok_or("assist needs a table of parts")?.clone();
     let mut inputs = vec![path.clone()];
-    let parsed = parse_all(&read_text(&path, cfg.max_file_bytes)?, &cfg.profile)?;
+    let mut parsed = parse_all(&read_text(&path, cfg.max_file_bytes)?, &cfg.profile)?;
+    crate::cmd_flow::set_marks_aside(&mut parsed.parts, &cfg);
     let feeders = match &feeders_path {
         Some(p) => {
             inputs.push(p.clone());

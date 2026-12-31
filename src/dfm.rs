@@ -505,14 +505,19 @@ pub fn check(parts: &[Part], features: &[Feature], catalog: &Catalog, limits: &L
                 f.y,
             );
         }
+        // to the edge of the pad or of the hole, not to its middle
         let near = pads
             .iter()
-            .map(|p| (p.x - f.x).hypot(p.y - f.y))
+            .map(|p| {
+                let dx = ((p.x - f.x).abs() - p.w / 2.0).max(0.0);
+                let dy = ((p.y - f.y).abs() - p.h / 2.0).max(0.0);
+                dx.hypot(dy)
+            })
             .chain(
                 features
                     .iter()
                     .filter(|h| h.kind == Kind::Hole)
-                    .map(|h| (h.x - f.x).hypot(h.y - f.y)),
+                    .map(|h| ((h.x - f.x).hypot(h.y - f.y) - h.w / 2.0).max(0.0)),
             )
             .fold(f64::INFINITY, f64::min);
         if near < limits.fid_ring - EPS {

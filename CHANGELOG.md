@@ -7,6 +7,8 @@ All notable changes to this project are documented here.
 ### Before updating
 
 - The login saved for the server has to be entered again: a token kept before had no server address with it and is discarded.
+- A table of parts with both a "do not mount" column and a "mount" column is now read by both, and a row where they say the contrary is refused.
+- The IPC name of an 0805 chip is now `CAPC2012...` (a half of a tenth goes down), a quantity of the BOM larger than its references is now bought, and `dfm-check` measures the free ring of a mark to the edge of pads and holes, so it may report more.
 - In the window, closing or loading other files with changes of the tables not saved takes the same order twice.
 - With a Klipper profile the stop order now shuts Klipper down (`M112`), and Klipper has to be restarted before connecting again. Simulator only.
 
@@ -18,6 +20,8 @@ All notable changes to this project are documented here.
 
 - **Nothing typed in the window is thrown away unasked:** closing, loading files or a sample with changes not saved is refused once, in eight languages; loading another table of feeders no longer forgets the edited packages; window settings that cannot be read are renamed aside instead of replaced; a station key typed in the server panel is said to last only until the window is closed; the simple fit of the camera has the same error limit as the others.
 - **Safety:** a stop that the second link to a node loses is sent again within a fifth of a second; `server-job --pause` and `--cancel` fail unless the job gets there; following a job survives a few lost answers and says that it may still be running; `driver-run` and `bringup` say when the motors may not have been released; a secret that is refused is no longer written in the error.
+- **What is read:** an unknown unit of a column of places is refused; the marks of a board are set aside in `assist`, `lot-trace`, `split-job`, `failure-odds` and the other commands of the workshop; a saved job with another number of nozzles is refused before anything changes; the tip is checked at every pick.
+- **Files and reports:** the queue and the record of the nozzle tips keep their last good copy; `equivalents` keeps the decimals of an angle; `bom-order` and `bom-merge` say when a quantity is not the number of references; `import-openpnp` says how many feeders were left out; `feeder-check` warns of tapes that do not fit side by side; `feeder-slots` asks to check the rotation; `ipc-name --make` warns of an unusual family; a program of notice is ended also when waiting for it fails.
 - **One token for each server:** the token kept in the keychain belongs to the server address it was written for, so it is no longer sent to another server when `server_address` changes. It takes the matching change of EH3D-COMMON, whose commit the workflows name. Tried with a keychain in memory only.
 
 ## [0.3.0] - Never guess before a board is given work

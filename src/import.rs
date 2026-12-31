@@ -711,26 +711,22 @@ fn read_csv(text: &str, map: &ColumnMap, settings: &Settings) -> Result<Imported
         &["side", "layer", "tb", "top/bottom", "topbottom"],
     );
     let c_side = parts::column(&header, &side_names);
-    let mounting: Option<(usize, bool)> = parts::column(
+    let c_dnp = parts::column(
         &header,
         &if map.dnp.is_empty() {
             parts::names_of(&DNP_NAMES, &[])
         } else {
             map.dnp.clone()
         },
-    )
-    .map(|c| (c, false))
-    .or_else(|| {
-        parts::column(
-            &header,
-            &if map.fitted.is_empty() {
-                parts::names_of(&FITTED_NAMES, &[])
-            } else {
-                map.fitted.clone()
-            },
-        )
-        .map(|c| (c, true))
-    });
+    );
+    let c_fitted = parts::column(
+        &header,
+        &if map.fitted.is_empty() {
+            parts::names_of(&FITTED_NAMES, &[])
+        } else {
+            map.fitted.clone()
+        },
+    );
     let words = Profile {
         extra_yes: map.yes_words.clone(),
         extra_no: map.no_words.clone(),
@@ -765,11 +761,10 @@ fn read_csv(text: &str, map: &ColumnMap, settings: &Settings) -> Result<Imported
             }
             None => Side::Top,
         };
-        let dnp = match mounting {
-            Some((c, fitted)) => !parts::is_mounted(cell(c, "mounting")?, fitted, &words)
-                .map_err(|e| PnpError::new(Code::MountingBad, format!("line {line}: {e}")))?,
-            None => false,
-        };
+        let dnp_cell = c_dnp.map(|c| cell(c, "mounting")).transpose()?;
+        let fitted_cell = c_fitted.map(|c| cell(c, "mounting")).transpose()?;
+        let dnp = !parts::mounted_by(dnp_cell, fitted_cell, &words)
+            .map_err(|e| PnpError::new(Code::MountingBad, format!("line {line}: {e}")))?;
         let part = Part {
             reference: cell(c_ref, "reference")?.to_string(),
             value: cell(c_val, "value")?.to_string(),

@@ -398,3 +398,13 @@ fn garbage_bytes_never_panic_the_reader() {
         let _ = parse(&t);
     }
 }
+
+#[test]
+fn the_feeders_that_are_left_out_are_counted() {
+    let mut i = Imported::default();
+    i.read_machine(
+        b"<openpnp-machine><machine><feeders><feeder name=\"F1\"/></feeders></machine></openpnp-machine>",
+    );
+    i.link();
+    assert_eq!((i.feeders_in_file, i.feeders.len()), (1, 0));
+}

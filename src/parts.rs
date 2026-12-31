@@ -103,6 +103,28 @@ pub(crate) fn is_mounted(
     }
 }
 
+/// Whether a row is to be mounted by both columns a table may have, the one of "do not mount" and the one of "mount": an empty cell says nothing, one column that says no leaves the part
+/// out, and two columns that say the contrary are refused.
+pub(crate) fn mounted_by(
+    dnp: Option<&str>,
+    fitted: Option<&str>,
+    profile: &Profile,
+) -> Result<bool, String> {
+    let said = |cell: Option<&str>, fitted_column: bool| -> Result<Option<bool>, String> {
+        match cell {
+            Some(t) if !t.trim().is_empty() => is_mounted(t, fitted_column, profile).map(Some),
+            _ => Ok(None),
+        }
+    };
+    match (said(dnp, false)?, said(fitted, true)?) {
+        (Some(a), Some(b)) if a != b => Err(
+            "the column of not mounting and the column of mounting say the contrary".to_string(),
+        ),
+        (Some(a), _) | (None, Some(a)) => Ok(a),
+        (None, None) => Ok(true),
+    }
+}
+
 pub const MAX_PARTS: usize = 50_000;
 
 /// The longest the reading of one table or one file may take, in milliseconds, until the configuration says another (`read_max_ms`).
@@ -785,13 +807,9 @@ fn csv_rows(text: &str, profile: &Profile) -> Result<Parsed, String> {
         ),
         "side",
     )?;
-    // the column of mounting is optional: the one that says "do not mount" first, else the one that says "mount"
-    let mounting: Option<(usize, bool)> =
-        column(&header, &names_of(&DNP_NAMES, &profile.extra_dnp))
-            .map(|c| (c, false))
-            .or_else(|| {
-                column(&header, &names_of(&FITTED_NAMES, &profile.extra_fitted)).map(|c| (c, true))
-            });
+    // the columns of mounting are optional, and both are read when the table has both
+    let c_dnp = column(&header, &names_of(&DNP_NAMES, &profile.extra_dnp));
+    let c_fitted = column(&header, &names_of(&FITTED_NAMES, &profile.extra_fitted));
     let mut parts = Vec::new();
     let mut mounted: Vec<bool> = Vec::new();
     let clock = ReadClock::start();
@@ -818,15 +836,11 @@ fn csv_rows(text: &str, profile: &Profile) -> Result<Parsed, String> {
         if part.side == Side::Bottom {
             part.rotation = profile.bottom_rotation.apply(part.rotation);
         }
-        let to_mount = match mounting {
-            Some((c, fitted_column)) => {
-                let cell = at(c).map_err(row)?;
-                is_mounted(cell, fitted_column, profile).map_err(|e| {
-                    PnpError::new(Code::MountingBad, format!("row {line}: {e}")).to_string()
-                })?
-            }
-            None => true,
-        };
+        let dnp_cell = c_dnp.map(&at).transpose().map_err(row)?;
+        let fitted_cell = c_fitted.map(&at).transpose().map_err(row)?;
+        let to_mount = mounted_by(dnp_cell, fitted_cell, profile).map_err(|e| {
+            PnpError::new(Code::MountingBad, format!("row {line}: {e}")).to_string()
+        })?;
         parts.push(part);
         mounted.push(to_mount);
     }
