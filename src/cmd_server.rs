@@ -191,6 +191,7 @@ fn board_of(
         words.side,
         words.width,
         words.origin_x,
+        lang,
     )?;
     server::refuse_turned_feeders(&parts, feeders, lang)?;
     if let Some(w) = server::slot_warning(feeders, lang) {
