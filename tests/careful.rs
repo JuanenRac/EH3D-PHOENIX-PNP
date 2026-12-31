@@ -563,3 +563,33 @@ fn the_readme_does_not_say_that_no_machine_is_controlled() {
     assert!(!readme.contains("does not control any machine"));
     assert!(!readme.contains("It does not drive any machine"));
 }
+
+#[test]
+fn a_queue_stops_before_a_board_that_the_feeders_cannot_fill() {
+    let dir = temp("queue_stock");
+    let q = dir.join("q.csv").to_string_lossy().into_owned();
+    let feeders = dir.join("f.csv");
+    // exactly one board of the top side
+    std::fs::write(
+        &feeders,
+        "id,value,package,x,y,count\nF1,10k,R_0603,-20,10,3\nF2,100n,C_0603,-20,20,2\nF3,MCU,QFN-32,-20,40,1\n",
+    )
+    .unwrap();
+    let cfg = dir.join("queue.cfg");
+    std::fs::write(&cfg, "queue_confirm = off\n").unwrap();
+    let o = run(&[
+        "queue-add",
+        &q,
+        "two",
+        "examples/board.pos",
+        feeders.to_str().unwrap(),
+        "--boards",
+        "2",
+    ]);
+    assert!(o.status.success(), "{}", text(&o.stderr));
+    let o = run(&["queue-run", &q, "--config", cfg.to_str().unwrap()]);
+    let said = format!("{}{}", text(&o.stdout), text(&o.stderr));
+    assert!(!o.status.success(), "{said}");
+    assert!(said.contains("do not hold enough parts"), "{said}");
+    let _ = std::fs::remove_dir_all(dir);
+}
