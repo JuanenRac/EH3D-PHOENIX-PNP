@@ -83,6 +83,26 @@ pub fn apply_to(cfg: &mut MachineConfig, s: &sc::Settings) {
     };
 }
 
+/// What to say when the station key was changed in the panel: it is not written to any file, so it lasts until the window is closed. `None` when there is nothing to say.
+pub fn station_key_notice(before: &str, after: &str, lang: Lang) -> Option<String> {
+    (!after.is_empty() && after != before).then(|| {
+        crate::msg8::say(
+            lang,
+            &[
+                "the station key is not saved: it lasts until the window is closed",
+                "la clave de estación no se guarda: dura hasta que se cierre la ventana",
+                "der Stationsschlüssel wird nicht gespeichert: er gilt, bis das Fenster geschlossen wird",
+                "la clé de station n'est pas enregistrée : elle dure jusqu'à la fermeture de la fenêtre",
+                "la chiave di stazione non viene salvata: vale fino alla chiusura della finestra",
+                "ステーションキーは保存されません。ウィンドウを閉じるまで有効です",
+                "工位密钥不会保存：仅在窗口关闭前有效",
+                "a chave de estação não é guardada: dura até a janela ser fechada",
+            ],
+            &[],
+        )
+    })
+}
+
 /// The lines of the settings file that the panel keeps: the mode and the keys of the server but the token, which is never written by the window.
 pub fn lines_of(cfg: &MachineConfig) -> Vec<(&'static str, String)> {
     vec![

@@ -11,7 +11,7 @@
 use super::theme::ThemeId;
 use crate::error::Lang;
 use std::collections::BTreeMap;
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 
 /// The layers of the view that can be switched on and off.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -366,10 +366,33 @@ pub fn report_error(message: &str) -> bool {
 
 /// The settings from the file of the user, or the defaults when there is none or it cannot be read.
 pub fn load() -> UiSettings {
-    env_path()
-        .and_then(|p| std::fs::read_to_string(p).ok())
-        .map(|t| UiSettings::parse(&t))
-        .unwrap_or_default()
+    let Some(path) = env_path() else {
+        return UiSettings::default();
+    };
+    let (settings, aside) = load_from(&path);
+    if let Some(kept) = aside {
+        report_error(&format!(
+            "the settings of the window could not be read; the file was set aside as {}",
+            kept.display()
+        ));
+    }
+    settings
+}
+
+/// The settings of the file at `path`, or the defaults when there is none. A file that is there and cannot be read (not UTF-8, say) is renamed aside before anything is written over
+/// it, and the second value is where it went.
+pub fn load_from(path: &Path) -> (UiSettings, Option<PathBuf>) {
+    match std::fs::read_to_string(path) {
+        Ok(text) => (UiSettings::parse(&text), None),
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => (UiSettings::default(), None),
+        Err(_) => {
+            let aside = (1..1000)
+                .map(|n| path.with_extension(format!("unreadable{n}")))
+                .find(|p| !p.exists())
+                .filter(|p| std::fs::rename(path, p).is_ok());
+            (UiSettings::default(), aside)
+        }
+    }
 }
 
 /// `s` with the lines a person writes by hand (the keys and the limits of the attachments) as the file holds them now: the program never changes those lines, so what was edited while
@@ -385,20 +408,23 @@ pub fn keep_hand_lines(s: &UiSettings, on_disk: &str) -> UiSettings {
 
 /// Writes the settings; a failure is not an error of the program (the window works without them).
 pub fn save(s: &UiSettings) -> bool {
-    let Some(path) = env_path() else {
-        return false;
-    };
+    env_path().is_some_and(|path| save_to(&path, s))
+}
+
+/// Writes the settings at `path`. A file that is there and cannot be read is left as it is: it may hold lines written by hand.
+pub fn save_to(path: &Path, s: &UiSettings) -> bool {
     if let Some(dir) = path.parent() {
         if std::fs::create_dir_all(dir).is_err() {
             return false;
         }
     }
     let tmp = path.with_extension("tmp");
-    let text = match std::fs::read_to_string(&path) {
+    let text = match std::fs::read_to_string(path) {
         Ok(on_disk) => keep_hand_lines(s, &on_disk).to_text(),
-        Err(_) => s.to_text(),
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => s.to_text(),
+        Err(_) => return false,
     };
     std::fs::write(&tmp, text)
-        .and_then(|()| std::fs::rename(&tmp, &path))
+        .and_then(|()| std::fs::rename(&tmp, path))
         .is_ok()
 }

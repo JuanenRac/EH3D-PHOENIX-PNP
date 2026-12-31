@@ -7,6 +7,7 @@ All notable changes to this project are documented here.
 ### Before updating
 
 - The login saved for the server has to be entered again: a token kept before had no server address with it and is discarded.
+- In the window, closing or loading other files with changes of the tables not saved takes the same order twice.
 - With a Klipper profile the stop order now shuts Klipper down (`M112`), and Klipper has to be restarted before connecting again. Simulator only.
 
 ### Changed
@@ -15,6 +16,7 @@ All notable changes to this project are documented here.
 
 ### Fixed
 
+- **Nothing typed in the window is thrown away unasked:** closing, loading files or a sample with changes not saved is refused once, in eight languages; loading another table of feeders no longer forgets the edited packages; window settings that cannot be read are renamed aside instead of replaced; a station key typed in the server panel is said to last only until the window is closed; the simple fit of the camera has the same error limit as the others.
 - **One token for each server:** the token kept in the keychain belongs to the server address it was written for, so it is no longer sent to another server when `server_address` changes. It takes the matching change of EH3D-COMMON, whose commit the workflows name. Tried with a keychain in memory only.
 
 ## [0.3.0] - Never guess before a board is given work

@@ -5,11 +5,13 @@
 // =============================================================================
 //! What the window must not guess, lose or keep showing as current. The window is used without a screen.
 
+use eh3d_phoenix_pnp::config::MachineConfig;
 use eh3d_phoenix_pnp::error::Lang;
 use eh3d_phoenix_pnp::gui::app::AppState;
 use eh3d_phoenix_pnp::gui::problems::{self, Fix};
-use eh3d_phoenix_pnp::gui::settings::UiSettings;
-use eh3d_phoenix_pnp::gui::toolbox::Tool;
+use eh3d_phoenix_pnp::gui::serverui::station_key_notice;
+use eh3d_phoenix_pnp::gui::settings::{load_from, save_to, UiSettings};
+use eh3d_phoenix_pnp::gui::toolbox::{Tool, Toolbox};
 use eh3d_phoenix_pnp::gui::toolmore::server_machine_run;
 use eh3d_phoenix_pnp::gui::workspace::Workspace;
 use eh3d_phoenix_pnp::parts::Side;
@@ -122,4 +124,66 @@ fn a_plan_of_another_program_is_copied_before_it_is_replaced() {
     assert_eq!(kept, "the plan of somebody else");
     assert!(!out.join("plan.json.2.bak").exists());
     let _ = std::fs::remove_dir_all(&out);
+}
+
+#[test]
+fn changes_that_are_not_saved_take_a_second_order_to_be_thrown_away() {
+    let mut a = state(PARTS, FEEDERS);
+    assert!(a.set_feeder_count("F1", 7));
+    let other = [
+        ("p.csv".to_string(), PARTS.to_string()),
+        ("f.csv".to_string(), FEEDERS.to_string()),
+    ];
+    assert_eq!(a.load_sample(&other), 0);
+    assert_eq!(a.ws.feeders[0].base.count, 7);
+    assert_eq!(a.load_sample(&other), 2);
+    assert_eq!(a.ws.feeders[0].base.count, 10);
+}
+
+#[test]
+fn another_table_of_feeders_does_not_forget_the_edited_packages() {
+    let mut a = state(PARTS, FEEDERS);
+    assert!(a.add_package("R"));
+    a.ws.load_text("feeders.csv", FEEDERS).unwrap();
+    assert!(a
+        .ws
+        .edited_files()
+        .iter()
+        .any(|(name, _)| *name == "packages_edited.csv"));
+}
+
+#[test]
+fn a_station_key_that_is_typed_is_said_not_to_be_kept() {
+    assert!(station_key_notice("", "eh3dst_abc", Lang::En).is_some());
+    assert!(station_key_notice("eh3dst_abc", "eh3dst_abc", Lang::En).is_none());
+    assert!(station_key_notice("eh3dst_abc", "", Lang::En).is_none());
+}
+
+#[test]
+fn window_settings_that_cannot_be_read_are_set_aside_and_not_written_over() {
+    let dir = std::env::temp_dir().join(format!("phoenix_pnp_window_cfg_{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&dir);
+    std::fs::create_dir_all(&dir).unwrap();
+    let path = dir.join("window.cfg");
+    std::fs::write(&path, [0xff, 0xfe, 0x00, 0xff]).unwrap();
+    assert!(!save_to(&path, &UiSettings::default()));
+    assert_eq!(std::fs::read(&path).unwrap(), [0xff, 0xfe, 0x00, 0xff]);
+    let (_, aside) = load_from(&path);
+    assert_eq!(
+        std::fs::read(aside.unwrap()).unwrap(),
+        [0xff, 0xfe, 0x00, 0xff]
+    );
+    assert!(save_to(&path, &UiSettings::default()));
+    let _ = std::fs::remove_dir_all(dir);
+}
+
+#[test]
+fn a_camera_fit_that_is_far_off_is_not_applied() {
+    let mut cfg = MachineConfig::default();
+    let mut tools = Toolbox::new(&cfg);
+    tools.tool = Tool::Camera;
+    tools.camera_text = "px,py,x_mm,y_mm\n-110,-80,-2,-1.6\n110,-80,2.4,-1.6\n110,80,2.4,1.6\n-110,80,-2,1.6\n0,0,1.5,1.0\n".to_string();
+    let before = cfg.clone();
+    assert!(!tools.apply(&mut cfg, Lang::En));
+    assert!(cfg == before);
 }

@@ -4586,6 +4586,10 @@ impl eframe::App for PnpWindow {
             app.stop_key(&ctx);
             super::rowsui::jog_keys(&ctx, &mut app.s);
             app.begin_frame(&ctx);
+            // closing with changes of the tables that are not saved takes a second order
+            if ctx.input(|i| i.viewport().close_requested()) && !app.s.may_discard("quit") {
+                ctx.send_viewport_cmd(egui::ViewportCommand::CancelClose);
+            }
             self.dock.set_language(view_lang(app.s.lang()));
             // the guide moves to the panel of a step, and a tab named on the command line comes forward
             if app.s.tab != self.seen_tab {

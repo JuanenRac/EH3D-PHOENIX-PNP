@@ -296,6 +296,8 @@ pub struct Workspace {
     in_edit: bool,
     /// The tables of feeders or packages were changed in the window.
     pub edited: bool,
+    /// The table of packages was changed in the window: loading another table of feeders does not forget it.
+    packages_changed: bool,
 }
 
 impl Default for Workspace {
@@ -332,6 +334,7 @@ impl Workspace {
             undo: Vec::new(),
             in_edit: false,
             edited: false,
+            packages_changed: false,
         }
     }
 
@@ -375,7 +378,7 @@ impl Workspace {
                     .map_err(|e| self.localize(&e))?;
                 self.feeders = feeders;
                 self.undo.clear();
-                self.edited = false;
+                self.edited = self.packages_changed;
             }
             FileKind::Config => {
                 let cfg = MachineConfig::parse(text).map_err(|e| self.localize(&e))?;
@@ -398,6 +401,7 @@ impl Workspace {
             FileKind::Packages => {
                 let mut table = Catalog::new();
                 table.add_packages(text).map_err(|e| self.localize(&e))?;
+                self.packages_changed = false;
                 self.packages_text = Some(text.to_string());
                 self.rebuild_catalog()?;
             }
@@ -794,6 +798,7 @@ impl Workspace {
         self.catalog.set_package(package, props);
         self.packages_text = Some(self.catalog.packages_csv());
         self.edited = true;
+        self.packages_changed = true;
         true
     }
 
@@ -806,6 +811,7 @@ impl Workspace {
             self.catalog = catalog;
             self.packages_text = Some(self.catalog.packages_csv());
             self.edited = true;
+            self.packages_changed = true;
         }
         Ok(taken)
     }
@@ -819,6 +825,7 @@ impl Workspace {
         self.catalog.remove_package(package);
         self.packages_text = Some(self.catalog.packages_csv());
         self.edited = true;
+        self.packages_changed = true;
         true
     }
 

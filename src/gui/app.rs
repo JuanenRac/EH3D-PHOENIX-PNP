@@ -246,6 +246,10 @@ pub struct AppState {
     queue_job: Option<QueueJob>,
     /// The output files this window has written, to notice that one was changed outside.
     seen: outside::Seen,
+    /// The changed tables as they were saved last.
+    saved_edits: Vec<(&'static str, String)>,
+    /// The order that was refused because of changes not saved, with the changes as they were: the same order again goes through.
+    discard_asked: Option<(String, Vec<(&'static str, String)>)>,
 }
 
 impl AppState {
@@ -297,6 +301,8 @@ impl AppState {
             tool_job: None,
             queue_job: None,
             seen: outside::Seen::default(),
+            saved_edits: Vec::new(),
+            discard_asked: None,
         }
     }
 
@@ -317,9 +323,55 @@ impl AppState {
         self.ui.theme = theme;
     }
 
+    /// Whether a table was changed in the window and not saved since.
+    pub fn has_unsaved(&self) -> bool {
+        let edited = self.ws.edited_files();
+        !edited.is_empty() && edited != self.saved_edits
+    }
+
+    /// Whether an order that throws the tables away (closing, loading other files or a sample) may go on. With changes not saved it is refused once, and said in the log, which comes
+    /// forward; the same order again, with nothing changed in between, goes through.
+    pub fn may_discard(&mut self, order: &str) -> bool {
+        if !self.has_unsaved() {
+            self.discard_asked = None;
+            return true;
+        }
+        let now = (order.to_string(), self.ws.edited_files());
+        if self.discard_asked.as_ref() == Some(&now) {
+            self.discard_asked = None;
+            return true;
+        }
+        self.discard_asked = Some(now);
+        let said = crate::msg8::say(
+            self.ui.lang,
+            &[
+                "the tables have changes that are not saved: save them, or give the same order again to discard them",
+                "las tablas tienen cambios sin guardar: guárdelos o repita la misma orden para descartarlos",
+                "die Tabellen haben nicht gespeicherte Änderungen: speichern oder denselben Befehl wiederholen, um sie zu verwerfen",
+                "les tableaux ont des changements non enregistrés : enregistrez-les ou redonnez le même ordre pour les abandonner",
+                "le tabelle hanno modifiche non salvate: salvarle o ripetere lo stesso comando per scartarle",
+                "表に未保存の変更があります。保存するか、同じ操作をもう一度行うと破棄します",
+                "表格有未保存的更改：请保存，或再次执行同一操作以放弃更改",
+                "as tabelas têm alterações por guardar: guarde-as ou repita a mesma ordem para as descartar",
+            ],
+            &[],
+        );
+        self.log.warn(said);
+        self.tab = Tab::Log;
+        false
+    }
+
     /// Loads files by their paths, one after the other; each one that fails is told in the log and the others still load. Gives how many were loaded. The plan is made again when
     /// something was loaded and there is enough to plan.
     pub fn load_paths(&mut self, paths: &[PathBuf]) -> usize {
+        let settings_only = paths.iter().all(|p| {
+            super::workspace::file_name(p)
+                .to_ascii_lowercase()
+                .ends_with(".cfg")
+        });
+        if !settings_only && !self.may_discard(&format!("load {paths:?}")) {
+            return 0;
+        }
         let mut loaded = 0;
         // the configuration and the tables first: they say how the parts are read
         let mut order: Vec<&PathBuf> = paths.iter().collect();
@@ -365,6 +417,11 @@ impl AppState {
 
     /// Loads the files of a sample from their text, the same way.
     pub fn load_sample(&mut self, files: &[SampleFile]) -> usize {
+        let names: Vec<(&str, usize)> = files.iter().map(|(n, t)| (n.as_str(), t.len())).collect();
+        if !self.may_discard(&format!("sample {names:?}")) {
+            return 0;
+        }
+        self.saved_edits.clear();
         self.ws.clear();
         self.ws.lang = self.ui.lang;
         self.paths.clear();
@@ -1657,6 +1714,7 @@ impl AppState {
                 })?;
             self.seen.remember(&target);
         }
+        self.saved_edits = self.ws.edited_files();
         self.log.info(format!(
             "{}: {}",
             tr(Text::Saved, self.ui.lang),
@@ -1691,9 +1749,15 @@ impl AppState {
     /// file loaded they are only in the configuration of this session.
     pub fn server_action(&mut self, action: ServerAction) {
         let lang = self.ui.lang;
+        let key_before = self.ws.cfg.server_station_key.clone();
         let Some(applied) = self.server.start(action, &mut self.ws.cfg) else {
             return;
         };
+        if let Some(said) =
+            super::serverui::station_key_notice(&key_before, &self.ws.cfg.server_station_key, lang)
+        {
+            self.log.warn(said);
+        }
         let Some(path) = self.config_path.clone() else {
             self.log.info(tr(Text::NoConfigToKeep, lang));
             return;
