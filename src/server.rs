@@ -193,7 +193,7 @@ impl Target {
 
 /// The token of the server by the switch `server_token_keychain` of the settings read from the file at `path` (the keychain of the client of the
 /// suite): a token still written in the file is moved into the keychain `vault` and the line `server_token` of the file is left empty; with no
-/// token in the file it is read from the keychain; with no keychain, or the switch off, it stays in the file, which only its owner can read. Gives
+/// token in the file it is read from the keychain, where there is one token for each server address, so that the one of a server is never given to another; with no keychain, or the switch off, it stays in the file, which only its owner can read. Gives
 /// the warning to show, if any. The program passes `eh3d_serverclient::program_vault()`; a test passes a keychain in memory.
 pub fn resolve_token(
     cfg: &mut MachineConfig,
@@ -204,6 +204,7 @@ pub fn resolve_token(
         vault,
         APP,
         path,
+        &cfg.server_address,
         &cfg.server_token,
         cfg.server_token_keychain,
     );

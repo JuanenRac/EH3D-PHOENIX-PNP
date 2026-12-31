@@ -4,6 +4,14 @@ All notable changes to this project are documented here.
 
 ## [Unreleased]
 
+### Before updating
+
+- The login saved for the server has to be entered again: a token kept before had no server address with it and is discarded.
+
+### Fixed
+
+- **One token for each server:** the token kept in the keychain belongs to the server address it was written for, so it is no longer sent to another server when `server_address` changes. It takes the matching change of EH3D-COMMON, whose commit the workflows name. Tried with a keychain in memory only.
+
 ## [0.3.0] - Never guess before a board is given work
 
 ### Before updating
