@@ -1566,7 +1566,7 @@ fn the_commands_of_the_feeders_and_of_the_calibration_work_against_the_server_in
         "{}",
         out(&o)
     );
-    assert!(out(&o).contains("done, 7 of 7 (100%)"), "{}", out(&o));
+    assert!(out(&o).contains("done, 6 of 6 (100%)"), "{}", out(&o));
 }
 
 #[test]
@@ -2489,6 +2489,8 @@ fn the_commands_authorise_a_job_with_the_hash_that_server_status_shows() {
         "examples/board.pos",
         "examples/feeders.csv",
         "--keep-feeders",
+        "--side",
+        "top",
     ]);
     assert!(o.status.success(), "{}", err(&o));
     let sent = after(&out(&o), "toolpath_sha256 (server): ");
