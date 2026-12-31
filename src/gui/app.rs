@@ -402,6 +402,7 @@ impl AppState {
 
     /// Something that the plan depends on changed: the job is dropped and the plan is made again when it can be.
     pub fn changed(&mut self) {
+        self.tools.mark_old(self.ui.lang);
         self.session.reset();
         self.reported = None;
         self.finish_logged = false;
@@ -425,6 +426,7 @@ impl AppState {
     }
 
     fn replan_with(&mut self, say: bool) {
+        self.tools.mark_old(self.ui.lang);
         self.session.reset();
         self.reported = None;
         self.finish_logged = false;
@@ -782,6 +784,7 @@ impl AppState {
         }
         self.ws.remember();
         self.ws.feeders[at].base.count = count;
+        self.ws.mark_edited();
         self.replan();
         true
     }
@@ -1228,6 +1231,9 @@ impl AppState {
                 self.tools.error = ran.error;
                 self.tools.notice = ran.notice;
                 self.tools.made_by = ran.made_by;
+                if self.tools.stale {
+                    self.tools.mark_old(self.ui.lang);
+                }
             }
             None => self.tools.error = tr(Text::CmdStopped, self.ui.lang).to_string(),
         }
@@ -1507,6 +1513,11 @@ impl AppState {
         self.changed();
     }
 
+    pub fn set_board(&mut self, width_mm: Option<f64>, origin_x_mm: f64) {
+        self.ws.set_board(width_mm, origin_x_mm);
+        self.changed();
+    }
+
     pub fn set_order(&mut self, order: crate::config::OrderStrategy) {
         self.ws.set_order(order);
         self.changed();
@@ -1536,6 +1547,43 @@ impl AppState {
         }
         let edited = self.ws.edited_files();
         files.extend(edited.iter().map(|(n, t)| (*n, t.clone())));
+        // a plan with errors is saved, and both the files of the plan and the log say that it has them
+        let errors = self
+            .problems
+            .iter()
+            .filter(|p| p.severity == Severity::Error)
+            .count();
+        let warned = (errors > 0).then(|| {
+            crate::msg8::say(
+                self.ui.lang,
+                &[
+                    "WARNING: this plan was saved with {n} errors; do not use it before solving them",
+                    "AVISO: este plan se guardó con {n} errores; no lo use sin resolverlos",
+                    "WARNUNG: dieser Plan wurde mit {n} Fehlern gespeichert; nicht verwenden, bevor sie behoben sind",
+                    "ATTENTION : ce plan a été enregistré avec {n} erreurs ; ne l'utilisez pas avant de les corriger",
+                    "ATTENZIONE: questo piano è stato salvato con {n} errori; non usarlo prima di risolverli",
+                    "警告：この計画は {n} 件のエラーを含んだまま保存されました。解決するまで使用しないでください",
+                    "警告：此计划保存时仍有 {n} 个错误；解决之前请勿使用",
+                    "AVISO: este plano foi guardado com {n} erros; não o use sem os resolver",
+                ],
+                &[("n", errors.to_string())],
+            )
+        });
+        if let Some(said) = &warned {
+            for (name, text) in &mut files {
+                if *name == "report.txt" {
+                    *text = format!("{said}\n\n{text}");
+                } else if *name == "plan.json" {
+                    if let Ok(serde_json::Value::Object(mut plan)) = serde_json::from_str(text) {
+                        plan.insert("errors".to_string(), errors.into());
+                        if let Ok(marked) = serde_json::to_string_pretty(&plan) {
+                            *text = marked + "\n";
+                        }
+                    }
+                }
+            }
+            self.log.warn(said.clone());
+        }
         for (name, _) in &files {
             let target = dir.join(name);
             if self.is_input(&target) {

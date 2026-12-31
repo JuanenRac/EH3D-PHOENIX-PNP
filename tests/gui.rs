@@ -269,7 +269,14 @@ fn the_bottom_side_is_planned_about_the_middle_of_the_board() {
     let mut a = AppState::new(UiSettings::default());
     assert_eq!(a.load_sample(&samples::examples()), 6);
     a.set_side(Side::Bottom);
+    assert!(
+        a.planned.is_none(),
+        "the width of the board is not guessed from the parts"
+    );
+    a.set_board(Some(100.0), 0.0);
     let planned = a.planned.as_ref().expect("the bottom side has a plan");
+    // the only bottom part of the example is at x = 30 of a board 100 mm wide
+    assert!((planned.plan.plan.placements[0].x - 70.0).abs() < 1e-9);
     assert_eq!(planned.plan.plan.placements.len(), 1);
     assert_eq!(planned.plan.plan.placements[0].reference, "D1");
 }
