@@ -4,6 +4,12 @@ All notable changes to this project are documented here.
 
 ## [Unreleased]
 
+## [0.3.0] - Never guess before a board is given work
+
+### Before updating
+
+- The fiducial check now refuses by default, server-send needs --side for a two-sided table, a simulation that leaves parts aside ends with code 1, and stencil-apertures writes one file per side. Not tried on a machine.
+
 ### Fixed
 
 - **One stencil for each side:** `stencil-apertures --out F.csv` writes `F_top.csv` and `F_bottom.csv` (the bottom one mirrored in X) instead of one file with both sides mixed; `F.csv` itself is no longer written.
