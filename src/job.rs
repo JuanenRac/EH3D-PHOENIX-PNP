@@ -330,6 +330,8 @@ pub struct Job {
     /// What the camera found on the part that each nozzle holds, to be corrected in the place.
     corrections: Vec<Option<Offset>>,
     trace: Trace,
+    /// The feeder and the first reading of the camera of each corrected part of this run, in the order of the picks; not part of the saved state.
+    pick_readings: Vec<(String, f64, f64)>,
     /// The feeder that served the last pick, to be switched off when that pick stops the job.
     last_feeder: Option<usize>,
     /// The feeder that each nozzle took the part it holds from, to count the part as placed from that feeder.
@@ -490,6 +492,7 @@ impl Job {
             actuators,
             corrections,
             trace: Trace::default(),
+            pick_readings: Vec::new(),
             last_feeder: None,
             held_from,
             place_offsets: Vec::new(),
@@ -639,6 +642,18 @@ impl Job {
     /// Each look is then made with the settings of the part that is looked at (the package and the value of its feeder). Like `set_vision`, it counts only with `vision = pipeline`.
     pub fn set_vision_profiles(&mut self, profiles: Profiles) {
         self.vision_profiles = Some(profiles);
+    }
+
+    /// What the camera returned of the picks of this run, as the file that `place-learn --feeders` reads (`feeder,dx_mm,dy_mm`). Empty without the align step.
+    pub fn pick_readings_csv(&self) -> String {
+        let mut out = String::from("feeder,dx_mm,dy_mm\n");
+        for (feeder, dx, dy) in &self.pick_readings {
+            out.push_str(&format!(
+                "{},{dx:.6},{dy:.6}\n",
+                crate::parts::csv_field(feeder)
+            ));
+        }
+        out
     }
 
     /// Takes the offsets of the placement that were learned, `(package, dx, dy)`, out of the places: the head goes to the place of a part less the offset of its package. A package with no
@@ -1438,6 +1453,8 @@ impl Job {
         a.max_mm = a.max_mm.max(first_mm);
         a.max_deg = a.max_deg.max(total.rotation_deg.abs());
         self.trace.readings.push(first);
+        self.pick_readings
+            .push((self.feeders[f].base.id.clone(), first.dx_mm, first.dy_mm));
         Ok(total)
     }
 

@@ -122,6 +122,7 @@ pub mod rotation;
 pub mod runs;
 pub mod runway;
 pub mod safety;
+pub mod seen;
 pub mod serialsig;
 pub mod server;
 pub mod setup;

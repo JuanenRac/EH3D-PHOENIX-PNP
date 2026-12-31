@@ -23,6 +23,7 @@ use crate::marks;
 use crate::msg8::{num, say};
 use crate::parts::{self, Part, Side};
 use crate::plan::{plan, Placement, Plan, Settings};
+use crate::seen::Seen;
 use crate::sha256::sha256_hex;
 use std::collections::{BTreeMap, BTreeSet};
 
@@ -719,6 +720,33 @@ pub fn plan_job_local(
     tables: &JobTables,
     local: Option<&LocalInput>,
 ) -> Result<JobPlan, String> {
+    let seen = Seen::default();
+    plan_job_seen(
+        parts_text,
+        feeders_text,
+        profile,
+        cfg,
+        options,
+        lang,
+        tables,
+        local,
+        &seen,
+    )
+}
+
+/// `plan_job_local`, with what a camera has seen of the feeders (`Seen`): the picks move by it before anything is planned or judged.
+#[allow(clippy::too_many_arguments)]
+pub fn plan_job_seen(
+    parts_text: &str,
+    feeders_text: &str,
+    profile: &DriverProfile,
+    cfg: &MachineConfig,
+    options: JobOptions,
+    lang: Lang,
+    tables: &JobTables,
+    local: Option<&LocalInput>,
+    seen: &Seen,
+) -> Result<JobPlan, String> {
     let catalog = tables.catalog;
     let mut board = parts::parse(parts_text)?;
     let taken = marks::take_fiducial_parts(&mut board, &cfg.fiducial_words, &cfg.fiducial_refs);
@@ -753,6 +781,7 @@ pub fn plan_job_local(
         .collect();
     // the higher priority first, and the order of the table among equals
     specs.sort_by_key(|f| std::cmp::Reverse(f.priority));
+    seen.move_picks(&mut specs)?;
     let feeders: Vec<Feeder> = specs.iter().map(|f| f.base.clone()).collect();
     let assigned = assign_side(&board, &feeders, Some(options.side));
     if let Some(spec) = assigned
@@ -809,6 +838,12 @@ pub fn plan_job_local(
             }
         }
     }
+    seen.take_loose(
+        &mut planned.placements,
+        &specs,
+        !profile.axis_rot.is_empty(),
+    )
+    .map_err(|e| e.localized(lang))?;
     check_job(&JobView {
         board: &board,
         specs: &specs,

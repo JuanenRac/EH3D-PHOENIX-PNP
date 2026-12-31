@@ -28,6 +28,7 @@ use eh3d_phoenix_pnp::msg8::{num as show, pick, say};
 use eh3d_phoenix_pnp::parts::Side;
 use eh3d_phoenix_pnp::plan::Placement;
 use eh3d_phoenix_pnp::safety::{replay, replay_text, Level, Rules};
+use eh3d_phoenix_pnp::seen::Seen;
 use eh3d_phoenix_pnp::toolpath::{self, JobOptions};
 
 pub fn load_profile(path: &str, lang: Lang) -> Result<DriverProfile, String> {
@@ -355,8 +356,28 @@ pub fn job_local(
     }
 }
 
+/// What a camera has seen of the feeders, from the files the options name (--pick-offsets F, which needs place_learn_apply = on, and --loose-seen F), and those files.
+pub fn job_seen(
+    args: &mut Vec<String>,
+    cfg: &MachineConfig,
+    lang: Lang,
+) -> Result<(Seen, Vec<String>), String> {
+    let mut seen = Seen::default();
+    let mut files = Vec::new();
+    if let Some(file) = flag(args, "--pick-offsets")? {
+        seen.read_offsets(&read_text(&file, cfg.max_file_bytes)?, cfg, lang)?;
+        files.push(file);
+    }
+    if let Some(file) = flag(args, "--loose-seen")? {
+        seen.read_loose(&read_text(&file, cfg.max_file_bytes)?)?;
+        files.push(file);
+    }
+    Ok((seen, files))
+}
+
 /// The placements of the job of the files `args[0]` (parts) and `args[1]` (feeders); the marks of the board that are left out are named. A job that does not pass the checks that can be
 /// made before anything is sent (the feeders, the footprints, the angles, the order, the trace of the lots and the heights) is refused here, before anything is run.
+#[allow(clippy::too_many_arguments)]
 pub fn job_of(
     args: &[String],
     profile: &DriverProfile,
@@ -364,6 +385,7 @@ pub fn job_of(
     options: JobOptions,
     tables: toolpath::JobTables,
     local: Option<&LocalInput>,
+    seen: &Seen,
     lang: Lang,
 ) -> Result<eh3d_phoenix_pnp::plan::Plan, String> {
     // a job is never started without a table that says the height and the footprint of its parts: nothing is read or planned before that is known
@@ -372,8 +394,8 @@ pub fn job_of(
     }
     let parts = read_text(&args[0], cfg.max_file_bytes)?;
     let feeders = read_text(&args[1], cfg.max_file_bytes)?;
-    let job = match toolpath::plan_job_local(
-        &parts, &feeders, profile, cfg, options, lang, &tables, local,
+    let job = match toolpath::plan_job_seen(
+        &parts, &feeders, profile, cfg, options, lang, &tables, local, seen,
     ) {
         Ok(job) => job,
         // a job that a check refuses is a check that was not passed: the exit code is 1, as for the other checks of a job
@@ -510,7 +532,7 @@ fn run_on<L: Link>(
     }
 }
 
-/// `driver-run PARTS FEEDERS PROFILE [--side top|bottom] [--board-width MM] [--origin-x MM] [--fault ...] [--seed S] [--script-out F] [--log-out F] [--partial] (--packages F | --catalog F) [--lots F]`: plans the board, turns the plan into the lines of
+/// `driver-run PARTS FEEDERS PROFILE [--side top|bottom] [--board-width MM] [--origin-x MM] [--pick-offsets F] [--loose-seen F] [--fault ...] [--seed S] [--script-out F] [--log-out F] [--partial] (--packages F | --catalog F) [--lots F]`: plans the board, turns the plan into the lines of
 /// the profile and sends them to a SIMULATED controller of the dialect of the profile, with its timeouts, retries and stop.
 pub fn driver_run(mut args: Vec<String>) -> Result<(), String> {
     let (lang, cfg) = language_and_config(&mut args)?;
@@ -522,6 +544,7 @@ pub fn driver_run(mut args: Vec<String>) -> Result<(), String> {
     let catalog = job_catalog(&mut args, &cfg, lang)?;
     let lots = job_lots(&mut args, &cfg, lang)?;
     let local = job_local(&mut args, &cfg, lang)?;
+    let (seen, seen_files) = job_seen(&mut args, &cfg, lang)?;
     finish(&args, 3)?;
     if args.len() < 3 {
         return Err("driver-run needs the parts, the feeders and a profile".into());
@@ -538,12 +561,14 @@ pub fn driver_run(mut args: Vec<String>) -> Result<(), String> {
         options,
         tables,
         local.as_ref().map(|l| &l.0),
+        &seen,
         lang,
     )?;
     // the lines of the whole job, before anything is sent: a step the profile cannot write stops the command here
     let script = toolpath::script_in(&profile, &planned.placements, lang)?;
     let mut inputs = vec![args[0].clone(), args[1].clone(), args[2].clone()];
     inputs.extend(local.into_iter().flat_map(|l| l.1));
+    inputs.extend(seen_files);
     let result = match profile.transport {
         Transport::Serial => {
             let mut s = Session::new(

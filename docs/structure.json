@@ -2110,6 +2110,19 @@
           }
         },
         {
+          "name": "seen.rs",
+          "desc": {
+            "en": "what a camera has seen of the feeders, given to every command that plans a job",
+            "es": "lo que una cámara ha visto de los alimentadores, dado a todo comando que planifica un trabajo",
+            "de": "was eine Kamera von den Feedern gesehen hat, für jeden Befehl, der einen Auftrag plant",
+            "fr": "ce qu'une caméra a vu des chargeurs, donné à toute commande qui planifie un travail",
+            "it": "ciò che una camera ha visto degli alimentatori, dato a ogni comando che pianifica un lavoro",
+            "ja": "カメラが見たフィーダーの情報を、ジョブを計画する各コマンドに渡す",
+            "zh": "相机看到的供料器信息，提供给每个规划作业的命令",
+            "pt": "o que uma câmara viu dos alimentadores, dado a todos os comandos que planeiam um trabalho"
+          }
+        },
+        {
           "name": "serialsig.rs",
           "desc": {
             "en": "the record of a board by its serial, signed with a hash and chained to the board before",
