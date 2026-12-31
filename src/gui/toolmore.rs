@@ -455,6 +455,8 @@ pub fn server_machine_run(
         }
     };
     let mut said = String::new();
+    // the changes of single slots, told only when the script does not reach its end (the table shows them when it does)
+    let mut changed = String::new();
     let mut table = None;
     // what was done is told also when a later line fails or is stopped: the server has already carried it out
     let mut run = || -> Result<(), String> {
@@ -474,10 +476,12 @@ pub fn server_machine_run(
                 let slot = script_number(slot, "the slot", u64::from(u32::MAX)).map_err(at)? as u32;
                 let count = script_number(count, "the count", u64::MAX).map_err(at)?;
                 table = Some(r.set_feeder(slot, part, count).map_err(at)?);
+                changed.push_str(&format!("line {}: {line}\n", n + 1));
             }
             ["clear", slot] => {
                 let slot = script_number(slot, "the slot", u64::from(u32::MAX)).map_err(at)? as u32;
                 table = Some(r.clear_feeder(slot).map_err(at)?);
+                changed.push_str(&format!("line {}: {line}\n", n + 1));
             }
             ["calibrate", what, target] | ["calibrate", what, target, _] => {
                 let what = Calibrate::parse(what)
@@ -576,7 +580,7 @@ pub fn server_machine_run(
     };
     let done = run();
     if let Err(why) = done {
-        return Err(format!("{said}{why}"));
+        return Err(format!("{changed}{said}{why}"));
     }
     let table = match table {
         Some(t) => t,

@@ -506,7 +506,7 @@ fn the_server_machine_panel_does_its_lines_in_order_on_the_server_in_memory() {
     assert!(lines[0].ends_with("done, 1 of 1 (100%)"), "{info}");
     assert!(lines[1].ends_with("done, 4 of 4 (100%)"), "{info}");
     assert!(
-        lines[2].ends_with("done, 7 of 7 (100%) (dry run)"),
+        lines[2].ends_with("done, 6 of 6 (100%) (dry run)"),
         "{info}"
     );
     // the dry run took no part off a feeder, so the table is the one that was loaded

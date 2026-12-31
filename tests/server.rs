@@ -1556,6 +1556,9 @@ fn the_commands_of_the_feeders_and_of_the_calibration_work_against_the_server_in
         "--sim",
         "--follow",
         "--dry-run",
+        "--load-feeders",
+        "--side",
+        "top",
     ]);
     assert!(o.status.success(), "{}", err(&o));
     assert!(
@@ -2468,6 +2471,8 @@ fn the_commands_authorise_a_job_with_the_hash_that_server_status_shows() {
         "server-send",
         "examples/board.pos",
         "examples/feeders.csv",
+        "--side",
+        "top",
         "--start",
     ]);
     assert_eq!(o.status.code(), Some(1), "{}", out(&o));

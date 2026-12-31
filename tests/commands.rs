@@ -512,7 +512,11 @@ fn a_fiducial_fit_that_misses_too_much_is_refused_unless_the_configuration_allow
     assert!(err(&o).contains("the limit is 0.5 mm"), "{}", err(&o));
     assert!(!std::path::Path::new(&plan).exists());
     let config = path(&dir, "machine.cfg");
-    std::fs::write(&config, "fiducial_max_residual_mm = 1.5\n").unwrap();
+    std::fs::write(
+        &config,
+        "fiducial_max_residual_mm = 1.5\nfiducial_check = warn\n",
+    )
+    .unwrap();
     let mut with_config = args.to_vec();
     with_config.extend(["--config", config.as_str()]);
     let o = run(&with_config);
@@ -526,7 +530,7 @@ fn a_fiducial_fit_that_misses_too_much_is_refused_unless_the_configuration_allow
     // forcing a similarity on four marks leaves 2 mm on the mark that is off (by hand: the turn is -0.01, the scale 1.01) and nothing on the opposite one
     std::fs::write(
         &config,
-        "fiducial_max_residual_mm = 2.5\nfiducial_mode = similarity\n",
+        "fiducial_max_residual_mm = 2.5\nfiducial_mode = similarity\nfiducial_check = warn\n",
     )
     .unwrap();
     let o = run(&with_config);

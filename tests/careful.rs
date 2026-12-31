@@ -447,7 +447,8 @@ fn a_job_that_is_resumed_after_the_limit_of_faults_goes_on() {
     let mut job = Job::new(plan, feeders, cfg).unwrap();
     job.machine_mut().force_fail(SimOp::Pick, 1);
     job.machine_mut().force_fail(SimOp::Pick, 2);
-    assert_eq!(job.run(None).unwrap(), Phase::Stopped);
+    assert!(job.run(None).is_err());
+    assert_eq!(job.phase(), Phase::Stopped);
     job.resume();
     assert_eq!(job.run(None).unwrap(), Phase::Finished);
 }
