@@ -24,7 +24,7 @@ GPL-3.0-or-later - see LICENSE
 
 ---
 
-**诚实检查 - 当前真正能运行的内容：** 一个 Rust 库和一个命令行程序（`phoenix-pnp`），有 2403 个可在计算机上运行的测试：读取电路板的位置文件，为每个元件分配供料器（支持优先级、托盘和料带），从文件读取机器设置，为最多六个吸嘴的贴装头规划贴装顺序（等级、吸嘴头、角度限制、移动时间、拼板），写出上料表，并在模拟机器上逐步执行计划，可注入故障。它还有一个窗口（用 `--features gui` 构建），其逻辑在没有屏幕的情况下经过测试；绘制本身不在测试范围内；程序会拍摄自己窗口的图片（`--shot`），但没有人在屏幕上检查过绘制。它可以向服务器和节点发送指令，但没有在机器上试过，也没有用真实文件集合检查过。
+**诚实检查 - 当前真正能运行的内容：** 一个 Rust 库和一个命令行程序（`phoenix-pnp`），有 2406 个可在计算机上运行的测试：读取电路板的位置文件，为每个元件分配供料器（支持优先级、托盘和料带），从文件读取机器设置，为最多六个吸嘴的贴装头规划贴装顺序（等级、吸嘴头、角度限制、移动时间、拼板），写出上料表，并在模拟机器上逐步执行计划，可注入故障。它还有一个窗口（用 `--features gui` 构建），其逻辑在没有屏幕的情况下经过测试；绘制本身不在测试范围内；程序会拍摄自己窗口的图片（`--shot`），但没有人在屏幕上检查过绘制。它可以向服务器和节点发送指令，但没有在机器上试过，也没有用真实文件集合检查过。
 
 ---
 
@@ -37,7 +37,7 @@ GPL-3.0-or-later - see LICENSE
 |---|---|
 | 版本 | `0.3.0` |
 | 成熟度 | 脚手架 |
-| 测试 | 2403 |
+| 测试 | 2406 |
 | 技术栈 | Rust |
 | 真实硬件 | 未试过：这里的任何内容都没有在机器上运行过 |
 
@@ -53,7 +53,7 @@ GPL-3.0-or-later - see LICENSE
 |---|---|---|
 | 核心 | 🟡 | 读取电路板的位置文件，为每个元件分配供料器（优先级、托盘、料带），为最多六个吸嘴的贴装头规划贴装顺序（等级、吸嘴头、角度限制和移动时间），规划拼板并写出上料表；已在计算机上用正常和损坏的输入测试，但没有用真实文件集合测试。 |
 | 命令行 | 🟡 | `phoenix-pnp` 运行与库相同的函数（`parts`、`check`、`plan`、`schedule`、`preflight`、`simulate`、`loadsheet`、`config-check`, `check-bottom`, `tables-check`, `recipe-check`, `import-centroid`, `vision-test`）并打印结果；每个错误都以带 `PHOENIX-PNP-NNN` 代码的消息和非零退出码返回。 |
-| 测试 | 🟡 | 2403 个测试通过（`cargo test`），包括正常情况、边界情况、损坏的输入和小型生成的用例。 |
+| 测试 | 🟡 | 2406 个测试通过（`cargo test`），包括正常情况、边界情况、损坏的输入和小型生成的用例。 |
 | 机器配置 | 🟡 | 带版本号的 `键 = 值` 文件、会指出行号的校验器以及安全限制（Z 行程、X 和 Y 的限位、重试次数、吸嘴角度）；这些值没有与真实机器比对过。 |
 | 模拟器与作业 | 🟡 | 虚拟时钟、按概率（带种子）或在选定位置注入的故障、重试、警报与搁置两种策略、反复故障后停用的供料器、暂停、单步执行以及可用于恢复的已保存状态；只是模拟，没有驱动过任何机器。 |
 | 安全 | 🟡 | 纯安全 Rust（`forbid(unsafe_code)`）：处理收到的文件时不会 panic，错误的值会返回带原因的错误；没有独立审查。 |
@@ -172,7 +172,7 @@ GPL-3.0-or-later - see LICENSE
 * **G-code 驱动，仅在模拟器上试过** (`src/gcodedriver.rs`, `src/gcodesim.rs`, `src/driver.rs`, `src/drivertest.rs`, `src/textmatch.rs`, `src/cmd_drive.rs`, `examples/driver_marlin.cfg`, `examples/driver_klipper.cfg`): 第一个驱动是文件里的配置档，适用于串口的 Marlin 和经 Moonraker 的 Klipper：包括连接、回零和让机器处于安全状态的行，移动的模板（后面总是跟着等待它的行），切换的引脚和泵，应答的模式（`ok`、错误、`busy`、带 `E` 轴的位置），进给、高度和限位，时间和重试。`phoenix-pnp driver-check PROFILE` 读取并检查它（每个键都有范围；超过最大值的进给、超出限位的位置或无法编译的模式都是带行号的错误，用八种语言显示）；`driver-test PROFILE TRANSCRIPT` 用记录的应答对照模式（`examples/marlin_answers.txt`、`examples/klipper_answers.txt`）；`driver-run PARTS FEEDERS PROFILE [--fault ...]` 规划电路板，并把它写成配置档的行发送给可注入故障的模拟 Marlin 或 Klipper（某一行出错、没有应答、控制器停机、`busy` 行、与真实不符的位置）：查询或切换会再次发出，移动不会发两次（等待超时则通过询问头部位置来判定），出错、重试不够或位置与要求不符时，会在执行 `safe_stop` 的行后停止，之后不再发送任何东西。`homing-repeat`（N 次回零后位置的离散）和 `bringup`（首次启动的步骤，各显示 PASS 或 FAIL）在同一个模拟器上运行。不会打开端口，也没有用它移动过任何机器：它显示 `evidence=simulator`。
 * **驱动的动作与控制台语言**（`src/gcodedriver.rs`、`src/driver.rs`、`src/events.rs`）：每次拾取零件前，吸嘴轴先转到拾取角度；回零同样遵守互锁和保持状态；控制器表示不认识的指令会停止会话（`stop_on_unknown_command`）；默认停机也会关闭吹气阀；`bringup` 的方形移动先抬起，并保持在限位之内。窗口控制台用八种语言说明模拟机器的动作。以上仅在计算机上试过（`evidence=simulator`）。
 * **什么才算移动完成、什么让机器安全** (`src/driver.rs`, `src/toolpath.rs`, `src/nodelink.rs`)：驱动作业按供料器的角度拾取每个元件并应用旋转规则；没有 `ok` 的等待不算移动完成；被保持的运行、重启的控制器和未执行的旋转都会发送 `safe_stop` 的行后停止，未被确认的行会提示；以 `safe_state` 拒绝的供料器节点立即被保持，无应答的指令之后发送停止，存疑的编带等待人工确认；原因以八种语言显示。仅在模拟器上试过。
-* **停止按钮与急停按钮** (`src/driver.rs`, `src/gcodedriver.rs`, `src/gcodesim.rs`, `src/cmd_drive.rs`)：下达停止时发送配置文件中的 `quick_stop` 指令（Marlin 的 `M410`）中断正在执行的移动，然后发送 `safe_stop` 的各行；Klipper 没有这样的指令（`quick_stop = none`），当前移动会先执行完。急停只发送 `emergency_stop`（`M112`）：**主板停机，重新连接前必须重启主板（按键或断电）**。`driver-run --stop-after N` 与 `--emergency-after N` 在发送 N 行后下达指令，运行于模拟控制器及其移动队列。窗口没有到 G-code 控制器的连接，因此还没有这两个指令的按钮。仅在模拟器上试过。
+* **停止按钮与急停按钮** (`src/driver.rs`, `src/gcodedriver.rs`, `src/gcodesim.rs`, `src/cmd_drive.rs`)：下达停止时发送配置文件中的 `quick_stop` 指令（Marlin 的 `M410`）中断正在执行的移动，然后发送 `safe_stop` 的各行；Klipper 没有这样的指令（`quick_stop = none`），因此在 Klipper 上停止指令与急停一样发送 `emergency_stop`（`M112`）：**Klipper 停机，必须重启**（`FIRMWARE_RESTART`），之后无法再发送 `safe_stop`。急停只发送 `emergency_stop`（`M112`）：**主板停机，重新连接前必须重启主板（按键或断电）**。`driver-run --stop-after N` 与 `--emergency-after N` 在发送 N 行后下达指令，运行于模拟控制器及其移动队列。窗口没有到 G-code 控制器的连接，因此还没有这两个指令的按钮。仅在模拟器上试过。
 * **元件高度与移动高度的核对** (`src/toolpath.rs`, `src/cmd_drive.rs`, `src/config.rs`)：`driver-run` 和 `toolpath-hash` 从机器的床面起算 Z。在发送任何内容之前，它们把电路板厚度（`board_thickness_mm`，默认 1.6）和余量 `z_clearance_mm`（默认 1）加到每个元件的高度上（来自 `--packages` 和 `--catalog`，否则取 `default_height_mm`）。放不进配置文件 `z_travel_mm` 之下的元件以代码 `PHOENIX-PNP-061` 拒绝；按该高度携带时会碰到之前已贴装的最高元件的，以 `PHOENIX-PNP-062` 拒绝；退出码为 1，且不写任何一行。第二项检查取至今已贴装的最高元件，不论其位置，因此偏保守；`z_pick_mm` 和 `z_place_mm` 也会判断，同样从床面起算：吸嘴在供料器中接触元件的高度是 `feeder_top_z_mm`（默认 0）加元件高度，在电路板上是 `board_thickness_mm` 加元件高度；配置档的高度与此相差超过 `z_contact_tolerance_mm`（默认 0.5），无论偏高或偏低，都会在发送任何内容之前以 `PHOENIX-PNP-063`（拾取）或 `PHOENIX-PNP-064`（放置）拒绝；示例配置档适用于高 0.7 mm 的小元件。仅在模拟控制器上试过。 设置 `z_check_uses_positions = yes`（默认关闭）后，第二项核对会查看元件的位置：只有当所携带元件从供料器到放置点的路径经过两个本体对角线长度加余量之内时，先前放置的元件才算数；本体尺寸未知的元件始终算数；使用 `batch_pick` 时，按各自的偏移跟踪每个携带元件的吸嘴路径。使用 `z_place_per_part = yes`（默认关闭）时，每个元件按自己的高度放置，从床面算起：`board_thickness_mm` 加上该元件的高度，而不是配置档中统一的 `z_place_mm`，因此扁平元件和高元件不会放在同一个 Z；移动高度、Z 限位和拾取照旧判断，只有不是数字的高度才会拒绝放置。 设置 `driver_moving_feeders = yes`（默认关闭）后，`driver-run` 和 `toolpath-hash` 也可从料条和托盘供料器取料，每个元件在自己的位置拾取。
 * **发送任何内容之前对作业的检查** (`src/toolpath.rs`, `src/cmd_drive.rs`, `src/cmd_extra.rs`)：`driver-run` 和 `toolpath-hash` 先查看整个作业，在以下情况下以退出码 1 拒绝，不发送也不写入任何内容：供料器缺少元件（`PHOENIX-PNP-065`）或没有供料器存放某个元件（`066`；用 `--partial` 只贴装能贴装的部分）；元件没有封装（`067`：封装为空，或在给出 `--packages` 或 `--catalog` 时没有任何表描述该封装）；角度不是有效角度（`068`）；贴装顺序与电路板不符（`069`：元件丢失或被贴装两次，或贴装头没有的吸嘴或批次）；以及使用 `--lots F`（`feeder,lot` 表）时，供应元件的供料器没有批次（`070`）。报告的是第一个未通过的检查，用八种语言并带上出问题的名称。仅在模拟器上试过。作业需要一张给出其元件高度和封装的表：既没有 `--packages` 也没有 `--catalog`（或表只有表头）时，两个命令都会在读取任何内容之前拒绝，给出 `PHOENIX-PNP-071`、退出码 1 以及八种语言的原因。
 * **在指令进行中停止**（`src/nodelink.rs`）：`StopHandle` 是任何人都可以在等待指令期间随时发出的停止节点的请求（另一个线程、按钮、互锁）。节点的第二条链路会立即发送停止；没有第二条链路，或停止没有送达时，会在指令结束后立即发送，并在任何其他指令之前再次发送，在送达之前谁也不能确认该节点。被停止的节点保持锁定直到有人确认（`Hold::Stopped`，用八种语言说明），在送料途中被停止的供料器的编带要等人检查。仅用模拟节点试过；`node-sim` 和窗口的节点面板会把句柄交给节点：其“停止节点”按钮会立刻要求两个节点停止，没有送达的停止（节点被切断）会在每次查询时重发，送达之前任何人都不能确认；该面板的节点是模拟的。窗口提供全部节点的总停止：工具栏中的大按钮和 Esc 键；它只是软件，不能代替实体急停装置。
@@ -503,7 +503,7 @@ cargo run --release --features gui
 
 ## 🧪 测试
 
-测试套件共有 2403 个测试（`cargo test`，在 CI 中于 Windows 和 Linux 上运行）。它们检查正常情况、边界情况和损坏的输入：空文件、乱码和被截断的文件绝不会引发 panic。由固定种子生成的小型用例（每次运行得到相同的数字）检查：计划不依赖文件顺序，路径绝不会变长，在任意位置保存并恢复的作业与从未停止的作业结果相同，长度和角度可来回换算。CI 还会运行 `cargo fmt --check`、把警告当作错误的 `cargo clippy` 以及 `python -I tools/ci_validate.py`。
+测试套件共有 2406 个测试（`cargo test`，在 CI 中于 Windows 和 Linux 上运行）。它们检查正常情况、边界情况和损坏的输入：空文件、乱码和被截断的文件绝不会引发 panic。由固定种子生成的小型用例（每次运行得到相同的数字）检查：计划不依赖文件顺序，路径绝不会变长，在任意位置保存并恢复的作业与从未停止的作业结果相同，长度和角度可来回换算。CI 还会运行 `cargo fmt --check`、把警告当作错误的 `cargo clippy` 以及 `python -I tools/ci_validate.py`。
 
 ## 🏗️ 构建与发布
 

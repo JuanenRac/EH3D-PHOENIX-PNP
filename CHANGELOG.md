@@ -7,6 +7,11 @@ All notable changes to this project are documented here.
 ### Before updating
 
 - The login saved for the server has to be entered again: a token kept before had no server address with it and is discarded.
+- With a Klipper profile the stop order now shuts Klipper down (`M112`), and Klipper has to be restarted before connecting again. Simulator only.
+
+### Changed
+
+- **The stop button on Klipper is the emergency stop:** Klipper has no `M410`, so the move under way used to end first; now the stop order sends `emergency_stop` (`M112`), as the emergency order does, and both say in eight languages to restart Klipper (`FIRMWARE_RESTART`). `safe_stop` is not sent after it. A Klipper profile that names a `quick_stop` of its own keeps it, and other controllers still stop with `M410`. Tried on the simulator only.
 
 ### Fixed
 
