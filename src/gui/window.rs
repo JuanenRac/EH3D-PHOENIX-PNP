@@ -3197,7 +3197,7 @@ impl PnpApp {
     /// What the status bar says about the machine: the window simulates, but with a server in the settings its server tools act on the machine of the server.
     fn status_machine_words(&self) -> String {
         let lang = self.s.lang();
-        if self.s.ws.cfg.mode != crate::config::Mode::Server {
+        if self.s.ws.cfg.mode != crate::server::Mode::Server {
             return tr(Text::StatusSimulator, lang).to_string();
         }
         crate::msg8::say(

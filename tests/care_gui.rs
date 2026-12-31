@@ -60,10 +60,9 @@ fn a_fix_that_raises_a_feeder_is_saved() {
 #[test]
 fn settings_that_cannot_read_the_parts_are_not_taken_by_halves() {
     let mut ws = Workspace::new(Lang::En);
-    ws.load_text("parts.csv", "ref,val,package,x,y,rot\nR1,10k,R,10,10,0\n")
-        .unwrap();
+    ws.load_text("parts.csv", PARTS).unwrap();
     let before = ws.cfg.clone();
-    let bad = "x_speed_mm_s = 77\nheader_side = val\n";
+    let bad = "x_speed_mm_s = 77\nmax_parts = 1\n";
     assert!(ws.load_text("machine.cfg", bad).is_err());
     assert!(ws.cfg == before);
 }
