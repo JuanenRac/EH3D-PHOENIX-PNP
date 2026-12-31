@@ -4,6 +4,17 @@ All notable changes to this project are documented here.
 
 ## [Unreleased]
 
+### Fixed
+
+- **The bottom side never guesses the board:** the window asks for the width and the left edge of the board (it no longer takes the extent of the parts), the correction of the rotation of a package and `component_origin = pads_center` turn with the part underneath too, in the plan and in the job of the driver, and measured fiducials are refused for the bottom side.
+- **What is sent to the server is one side of the board:** `server-send`, `server-request` and the server tools take `--side`, `--board-width`, `--origin-x` and the table of packages; a table with both sides is refused until the side is said, parts not to be mounted are left out, a turned tape is refused, the slots of the column `slot` are kept (with a warning when they cannot be) and two parts never share a name. `--dry-run` leaves the table of feeders of the server as it is unless `--load-feeders` is said.
+- **The queue:** `queue-add --board-width/--origin-x` (needed for the bottom side), the commands that change a queue wait for no other, and `queue-run` stops before a board for which the feeders do not hold enough parts, counting the boards already made in the run.
+- **The job:** the driver leaves out the parts not to be mounted and says which; `simulate` ends with 1 when parts were put aside; going on after the limit of faults does not stop again at the next good pick; the offset that the camera saw turns with the nozzle; a part that the picture cuts is not measured.
+- **Safety and nodes:** a driver profile whose `safe_stop` leaves an actuator on is refused, and `node-order` and `node-job` insist on a stop and say whether the node confirmed it.
+- **Values and packages:** `1M` and `1m` are no longer one value, a capacitor has its own heights (and QFP, TQFP and SOT-223 theirs), and a panel whose boards would overlap is refused.
+- **The window:** counts corrected from the problems or the load sheet are saved, settings that cannot read the parts are not taken by halves, an angle over 359 is not clamped, the result of a tool is marked old when the data change, a plan saved with errors says so, what the server already did is told when a later line fails and the status bar says when the server tools act on a real machine.
+- **A turned tray or strip is told:** its parts are placed as lying at 0 degrees, and the job says which feeders are turned.
+
 ### Added
 
 - **The learned picks of the feeders in the whole job (`--pick-offsets` in `check`, `plan`, `driver-run` and `toolpath-hash`; off by default):** the plan, the lines of the driver and their fingerprint pick each feeder at the place learned from what the camera saw, as `simulate` and `schedule` already did; `check` and `plan` read `--config` with it. The server keeps its own calibration of its feeders and its hash does not include this one. Simulated only. Test in `tests/importcli.rs`.
@@ -12,6 +23,8 @@ All notable changes to this project are documented here.
 
 ### Changed
 
+- **`fiducial_check` is `refuse` by default:** a fit that misses a mark is no longer only warned about.
+- **The README no longer says that no machine is controlled:** the machine and camera are simulated, and the orders to a server and to nodes are real and untried.
 - **Pictures of the README:** taken again with the current window of the program.
 - The workflows build against EH3D-COMMON 0.5.6, each named by its release tag, and the third-party notices are checked with the tool of that same checkout.
 
