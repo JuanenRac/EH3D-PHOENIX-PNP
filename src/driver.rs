@@ -39,7 +39,8 @@ pub enum Kind {
     Interlock,
 }
 
-/// A stop a person orders: `Stop` cuts the moves under way (`quick_stop` of the profile) and sends `safe_stop`; `Emergency` halts the controller (`emergency_stop`).
+/// A stop a person orders: `Stop` cuts the moves under way (`quick_stop` of the profile) and sends `safe_stop`; `Emergency` halts the controller (`emergency_stop`). Klipper has no line that cuts a move,
+/// so there `Stop` halts the controller as `Emergency` does, unless the profile names a `quick_stop` of its own.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Order {
     Stop,
@@ -60,6 +61,11 @@ pub enum Why {
     Emergency {
         line: String,
         delivered: bool,
+    },
+    /// The line that shuts Klipper down left; `ordered_stop` when the person pressed the stop button and not the emergency one.
+    KlipperShutdown {
+        line: String,
+        ordered_stop: bool,
     },
     Held(Level),
     Interlock(Violation),
@@ -182,6 +188,35 @@ impl Why {
                     "非常停止は送信できませんでした（「{line}」）：物理的な停止装置を使ってください",
                     "急停指令未发出（“{line}”）：请使用实体急停",
                     "A PARAGEM DE EMERGÊNCIA NÃO SAIU ('{line}'): use a paragem física",
+                ],
+                vec![("line", line.clone())],
+            ),
+            Why::KlipperShutdown {
+                line,
+                ordered_stop: true,
+            } => (
+                [
+                    "stop ordered: Klipper has no line that cuts a move, so the emergency stop '{line}' was sent and Klipper shuts down; restart Klipper (FIRMWARE_RESTART) before connecting again",
+                    "parada ordenada: Klipper no tiene una línea que corte un movimiento, así que se envió la parada de emergencia '{line}' y Klipper se apaga; hay que reiniciar Klipper (FIRMWARE_RESTART) antes de volver a conectar",
+                    "Stopp befohlen: Klipper hat keine Zeile, die eine Bewegung abbricht, deshalb wurde der Not-Halt '{line}' gesendet und Klipper schaltet ab; Klipper vor dem erneuten Verbinden neu starten (FIRMWARE_RESTART)",
+                    "arrêt demandé : Klipper n'a pas de ligne qui coupe un mouvement, l'arrêt d'urgence '{line}' a donc été envoyé et Klipper s'arrête ; redémarrez Klipper (FIRMWARE_RESTART) avant de vous reconnecter",
+                    "arresto ordinato: Klipper non ha una riga che interrompe un movimento, quindi è stato inviato l'arresto di emergenza '{line}' e Klipper si spegne; riavviare Klipper (FIRMWARE_RESTART) prima di ricollegarsi",
+                    "停止が指示されました：Klipper には移動を打ち切る行がないため、非常停止「{line}」を送信しました。Klipper は停止します。再接続する前に Klipper を再起動してください（FIRMWARE_RESTART）",
+                    "已下达停止：Klipper 没有中断移动的指令，因此已发送急停“{line}”，Klipper 停机；重新连接前必须重启 Klipper（FIRMWARE_RESTART）",
+                    "paragem ordenada: o Klipper não tem uma linha que corte um movimento, por isso foi enviada a paragem de emergência '{line}' e o Klipper desliga-se; reinicie o Klipper (FIRMWARE_RESTART) antes de voltar a ligar",
+                ],
+                vec![("line", line.clone())],
+            ),
+            Why::KlipperShutdown { line, .. } => (
+                [
+                    "emergency stop: '{line}' was sent and Klipper shuts down; restart Klipper (FIRMWARE_RESTART) before connecting again",
+                    "parada de emergencia: se envió '{line}' y Klipper se apaga; hay que reiniciar Klipper (FIRMWARE_RESTART) antes de volver a conectar",
+                    "Not-Halt: '{line}' wurde gesendet und Klipper schaltet ab; Klipper vor dem erneuten Verbinden neu starten (FIRMWARE_RESTART)",
+                    "arrêt d'urgence : '{line}' a été envoyée et Klipper s'arrête ; redémarrez Klipper (FIRMWARE_RESTART) avant de vous reconnecter",
+                    "arresto di emergenza: inviata '{line}' e Klipper si spegne; riavviare Klipper (FIRMWARE_RESTART) prima di ricollegarsi",
+                    "非常停止：「{line}」を送信し、Klipper は停止します。再接続する前に Klipper を再起動してください（FIRMWARE_RESTART）",
+                    "急停：已发送“{line}”，Klipper 停机；重新连接前必须重启 Klipper（FIRMWARE_RESTART）",
+                    "paragem de emergência: foi enviada '{line}' e o Klipper desliga-se; reinicie o Klipper (FIRMWARE_RESTART) antes de voltar a ligar",
                 ],
                 vec![("line", line.clone())],
             ),
@@ -549,9 +584,15 @@ impl<L: Link> Session<L> {
         })
     }
 
-    /// The stop button: the line that cuts the moves (`quick_stop`), then the lines of `safe_stop`; nothing more is sent until a new session.
+    /// The stop button: the line that cuts the moves (`quick_stop`), then the lines of `safe_stop`; nothing more is sent until a new session. Klipper does not know `M410`: with no line of its own the
+    /// stop is the emergency stop, and Klipper has to be restarted.
     pub fn stop(&mut self) -> Failure {
         let line = self.profile.quick_stop.clone();
+        if self.profile.dialect == Dialect::Klipper
+            && (line.is_empty() || line.eq_ignore_ascii_case("M410"))
+        {
+            return self.halt_the_controller(true);
+        }
         let failure = Failure::new(Kind::Halted, Why::StopOrdered { line: line.clone() });
         if self.state != State::Halted {
             self.halt_with((!line.is_empty()).then_some(line), &failure.detail);
@@ -561,6 +602,10 @@ impl<L: Link> Session<L> {
 
     /// The emergency button: `emergency_stop`, once, also in a session that is already stopped. The controller halts, so nothing else is sent: the board has to be reset.
     pub fn emergency_stop(&mut self) -> Failure {
+        self.halt_the_controller(false)
+    }
+
+    fn halt_the_controller(&mut self, ordered_stop: bool) -> Failure {
         self.state = State::Halted;
         let line = self.profile.emergency_stop.clone();
         let delivered = !matches!(
@@ -568,7 +613,12 @@ impl<L: Link> Session<L> {
             Err(LinkError::Closed(_))
         );
         self.note(&line, if delivered { "sent" } else { "not sent" });
-        Failure::new(Kind::Halted, Why::Emergency { line, delivered })
+        let why = if delivered && self.profile.dialect == Dialect::Klipper {
+            Why::KlipperShutdown { line, ordered_stop }
+        } else {
+            Why::Emergency { line, delivered }
+        };
+        Failure::new(Kind::Halted, why)
     }
 
     /// Tells the session what a sensor says (a door closed, the nozzles lifted). A name that is not a name (letters, digits and `_`, at most `MAX_SIGNAL`) and a new name when `MAX_SIGNALS`

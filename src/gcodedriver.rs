@@ -378,7 +378,7 @@ pub struct DriverProfile {
     pub disable: Vec<String>,
     pub home: Vec<String>,
     pub safe_stop: Vec<String>,
-    /// The line of an ordered stop that cuts the moves under way (`M410` of Marlin), sent before `safe_stop`; empty (`none`) when the controller has no such line, and so for Klipper unless the profile names one.
+    /// The line of an ordered stop that cuts the moves under way (`M410` of Marlin), sent before `safe_stop`; empty (`none`) when the controller has no such line, and so for Klipper unless the profile names one (with no line, the stop button of a Klipper profile sends `emergency_stop`).
     pub quick_stop: String,
     /// The line of the emergency stop (`M112`): the controller halts and has to be reset before it takes anything again.
     pub emergency_stop: String,
@@ -861,7 +861,7 @@ impl DriverProfile {
                 }
             }
         }
-        // Klipper does not know `M410`: without a line of its own an ordered stop sends `safe_stop` only
+        // Klipper does not know `M410`: without a line of its own an ordered stop sends `emergency_stop`
         if p.dialect == Dialect::Klipper && !seen.iter().any(|s| s == "quick_stop") {
             p.quick_stop.clear();
         }
