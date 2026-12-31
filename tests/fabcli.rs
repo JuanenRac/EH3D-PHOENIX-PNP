@@ -414,7 +414,7 @@ fn stencil_apertures_gives_the_openings_and_exits_with_two_on_a_warning() {
         text.contains("das Flächenverhältnis einer Öffnung"),
         "{text}"
     );
-    let rows = std::fs::read_to_string(&csv).unwrap();
+    let rows = std::fs::read_to_string(dir.join("openings_top.csv")).unwrap();
     assert!(rows.contains("H1,window,"));
     assert!(rows.contains("U1,pad,10.0000,10.0000,0.2550,"), "{rows}");
     assert!(!run(&["stencil-apertures"]).status.success());
