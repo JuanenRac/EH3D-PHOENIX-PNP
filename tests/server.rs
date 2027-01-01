@@ -2678,6 +2678,6 @@ fn a_cancel_that_is_lost_is_sent_again_and_the_job_is_said_to_go_on() {
         Ok(_) => panic!("a cancel that never arrived was taken for done"),
         Err(why) => assert!(why.contains("may still be running"), "{why}"),
     }
-    // as often as `server_attempts` of the target says
-    assert_eq!(r.transport.cancels, 3);
+    // as often as `server_attempts` of the target says, and as often again after the machine has been told to stop
+    assert_eq!(r.transport.cancels, 6);
 }

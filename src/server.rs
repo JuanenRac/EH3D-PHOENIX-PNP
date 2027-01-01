@@ -1389,14 +1389,62 @@ impl<T: Transport> Remote<T> {
         }
     }
 
+    /// Cancels the job of a stop. When the server does not take the cancel, the machine itself is told to stop and the cancel is asked once more.
     fn cancel_for_stop(&mut self, id: &str) -> Result<Option<JobInfo>, String> {
-        match self.order(id, Order::Cancel) {
-            Ok(_) => Ok(None),
-            Err(why) => Err(format!(
-                "the server did not take the cancel of the job {id}: {why}\n{}",
-                self.still_running(id)
-            )),
+        let why = match self.order(id, Order::Cancel) {
+            Ok(_) => return Ok(None),
+            Err(why) => why,
+        };
+        let told = self.stop_machine();
+        // the stop of the machine ends its job, and then the cancel has nothing left to take
+        if self.order(id, Order::Cancel).is_ok() || matches!(self.job(id), Ok(j) if j.finished()) {
+            return Ok(None);
         }
+        Err(format!(
+            "the server did not take the cancel of the job {id}: {why}\n{}\n{}",
+            self.machine_stop_said(told),
+            self.still_running(id)
+        ))
+    }
+
+    /// The stop of the machine on the server (`POST /machines/{id}/stop`): true when an order left for it. A server of an earlier version does not know a
+    /// machine of this kind there, which is an error.
+    pub fn stop_machine(&mut self) -> Result<bool, String> {
+        let path = format!("/api/v1/machines/{}/stop", checked_id(&self.machine)?);
+        let answer = self.ok("POST", &path, None)?;
+        Ok(matches!(
+            answer["outcome"].as_str(),
+            Some("stopped" | "asked")
+        ))
+    }
+
+    fn machine_stop_said(&self, told: Result<bool, String>) -> String {
+        const SENT: [&str; 8] = [
+            "the stop of the machine was sent too: if it still moves, use its physical stop",
+            "también se envió la parada de la máquina: si sigue moviéndose, use su parada física",
+            "der Stopp der Maschine wurde auch gesendet: bewegt sie sich noch, den Not-Aus der Maschine benutzen",
+            "l'arrêt de la machine a aussi été envoyé : si elle bouge encore, utilisez son arrêt physique",
+            "è stato inviato anche l'arresto della macchina: se si muove ancora, usare il suo arresto fisico",
+            "機械の停止指令も送信しました。まだ動く場合は本体の非常停止を使用してください",
+            "也已发送机器停止指令：如果机器仍在运动，请使用实体急停",
+            "a paragem da máquina também foi enviada: se ainda se mexer, use a paragem física",
+        ];
+        const NOT_SENT: [&str; 8] = [
+            "the stop of the machine did not get through either: use its physical stop now",
+            "la parada de la máquina tampoco llegó: use ya su parada física",
+            "auch der Stopp der Maschine kam nicht an: jetzt den Not-Aus der Maschine benutzen",
+            "l'arrêt de la machine n'est pas passé non plus : utilisez son arrêt physique maintenant",
+            "nemmeno l'arresto della macchina è arrivato: usare subito il suo arresto fisico",
+            "機械の停止指令も届きませんでした。直ちに本体の非常停止を使用してください",
+            "机器停止指令也未送达：请立即使用实体急停",
+            "a paragem da máquina também não chegou: use já a paragem física",
+        ];
+        let said = if matches!(told, Ok(true)) {
+            SENT
+        } else {
+            NOT_SENT
+        };
+        said[lang_index(self.lang)].to_string()
     }
 
     fn feeders_path(&self) -> String {

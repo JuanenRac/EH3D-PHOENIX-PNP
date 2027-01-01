@@ -28,6 +28,7 @@ All notable changes to this project are documented here.
 
 ### Fixed
 
+- **A STOP whose cancel does not reach the server now stops the machine too:** a job of the server (calibration, feeders, dry run) had one cancel and nothing behind it. The machine is then told to stop (`POST /machines/{id}/stop`, which needs a server of the next version for a pick-and-place machine) and the cancel is asked again; when neither gets through, the message asks for the physical stop (8 languages). Tried against the server in memory only.
 - **A job resumed with a feeder that was moved says so:** the saved state keeps where each feeder picks, and `simulate` warns, in eight languages, naming the ones that moved. The job goes on; a state saved before says nothing.
 - **Before a job goes to the server:** `server-send` says how many parts of each side go, how many have no feeder and which slot has which feeder.
 - **What is read and shown:** `import-centroid` warns when the table has no column for the side; a node that answers `"ok": false` is not taken to have done what was asked; a word such as `fid` no longer takes `fidelity` for a mark; the angle fields of the feeders of the window leave a value they only show as it is.
