@@ -241,3 +241,82 @@ fn a_call_to_the_server_runs_on_its_own_thread() {
     assert!(ui.client().is_some());
     assert!(matches!(ui.panel.notice, Notice::Answered(_)));
 }
+
+/// The server in memory behind a link that loses the cancel of a job; the stop of the machine arrives or not.
+struct CancelLost {
+    inner: SimServer,
+    stop_arrives: bool,
+    stops: Vec<String>,
+    /// The cancel that was lost, which the stop of the machine carries out.
+    cancel: Option<String>,
+    stopped: bool,
+}
+
+impl server::Transport for CancelLost {
+    fn call(
+        &mut self,
+        method: &str,
+        path: &str,
+        body: Option<&serde_json::Value>,
+    ) -> Result<(u16, serde_json::Value), String> {
+        use eh3d_phoenix_pnp::server::Transport as _;
+        if path.ends_with("/cancel") && !self.stopped {
+            self.cancel = Some(path.to_string());
+            return Err("no answer".to_string());
+        }
+        if path.starts_with("/api/v1/machines/") && path.ends_with("/stop") {
+            self.stops.push(path.to_string());
+            if !self.stop_arrives {
+                return Err("no answer".to_string());
+            }
+            self.stopped = true;
+            if let Some(cancel) = self.cancel.clone() {
+                self.inner.call("POST", &cancel, None)?;
+            }
+            return Ok((200, serde_json::json!({"outcome": "asked"})));
+        }
+        self.inner.call(method, path, body)
+    }
+}
+
+fn losing_the_cancel(stop_arrives: bool) -> (Remote<CancelLost>, serde_json::Value) {
+    let (sim, request) = machine();
+    let mut r = Remote::new(
+        CancelLost {
+            inner: sim.transport,
+            stop_arrives,
+            stops: Vec::new(),
+            cancel: None,
+            stopped: false,
+        },
+        &server::target_for(&MachineConfig::default(), true).unwrap(),
+    );
+    r.machine = sim.machine;
+    (r, request)
+}
+
+#[test]
+fn a_cancel_that_does_not_arrive_is_backed_by_the_stop_of_the_machine() {
+    let (mut r, request) = losing_the_cancel(true);
+    let path = format!("/api/v1/machines/{}/stop", r.machine);
+    let waits = Cell::new(0);
+    let end = r.run_job_unless(
+        "dry-run",
+        &request,
+        100,
+        &mut || waits.set(waits.get() + 1),
+        &|| waits.get() >= 2,
+    );
+    assert_eq!(r.transport.stops, [path]);
+    assert!(end.expect("the job was stopped").is_none());
+}
+
+#[test]
+fn a_stop_that_does_not_arrive_either_asks_for_the_physical_stop() {
+    let (mut r, request) = losing_the_cancel(false);
+    let end = r.run_job_unless("dry-run", &request, 100, &mut || {}, &|| true);
+    let why = end.expect_err("nothing was stopped");
+    assert!(why.contains("use its physical stop now"), "{why}");
+    assert!(why.contains("may still be running"), "{why}");
+    assert!(!r.transport.stops.is_empty());
+}
