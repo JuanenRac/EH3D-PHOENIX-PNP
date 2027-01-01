@@ -12,9 +12,11 @@ All notable changes to this project are documented here.
 - In the window, closing or loading other files with changes of the tables not saved takes the same order twice.
 - A file that `schedule`, `simulate` (its reports), `loadsheet` or `job-export` would replace and that holds something else is first copied to `<name>.bak`; the same file cannot be given for two outputs, and a board file that a panel names is never an output.
 - With a Klipper profile the stop order now shuts Klipper down (`M112`), and Klipper has to be restarted before connecting again. Simulator only.
+- A plan with errors is no longer saved: the window used to save it with a warning inside, and `schedule` and `job-export` used to write it with `--partial` even when a place was outside the travel.
 
 ### Changed
 
+- **A plan with errors is not saved:** the window lists the errors in the log and writes nothing, in eight languages. In `schedule` and `job-export`, `--partial` still leaves out the parts that cannot be fed, and any other error (the travel of X, Y or Z) now stops the command with no plan written; the list of `--missing` is still written.
 - **The stop button on Klipper is the emergency stop:** Klipper has no `M410`, so the move under way used to end first; now the stop order sends `emergency_stop` (`M112`), as the emergency order does, and both say in eight languages to restart Klipper (`FIRMWARE_RESTART`). `safe_stop` is not sent after it. A Klipper profile that names a `quick_stop` of its own keeps it, and other controllers still stop with `M410`. Tried on the simulator only.
 
 ### Fixed

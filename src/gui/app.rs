@@ -35,7 +35,7 @@ use crate::export;
 use crate::feeding::FeederSpec;
 use crate::fiducial;
 use crate::job::{Action, Phase};
-use crate::preflight::Severity;
+use crate::preflight::{Severity, Source};
 use crate::report::{self, ReportCheck, ReportInput};
 use crate::toolvalues;
 use eh3d_view::server_panel::Action as ServerAction;
@@ -1581,10 +1581,42 @@ impl AppState {
     }
 
     /// Writes the plan, the report and the load sheet (when there are slots) to the output folder. Gives the folder, or what went wrong. An output never goes over a file that was loaded.
+    /// A plan with errors is not saved: the errors are listed in the log and nothing is written.
     pub fn save_outputs(&mut self) -> Result<String, String> {
         let Some(p) = &self.planned else {
             return Err(tr(Text::NoPlan, self.ui.lang).to_string());
         };
+        let errors: Vec<String> = self
+            .problems
+            .iter()
+            .filter(|p| p.severity == Severity::Error)
+            .map(|p| match &p.source {
+                Source::Part(name) | Source::Feeder(name) | Source::Setting(name) => {
+                    format!("{name}: {}", p.line(self.ui.lang))
+                }
+                Source::Board => p.line(self.ui.lang),
+            })
+            .collect();
+        if !errors.is_empty() {
+            let count = errors.len().to_string();
+            for line in errors {
+                self.log.warn(line);
+            }
+            return Err(crate::msg8::say(
+                self.ui.lang,
+                &[
+                    "the plan has {n} errors: nothing was saved; solve them and save again",
+                    "el plan tiene {n} errores: no se ha guardado nada; resuélvalos y vuelva a guardar",
+                    "der Plan hat {n} Fehler: nichts wurde gespeichert; beheben Sie sie und speichern Sie erneut",
+                    "le plan contient {n} erreurs : rien n'a été enregistré ; corrigez-les puis enregistrez à nouveau",
+                    "il piano ha {n} errori: non è stato salvato nulla; risolvili e salva di nuovo",
+                    "計画に {n} 件のエラーがあるため、何も保存していません。解決してからもう一度保存してください",
+                    "计划有 {n} 个错误：未保存任何内容；请解决后重新保存",
+                    "o plano tem {n} erros: nada foi guardado; resolva-os e guarde outra vez",
+                ],
+                &[("n", count)],
+            ));
+        }
         let dir = if self.ui.out_dir.trim().is_empty() {
             PathBuf::from(".")
         } else {
@@ -1604,43 +1636,6 @@ impl AppState {
         }
         let edited = self.ws.edited_files();
         files.extend(edited.iter().map(|(n, t)| (*n, t.clone())));
-        // a plan with errors is saved, and both the files of the plan and the log say that it has them
-        let errors = self
-            .problems
-            .iter()
-            .filter(|p| p.severity == Severity::Error)
-            .count();
-        let warned = (errors > 0).then(|| {
-            crate::msg8::say(
-                self.ui.lang,
-                &[
-                    "WARNING: this plan was saved with {n} errors; do not use it before solving them",
-                    "AVISO: este plan se guardó con {n} errores; no lo use sin resolverlos",
-                    "WARNUNG: dieser Plan wurde mit {n} Fehlern gespeichert; nicht verwenden, bevor sie behoben sind",
-                    "ATTENTION : ce plan a été enregistré avec {n} erreurs ; ne l'utilisez pas avant de les corriger",
-                    "ATTENZIONE: questo piano è stato salvato con {n} errori; non usarlo prima di risolverli",
-                    "警告：この計画は {n} 件のエラーを含んだまま保存されました。解決するまで使用しないでください",
-                    "警告：此计划保存时仍有 {n} 个错误；解决之前请勿使用",
-                    "AVISO: este plano foi guardado com {n} erros; não o use sem os resolver",
-                ],
-                &[("n", errors.to_string())],
-            )
-        });
-        if let Some(said) = &warned {
-            for (name, text) in &mut files {
-                if *name == "report.txt" {
-                    *text = format!("{said}\n\n{text}");
-                } else if *name == "plan.json" {
-                    if let Ok(serde_json::Value::Object(mut plan)) = serde_json::from_str(text) {
-                        plan.insert("errors".to_string(), errors.into());
-                        if let Ok(marked) = serde_json::to_string_pretty(&plan) {
-                            *text = marked + "\n";
-                        }
-                    }
-                }
-            }
-            self.log.warn(said.clone());
-        }
         for (name, _) in &files {
             let target = dir.join(name);
             if self.is_input(&target) {

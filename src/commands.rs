@@ -40,7 +40,9 @@ use eh3d_phoenix_pnp::parts::{
     bottom_table, parse_all, parse_with, take_references, BottomRotation, Part, Side,
 };
 use eh3d_phoenix_pnp::planner::{plan_advanced, AdvancedPlan, Options};
-use eh3d_phoenix_pnp::preflight::{has_errors, preflight, to_text, Check, Severity, Source};
+use eh3d_phoenix_pnp::preflight::{
+    has_errors, has_errors_left, preflight, to_text, Check, Severity, Source,
+};
 use eh3d_phoenix_pnp::preview;
 use eh3d_phoenix_pnp::recipe::{Limits, Recipe};
 use eh3d_phoenix_pnp::report::{self, ReportCheck, ReportInput};
@@ -617,6 +619,30 @@ fn stop_on_errors(p: &Prepared, planned: &Planned, partial: bool) -> Result<(), 
     Ok(())
 }
 
+/// A file of the plan is never written while the plan that would go in it has errors. `--partial` only leaves out the parts that cannot be fed: any other error stays in the plan.
+fn refuse_plan_with_errors(p: &Prepared, planned: &Planned) -> Result<(), String> {
+    if !has_errors_left(&planned.checks, &p.picks) {
+        return Ok(());
+    }
+    let why = say(
+        p.c.lang,
+        &[
+            "the plan has errors that --partial does not leave out: nothing was written",
+            "el plan tiene errores que --partial no deja fuera: no se ha escrito nada",
+            "der Plan hat Fehler, die --partial nicht weglässt: nichts wurde geschrieben",
+            "le plan contient des erreurs que --partial n'écarte pas : rien n'a été écrit",
+            "il piano ha errori che --partial non esclude: non è stato scritto nulla",
+            "計画には --partial で除外できないエラーがあるため、何も書き込んでいません",
+            "计划中有 --partial 无法排除的错误：未写入任何内容",
+            "o plano tem erros que --partial não deixa de fora: nada foi escrito",
+        ],
+        &[],
+    );
+    Err(crate::cmd_nodes::not_passed(
+        PnpError::new(Code::PreflightFailed, why).localized(p.c.lang),
+    ))
+}
+
 /// `order-compare`: the board planned with every order of the places and every way of changing the nozzle tips, side by side, with the fastest of each marked and what it would save over
 /// the configuration. Nothing is written and no configuration is changed.
 pub fn order_compare(args: Vec<String>) -> Result<(), String> {
@@ -703,6 +729,7 @@ pub fn schedule(mut args: Vec<String>) -> Result<(), String> {
     } else {
         None
     };
+    refuse_plan_with_errors(&p, &planned)?;
     let mut json = planned.plan.to_json();
     if let Some(h) = &heads {
         if let Ok(mut doc) = serde_json::from_str::<serde_json::Value>(&json) {
@@ -810,6 +837,7 @@ pub fn job_export(mut args: Vec<String>) -> Result<(), String> {
     refuse_same_file(&inputs, &out)?;
     let planned = make_plan(&p)?;
     stop_on_errors(&p, &planned, partial)?;
+    refuse_plan_with_errors(&p, &planned)?;
     let lang = p.c.lang;
     let l = move |e: PnpError| e.localized(lang);
     let text = match &state_path {
@@ -1615,7 +1643,7 @@ pub fn setup_sheet(mut args: Vec<String>) -> Result<(), String> {
     let c = common(&mut args)?;
     let used = usize::from(c.panel.is_none());
     finish(&args, used + 1)?;
-    let (parts, used, _dnp, boards) = load_parts(&args, &c)?;
+    let (parts, used, _dnp, board_files) = load_parts(&args, &c)?;
     let lang = c.lang;
     let l = move |e: PnpError| e.localized(lang);
     let feeders_path = args
@@ -1655,7 +1683,7 @@ pub fn setup_sheet(mut args: Vec<String>) -> Result<(), String> {
     print!("{}", sheet.text(lang));
     if let Some(out) = &out_path {
         let mut inputs = c.inputs.clone();
-        inputs.extend(boards);
+        inputs.extend(board_files);
         inputs.push(feeders_path.clone());
         if c.panel.is_none() {
             inputs.push(args[0].clone());
@@ -1688,7 +1716,7 @@ pub fn run_loadsheet(mut args: Vec<String>) -> Result<(), String> {
     let c = common(&mut args)?;
     let used = usize::from(c.panel.is_none());
     finish(&args, used + 2)?;
-    let (parts, used, dnp, boards) = load_parts(&args, &c)?;
+    let (parts, used, dnp, board_files) = load_parts(&args, &c)?;
     print!("{}", export::dnp_text(&dnp));
     let lang = c.lang;
     let slots_path = args.get(used).ok_or("a file of slots is needed")?;
@@ -1701,7 +1729,7 @@ pub fn run_loadsheet(mut args: Vec<String>) -> Result<(), String> {
     }
     let sheet = loadsheet::assign_slots(&needs, &slots, middle);
     let mut inputs = c.inputs.clone();
-    inputs.extend(boards);
+    inputs.extend(board_files);
     if c.panel.is_none() {
         inputs.push(args[0].clone());
     }

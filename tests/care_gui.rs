@@ -96,19 +96,19 @@ fn what_the_server_already_did_is_told_when_a_later_line_fails() {
 }
 
 #[test]
-fn a_plan_that_is_saved_with_errors_says_so() {
+fn a_plan_with_errors_is_not_saved() {
     let mut a = state(
         "ref,val,package,x,y,rot,side\nR1,10k,R,10,10,0,top\nR2,10k,R,20,10,0,top\n",
         "id,value,package,x,y,count\nF1,10k,R,-20,10,1\n",
     );
     let out = std::env::temp_dir().join(format!("phoenix_pnp_errors_{}", std::process::id()));
     let _ = std::fs::remove_dir_all(&out);
-    std::fs::create_dir_all(&out).unwrap();
     a.ui.out_dir = out.display().to_string();
-    a.save_outputs().unwrap();
-    let report = std::fs::read_to_string(out.join("report.txt")).unwrap();
-    assert!(report.starts_with("WARNING"), "{report}");
-    let _ = std::fs::remove_dir_all(&out);
+    let why = a.save_outputs().unwrap_err();
+    assert!(why.contains("nothing was saved"), "{why}");
+    // the errors are listed, and not even the folder is made
+    assert!(a.log.entries().iter().any(|e| e.text.contains("F1")));
+    assert!(!out.exists());
 }
 
 #[test]

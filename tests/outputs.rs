@@ -101,6 +101,41 @@ fn the_list_of_what_is_missing_is_written_when_the_plan_cannot_go_on() {
 }
 
 #[test]
+fn a_plan_with_errors_is_not_written_even_with_partial() {
+    let dir = scratch("errors");
+    let (parts, feeders, cfg) = (dir.join("p.csv"), dir.join("f.csv"), dir.join("m.cfg"));
+    std::fs::write(&parts, PARTS).unwrap();
+    std::fs::write(&feeders, FEEDERS).unwrap();
+    // the part is placed beyond the travel of X: leaving parts out does not mend that
+    std::fs::write(&cfg, "limit_x_max_mm = 5\n").unwrap();
+    let plan = dir.join("plan.json");
+    for command in ["schedule", "job-export"] {
+        let o = run(&[
+            command,
+            parts.to_str().unwrap(),
+            feeders.to_str().unwrap(),
+            plan.to_str().unwrap(),
+            "--config",
+            cfg.to_str().unwrap(),
+            "--partial",
+        ]);
+        assert_eq!(o.status.code(), Some(1), "{command}: {}", text(&o.stderr));
+        assert!(
+            text(&o.stdout).contains("error: part R1"),
+            "{command}: {}",
+            text(&o.stdout)
+        );
+        assert!(
+            text(&o.stderr).contains("nothing was written"),
+            "{command}: {}",
+            text(&o.stderr)
+        );
+        assert!(!plan.exists(), "{command}");
+    }
+    let _ = std::fs::remove_dir_all(dir);
+}
+
+#[test]
 fn a_reader_that_closes_the_output_does_not_break_the_command() {
     let mut child = program(&["simulate", "examples/board.pos", "examples/feeders.csv"])
         .stdout(Stdio::piped())
