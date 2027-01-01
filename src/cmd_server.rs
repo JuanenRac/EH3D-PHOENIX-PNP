@@ -280,6 +280,37 @@ pub fn server_send(mut args: Vec<String>) -> Result<(), String> {
     if made.count == 0 {
         return Err("no part is left to send".into());
     }
+    // what goes to the machine is shown before anything is asked of the server
+    let bottom = parts
+        .iter()
+        .filter(|p| p.side == Side::Bottom && !made.unmatched.contains(&p.reference))
+        .count();
+    let slots: Vec<String> = rows
+        .iter()
+        .map(|r| format!("{}={}", r.slot, r.id))
+        .collect();
+    println!(
+        "{}",
+        say(
+            lang,
+            &[
+                "to send: {top} parts of the top side, {bottom} of the bottom side, {none} without a feeder; slots: {slots}",
+                "a enviar: {top} piezas de la cara superior, {bottom} de la inferior, {none} sin alimentador; ranuras: {slots}",
+                "zu senden: {top} Bauteile der Oberseite, {bottom} der Unterseite, {none} ohne Feeder; Plätze: {slots}",
+                "à envoyer : {top} composants de la face de dessus, {bottom} de dessous, {none} sans distributeur ; emplacements : {slots}",
+                "da inviare: {top} componenti del lato superiore, {bottom} di quello inferiore, {none} senza alimentatore; posizioni: {slots}",
+                "送信内容：上面 {top} 個、下面 {bottom} 個、フィーダーなし {none} 個。スロット：{slots}",
+                "待发送：顶面 {top} 个，底面 {bottom} 个，无供料器 {none} 个；料位：{slots}",
+                "a enviar: {top} componentes da face superior, {bottom} da inferior, {none} sem alimentador; posições: {slots}",
+            ],
+            &[
+                ("top", made.count.saturating_sub(bottom).to_string()),
+                ("bottom", bottom.to_string()),
+                ("none", made.unmatched.len().to_string()),
+                ("slots", slots.join(", ")),
+            ],
+        )
+    );
     let max_polls = ((timeout * 1000.0 / t.poll_ms.max(1) as f64) as u32).max(2);
     let mut r = remote(&t, sim, lang)?;
     let mut wait = pause(&t, sim);

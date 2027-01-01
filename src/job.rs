@@ -348,6 +348,20 @@ pub struct Job {
     recipe: Option<Recipe>,
     /// The parameters of the recipe for the part that is being picked or placed.
     now: Params,
+    /// The feeders that do not pick where they did when the state that was loaded was saved.
+    moved_feeders: Vec<String>,
+}
+
+/// Whether two lists of coordinates of a saved state are the same place, to a micrometre.
+fn same_place(a: &Value, b: &Value) -> bool {
+    let numbers =
+        |v: &Value| -> Option<Vec<f64>> { v.as_array()?.iter().map(Value::as_f64).collect() };
+    match (numbers(a), numbers(b)) {
+        (Some(a), Some(b)) => {
+            a.len() == b.len() && a.iter().zip(&b).all(|(x, y)| (x - y).abs() < 1e-3)
+        }
+        _ => false,
+    }
 }
 
 fn fnv1a(text: &str) -> u64 {
@@ -501,6 +515,7 @@ impl Job {
             pass_once: None,
             recipe: None,
             now: Params::default(),
+            moved_feeders: Vec::new(),
         })
     }
 
@@ -1755,6 +1770,21 @@ impl Job {
         out
     }
 
+    /// Where each feeder picks its first two parts, so that a state tells a feeder that was moved or turned since it was saved.
+    fn feeder_places(&self) -> Value {
+        let places = self.feeders.iter().map(|f| {
+            let (a, b) = (f.pick_point(0), f.pick_point(1));
+            (f.base.id.clone(), json!([a.0, a.1, b.0, b.1]))
+        });
+        Value::Object(places.collect())
+    }
+
+    /// The feeders that do not pick where they did when the state that was loaded was saved; empty with no state, and with a state that did not keep the places. Such a state is
+    /// resumed all the same, as a feeder may be put somewhere else on purpose: the person is to be told.
+    pub fn moved_feeders(&self) -> &[String] {
+        &self.moved_feeders
+    }
+
     /// The state of the job as JSON, to resume it later: where it is, what each part is, what is left in each feeder, and the generators of the simulator.
     pub fn save_state(&self) -> String {
         let (rng, counts, clock) = self.machine.save();
@@ -1846,6 +1876,7 @@ impl Job {
             "machine": machine,
             "stats": stats
         });
+        doc["feeder_places"] = self.feeder_places();
         // the numbers are kept as the bits of the float, in a text, so that they come back exactly
         let bits_of = |x: f64| x.to_bits().to_string();
         let t = &self.trace;
@@ -2452,6 +2483,20 @@ impl Job {
             .and_then(Value::as_u64)
             .map(|i| i as usize)
             .filter(|i| *i < self.status.len());
+        let now = self.feeder_places();
+        // a state saved before the places were kept says nothing about them
+        self.moved_feeders = match (v.get("feeder_places"), now.as_object()) {
+            (Some(saved), Some(now)) => now
+                .iter()
+                .filter(|(id, place)| {
+                    saved
+                        .get(id.as_str())
+                        .is_some_and(|was| !same_place(was, place))
+                })
+                .map(|(id, _)| id.clone())
+                .collect(),
+            _ => Vec::new(),
+        };
         Ok(())
     }
 }

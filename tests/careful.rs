@@ -14,7 +14,8 @@ use eh3d_phoenix_pnp::feeding::{self, assign};
 use eh3d_phoenix_pnp::fidcheck::Policy as FiducialCheck;
 use eh3d_phoenix_pnp::gcodedriver::{DriverProfile, Target};
 use eh3d_phoenix_pnp::gcodesim::{Faults, GcodeSim, Link, SimLink};
-use eh3d_phoenix_pnp::job::{Job, Phase};
+use eh3d_phoenix_pnp::job::{Action, Job, Phase};
+use eh3d_phoenix_pnp::model::Machine;
 use eh3d_phoenix_pnp::nodelink::{LinkError, NodeLink};
 use eh3d_phoenix_pnp::nodesim::{SimFeeders, SimHead};
 use eh3d_phoenix_pnp::parts::{from_csv, Part, Side};
@@ -828,4 +829,115 @@ fn the_refusals_of_the_queue_and_of_the_server_are_said_in_the_language_asked_fo
     let said = text(&out.stderr) + &text(&out.stdout);
     assert!(said.contains("piezas en las dos caras"), "{said}");
     let _ = std::fs::remove_dir_all(&dir);
+}
+
+fn one_feeder_job(x: f64) -> Job {
+    let cfg = MachineConfig::parse("").unwrap();
+    let parts =
+        from_csv("ref,val,package,x,y,rot,side\nR1,10k,R,10,10,0,top\nR2,10k,R,20,10,0,top\n")
+            .unwrap();
+    let feeders =
+        feeding::from_csv(&format!("id,value,package,x,y,count\nF1,10k,R,{x},10,20\n")).unwrap();
+    let picks = assign(&parts, &feeders, Some(Side::Top));
+    let plan = plan_advanced(
+        &parts,
+        &feeders,
+        &picks,
+        &Catalog::new(),
+        &cfg,
+        &Options::default(),
+    )
+    .unwrap();
+    Job::new(plan, feeders, cfg).unwrap()
+}
+
+#[test]
+fn a_job_that_is_resumed_with_a_feeder_that_was_moved_says_which_one() {
+    let mut first = one_feeder_job(-20.0);
+    first.run(Some(1)).unwrap();
+    let state = first.save_state();
+
+    let mut same = one_feeder_job(-20.0);
+    same.restore_state(&state).unwrap();
+    assert!(same.moved_feeders().is_empty());
+
+    let mut moved = one_feeder_job(-25.0);
+    moved.restore_state(&state).unwrap();
+    assert_eq!(moved.moved_feeders(), ["F1".to_string()]);
+
+    // a state that did not keep the places says nothing about them
+    let old = state.replace("\"feeder_places\"", "\"places_of_before\"");
+    assert_ne!(old, state);
+    let mut resumed = one_feeder_job(-25.0);
+    resumed.restore_state(&old).unwrap();
+    assert!(resumed.moved_feeders().is_empty());
+}
+
+#[test]
+fn the_tip_is_changed_also_when_the_first_pick_of_a_batch_is_skipped() {
+    let cfg = MachineConfig::parse("nozzles = 2").unwrap();
+    let mut catalog = Catalog::new();
+    catalog
+        .add_packages("package,nozzle_tip\nR,N1\nC,N2\n")
+        .unwrap();
+    let parts = from_csv(
+        "ref,val,package,x,y,rot,side\nR1,10k,R,10,10,0,top\nR2,10k,R,20,10,0,top\nC1,100n,C,10,20,0,top\nC2,100n,C,20,20,0,top\n",
+    )
+    .unwrap();
+    let feeders =
+        feeding::from_csv("id,value,package,x,y,count\nF1,10k,R,-20,10,9\nF2,100n,C,-20,20,9\n")
+            .unwrap();
+    let picks = assign(&parts, &feeders, Some(Side::Top));
+    let plan = plan_advanced(
+        &parts,
+        &feeders,
+        &picks,
+        &catalog,
+        &cfg,
+        &Options::default(),
+    )
+    .unwrap();
+    let mut job = Job::new(plan, feeders, cfg).unwrap();
+
+    // the first part that needs the other tip, which opens a batch of two
+    let first_tip = job.plan().details[0].tip.clone();
+    let at = job
+        .plan()
+        .details
+        .iter()
+        .position(|d| d.tip != first_tip)
+        .unwrap();
+    let second_tip = job.plan().details[at].tip.clone();
+    let batch_of = |job: &Job, n: usize| job.plan().plan.placements[n].batch;
+    assert!(batch_of(&job, at) > batch_of(&job, at - 1));
+    assert_eq!(batch_of(&job, at + 1), batch_of(&job, at));
+    let nozzle = job.plan().plan.placements[at].nozzle;
+
+    job.run(Some(2 * at)).unwrap();
+    assert_eq!(job.machine().tip(), first_tip);
+    job.machine_mut().regrip(nozzle, "X1");
+    assert!(job.step().is_err());
+    assert_eq!(job.machine().tip(), first_tip);
+    job.act(Action::Skip).unwrap();
+    job.step().unwrap();
+    assert_eq!(job.machine().tip(), second_tip);
+}
+
+#[test]
+fn server_send_says_what_goes_to_the_machine_before_it_sends() {
+    let o = run(&[
+        "server-send",
+        "examples/board.pos",
+        "examples/feeders.csv",
+        "--side",
+        "top",
+        "--sim",
+        "--dry-run",
+    ]);
+    let out = text(&o.stdout);
+    assert!(
+        out.contains("to send: 6 parts of the top side, 0 of the bottom side, 0 without a feeder"),
+        "{out}{}",
+        text(&o.stderr)
+    );
 }

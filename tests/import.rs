@@ -943,3 +943,35 @@ fn the_help_names_import_centroid_and_its_options() {
         assert!(text.contains(word), "the help does not name {word}");
     }
 }
+
+#[test]
+fn a_part_that_is_not_to_be_mounted_and_is_to_be_mounted_is_refused_in_a_csv() {
+    let e = bad(csv(
+        "ref,val,package,x,y,rot,side,dnp,fitted\nR1,1,P,1,2,0,top,yes,yes\n",
+    ));
+    assert_eq!(e.code, Code::MountingBad);
+    assert!(e.detail.starts_with("line 2:"), "{}", e.detail);
+}
+
+#[test]
+fn a_table_with_no_column_for_the_side_is_told_to_the_person() {
+    let none = "ref,val,package,x,y,rot\nA,1,P,1,2,0\n";
+    let with = "ref,val,package,x,y,rot,side\nA,1,P,1,2,0,top\n";
+    assert!(ok(csv(none)).side_assumed);
+    assert!(!ok(csv(with)).side_assumed);
+    for (name, text, warned) in [("none", none, true), ("with", with, false)] {
+        let file = std::env::temp_dir().join(format!(
+            "phoenix_pnp_side_{name}_{}.csv",
+            std::process::id()
+        ));
+        std::fs::write(&file, text).unwrap();
+        let o = Command::new(env!("CARGO_BIN_EXE_phoenix-pnp"))
+            .args(["import-centroid", file.to_str().unwrap()])
+            .output()
+            .unwrap();
+        let said = String::from_utf8_lossy(&o.stderr);
+        assert!(o.status.success(), "{said}");
+        assert_eq!(said.contains("no column for the side"), warned, "{said}");
+        let _ = std::fs::remove_file(file);
+    }
+}

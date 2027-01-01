@@ -271,6 +271,8 @@ pub struct Row {
 pub struct Imported {
     pub format: Format,
     pub rows: Vec<Row>,
+    /// The table has no column for the side: every part was taken as a part of the top side, and the person is to be told.
+    pub side_assumed: bool,
 }
 
 /// A reference or a range of references (`R1-R5`) of a list.
@@ -779,6 +781,7 @@ fn read_csv(text: &str, map: &ColumnMap, settings: &Settings) -> Result<Imported
     Ok(Imported {
         format: Format::Csv,
         rows: out.rows,
+        side_assumed: c_side.is_none(),
     })
 }
 
@@ -923,6 +926,7 @@ fn read_eagle(text: &str, settings: &Settings) -> Result<Imported, PnpError> {
     Ok(Imported {
         format: Format::Eagle,
         rows: out.rows,
+        side_assumed: false,
     })
 }
 
@@ -959,6 +963,7 @@ fn read_kicad_pos(text: &str, settings: &Settings) -> Result<Imported, PnpError>
     Ok(Imported {
         format: Format::KicadPos,
         rows: out.rows,
+        side_assumed: false,
     })
 }
 

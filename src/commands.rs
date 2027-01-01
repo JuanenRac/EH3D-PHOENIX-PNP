@@ -1475,6 +1475,25 @@ pub fn simulate(mut args: Vec<String>) -> Result<(), String> {
             // a saved job comes back paused or stopped by an error: running it again is asking it to go on
             job.resume();
             println!("resumed from {sp}");
+            if !job.moved_feeders().is_empty() {
+                eprintln!(
+                    "{}",
+                    say(
+                        p.c.lang,
+                        &[
+                            "warning: these feeders do not pick where they did when the state was saved: {ids}; check where they are before the job goes on",
+                            "aviso: estos alimentadores no recogen donde lo hacían cuando se guardó el estado: {ids}; compruebe dónde están antes de que siga el trabajo",
+                            "Warnung: diese Feeder nehmen nicht mehr dort auf, wo sie es beim Speichern des Zustands taten: {ids}; prüfen Sie ihre Lage, bevor der Auftrag weiterläuft",
+                            "attention : ces distributeurs ne prennent plus là où ils prenaient quand l'état a été enregistré : {ids} ; vérifiez leur place avant que le travail continue",
+                            "avviso: questi alimentatori non prelevano dove prelevavano quando lo stato è stato salvato: {ids}; controlla dove sono prima che il lavoro prosegua",
+                            "警告：状態を保存したときとは異なる位置でピックするフィーダーがあります：{ids}。ジョブを続ける前に位置を確認してください",
+                            "警告：以下供料器的取料位置与保存状态时不同：{ids}；继续作业前请检查其位置",
+                            "aviso: estes alimentadores não recolhem onde recolhiam quando o estado foi guardado: {ids}; verifica onde estão antes de o trabalho continuar",
+                        ],
+                        &[("ids", job.moved_feeders().join(", "))],
+                    )
+                );
+            }
         }
     }
     let mut runner = match (&hook_rules, &hooks_path) {
@@ -1885,6 +1904,25 @@ pub fn import_centroid(mut args: Vec<String>) -> Result<(), String> {
         imported.apply_dnp(&items).map_err(l)?;
     }
     let csv = imported.to_csv();
+    if imported.side_assumed {
+        eprintln!(
+            "{}",
+            say(
+                lang,
+                &[
+                    "warning: the table has no column for the side: every part was taken as a part of the top side",
+                    "aviso: la tabla no tiene columna de cara: todas las piezas se han tomado como de la cara superior",
+                    "Warnung: die Tabelle hat keine Spalte für die Seite: alle Bauteile wurden der Oberseite zugeordnet",
+                    "attention : le tableau n'a pas de colonne pour la face : tous les composants ont été pris sur la face de dessus",
+                    "avviso: la tabella non ha una colonna per il lato: tutti i componenti sono stati presi sul lato superiore",
+                    "警告：表に面の列がないため、すべての部品を上面の部品として扱いました",
+                    "警告：表格没有板面列：所有元件都按顶面处理",
+                    "aviso: a tabela não tem coluna da face: todos os componentes foram tomados como da face superior",
+                ],
+                &[],
+            )
+        );
+    }
     match out_path {
         Some(out) => {
             match &held_to {

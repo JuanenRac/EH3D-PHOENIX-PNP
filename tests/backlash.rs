@@ -358,3 +358,20 @@ fn simulate_says_what_the_slack_did_only_when_the_machine_has_some() {
     assert!(!line.contains(" 0 approaches"), "{line}");
     let _ = std::fs::remove_dir_all(&dir);
 }
+
+#[test]
+fn a_damaged_figure_of_the_slack_leaves_the_job_as_it_was() {
+    let cfg = "backlash_x_mm = 0.5\nbacklash_y_mm = 0.5";
+    let mut saved = job(cfg);
+    saved.run(Some(3)).unwrap();
+    let state = saved.save_state();
+    let bad = state.replacen("\"worst_mm\": \"", "\"worst_mm\": \"x", 1);
+    assert_ne!(bad, state);
+    let mut loaded = job(cfg);
+    let before = loaded.save_state();
+    assert_eq!(
+        loaded.restore_state(&bad).unwrap_err().code,
+        Code::JobStateBad
+    );
+    assert_eq!(loaded.save_state(), before);
+}
