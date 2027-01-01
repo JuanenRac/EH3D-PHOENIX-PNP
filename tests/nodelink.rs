@@ -1722,3 +1722,25 @@ fn a_stop_that_the_second_link_loses_is_sent_again_without_waiting_for_the_next_
     );
     assert!(sim.stops() >= 1);
 }
+
+#[test]
+fn a_good_status_with_ok_false_in_the_answer_is_a_refusal() {
+    use eh3d_phoenix_pnp::nodelink::answer;
+    let no = r#"{"ok":false,"why":"busy"}"#;
+    assert_eq!(
+        answer(200, no.to_string()).unwrap_err(),
+        LinkError::Refused {
+            status: 200,
+            why: Some("busy".to_string())
+        }
+    );
+    // the same through the link that speaks with a node
+    assert!(matches!(
+        link_to(200, r#"{"ok":false,"why":"busy"}"#).call("POST", "/api/stop", true),
+        Err(LinkError::Refused { status: 200, .. })
+    ));
+    // an answer that says yes, and a state that says nothing about it, are no refusal
+    for good in [r#"{"ok":true}"#, r#"{"safe":false}"#, ""] {
+        assert_eq!(answer(200, good.to_string()).unwrap(), good);
+    }
+}

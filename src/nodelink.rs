@@ -380,10 +380,19 @@ fn why_of(body: &str) -> Option<String> {
         .map(str::to_string)
 }
 
+/// The refusal that an answer with a good status carries in its own text: `"ok": false`. An answer that says nothing about `ok` (a state of the node) is not a refusal.
+fn said_no(status: u16, body: &str) -> Option<LinkError> {
+    let j = sc::Json::parse(body).ok()?;
+    (j.get("ok").and_then(sc::Json::as_bool) == Some(false)).then(|| LinkError::Refused {
+        status,
+        why: why_of(body),
+    })
+}
+
 /// A status and a body as the error or the text they are.
 pub fn answer(status: u16, body: String) -> Result<String, LinkError> {
     match status {
-        200..=299 => Ok(body),
+        200..=299 => said_no(status, &body).map_or(Ok(body), Err),
         401 => Err(LinkError::Unauthorized),
         s => Err(LinkError::Refused {
             status: s,
@@ -400,7 +409,8 @@ impl NodeLink for ScNodeLink {
             self.client.request_open(method, path, None)
         };
         match result {
-            Ok(reply) => Ok(reply.body),
+            // the common client gives here every good status; the node may still say no in the text
+            Ok(reply) => said_no(200, &reply.body).map_or(Ok(reply.body), Err),
             Err(sc::ClientError::Unreachable { .. }) => Err(LinkError::Silent),
             // the token of a node is fixed in the settings, so the client keeps it and the next question asks again (a node that refuses it once is not taken to refuse it for ever)
             Err(sc::ClientError::Unauthorized { .. }) => Err(LinkError::Unauthorized),
