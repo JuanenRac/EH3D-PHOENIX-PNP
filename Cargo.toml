@@ -31,6 +31,8 @@ path = "src/gui_main.rs"
 required-features = ["gui"]
 
 [dependencies]
+# files are replaced whole and reach the disk first
+eh3d-container = { version = ">=0.0.1", path = "../EH3D-COMMON/crates/container" }
 # the one client of the suite for the EH3D server (a sibling folder of EH3D-COMMON is needed)
 eh3d-serverclient = { version = ">=0.0.1", path = "../EH3D-COMMON/crates/serverclient" }
 # the panel of the settings of the server, the state of the link and the login that the other programs of the suite show (its window needs the feature gui)
@@ -71,10 +73,6 @@ overflow-checks = true
 [profile.dev]
 # a lighter debug build: the file and line of a panic stay, the full debug symbols (the bulk of the target folder) do not
 debug = "line-tables-only"
-
-# only the tests build projects of other programs with the container itself
-[dev-dependencies]
-eh3d-container = { version = ">=0.0.1", path = "../EH3D-COMMON/crates/container" }
 
 # the icon and the version information of the Windows executable (build.rs; nothing on other systems)
 [target.'cfg(windows)'.build-dependencies]
