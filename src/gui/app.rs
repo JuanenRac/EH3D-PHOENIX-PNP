@@ -18,7 +18,7 @@ use super::nodeview::Bench;
 use super::outside;
 use super::problems::{self, Fix, Problem};
 use super::queuetab::QueueTab;
-use super::recovery::{self, Recovery};
+use super::recovery::{self, CopyLock, Recovery};
 use super::samples::SampleFile;
 use super::serverui::ServerUi;
 use super::session::Session;
@@ -385,6 +385,11 @@ impl AppState {
         let Some(folder) = self.recovery.offer().map(Path::to_path_buf) else {
             return;
         };
+        // another window may have taken it since it was offered
+        let Some(lock) = CopyLock::take(&folder).filter(|_| folder.is_dir()) else {
+            self.recovery.offers.pop();
+            return;
+        };
         let files: Vec<PathBuf> = recovery::NAMES
             .iter()
             .map(|name| folder.join(name))
@@ -398,13 +403,17 @@ impl AppState {
         if loaded == files.len() && loaded > 0 {
             let packages = files.iter().any(|p| p.ends_with(recovery::NAMES[0]));
             self.ws.mark_recovered(packages);
-            self.recovery.adopt(folder);
+            self.recovery.adopt(folder, lock);
         }
     }
 
     /// The offered copy is not wanted: it is put aside, not removed.
     pub fn discard_copy(&mut self) {
         let Some(folder) = self.recovery.offers.pop() else {
+            return;
+        };
+        // what another window has taken is not moved from under it
+        let Some(_lock) = CopyLock::take(&folder).filter(|_| folder.is_dir()) else {
             return;
         };
         let lang = self.ui.lang;

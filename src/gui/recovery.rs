@@ -6,7 +6,7 @@
 //! The recovery copy of the tables that were changed and not saved. Every `autosave_minutes` of the window settings (5; 0 writes none) the changed tables are written apart, in
 //! `recovery/<run>/` beside the settings of the window; the files of the person are never written by this. The copy of a run goes away when its tables are saved or given up. A copy that
 //! is left from an earlier run (a crash, a power cut) is never written over: the window asks whether to recover it or to discard it, and a discarded copy is put aside in
-//! `recovery-discarded/`, not removed.
+//! `recovery-discarded/`, not removed. A window holds the lock of its copy while it runs, so another window does not offer it.
 
 use std::path::{Path, PathBuf};
 
@@ -16,10 +16,69 @@ pub const FOLDER: &str = "recovery";
 /// The changed tables, as the name of each file and its text.
 pub type Tables = Vec<(&'static str, String)>;
 
+/// The lock of a copy: the window that writes it, or has taken its work, holds `<copy>.lock` while it runs, so that no other window offers it. The system lets the lock go when the
+/// process ends, however it ends: the lock file that a dead process left keeps nothing.
+#[derive(Debug)]
+pub struct CopyLock {
+    file: Option<std::fs::File>,
+    path: PathBuf,
+}
+
+fn lock_path(copy: &std::path::Path) -> PathBuf {
+    let mut name = copy.as_os_str().to_owned();
+    name.push(".lock");
+    PathBuf::from(name)
+}
+
+/// Tries to lock `file`; true when somebody else holds it.
+fn busy(file: &std::fs::File) -> bool {
+    matches!(file.try_lock(), Err(std::fs::TryLockError::WouldBlock))
+}
+
+impl CopyLock {
+    /// Takes the lock of `copy`; `None` while a running window holds it. Where no lock can be made, the copy is taken as free.
+    pub fn take(copy: &std::path::Path) -> Option<CopyLock> {
+        let path = lock_path(copy);
+        let file = std::fs::OpenOptions::new()
+            .read(true)
+            .write(true)
+            .create(true)
+            .truncate(false)
+            .open(&path)
+            .ok();
+        if file.as_ref().is_some_and(busy) {
+            return None;
+        }
+        Some(CopyLock { file, path })
+    }
+
+    /// Whether a running window holds the lock of `copy`.
+    fn is_taken(copy: &std::path::Path) -> bool {
+        let Ok(file) = std::fs::File::open(lock_path(copy)) else {
+            return false;
+        };
+        let taken = busy(&file);
+        if !taken {
+            let _ = file.unlock();
+        }
+        taken
+    }
+}
+
+impl Drop for CopyLock {
+    fn drop(&mut self) {
+        if let Some(file) = &self.file {
+            let _ = std::fs::remove_file(&self.path);
+            let _ = file.unlock();
+        }
+    }
+}
+
 #[derive(Debug, Default)]
 pub struct Recovery {
     /// Where this run writes; `None` keeps no copy.
     folder: Option<PathBuf>,
+    lock: Option<CopyLock>,
     /// When the tables that are not saved were last looked at, in seconds of the window.
     since: Option<f64>,
     /// What the copy of this run holds.
@@ -45,8 +104,9 @@ impl Recovery {
     }
 
     /// The copy in `folder` was recovered: it is the copy of this run from now on, and goes when its tables are saved or given up.
-    pub fn adopt(&mut self, folder: PathBuf) {
+    pub fn adopt(&mut self, folder: PathBuf, lock: CopyLock) {
         self.forget();
+        self.lock = Some(lock);
         self.written = NAMES
             .iter()
             .filter_map(|name| {
@@ -84,6 +144,9 @@ impl Recovery {
             return Ok(());
         }
         std::fs::create_dir_all(&folder).map_err(|e| format!("{}: {e}", folder.display()))?;
+        if self.lock.is_none() {
+            self.lock = CopyLock::take(&folder);
+        }
         for (name, text) in unsaved {
             let path = folder.join(name);
             crate::safewrite::replace(&path, text.as_bytes())
@@ -110,7 +173,7 @@ impl Recovery {
     }
 }
 
-/// The folders of `root` that hold a copy of an earlier run, oldest name first.
+/// The folders of `root` that hold a copy of a run that is over, oldest name first.
 pub fn left_over(root: &Path) -> Vec<PathBuf> {
     let Ok(entries) = std::fs::read_dir(root) else {
         return Vec::new();
@@ -119,6 +182,7 @@ pub fn left_over(root: &Path) -> Vec<PathBuf> {
         .filter_map(Result::ok)
         .map(|e| e.path())
         .filter(|p| std::fs::read_dir(p).is_ok_and(|mut inside| inside.next().is_some()))
+        .filter(|p| !CopyLock::is_taken(p))
         .collect();
     found.sort();
     found
@@ -142,9 +206,14 @@ pub fn set_aside(folder: &Path) -> std::io::Result<PathBuf> {
 
 /// The folder of a run that starts now: no other run has it.
 pub fn run_folder(root: &Path) -> PathBuf {
+    static NEXT: std::sync::atomic::AtomicUsize = std::sync::atomic::AtomicUsize::new(0);
     let seconds = std::time::SystemTime::now()
         .duration_since(std::time::UNIX_EPOCH)
         .map(|d| d.as_secs())
         .unwrap_or(0);
-    root.join(format!("run-{seconds}-{}", std::process::id()))
+    root.join(format!(
+        "run-{seconds}-{}-{}",
+        std::process::id(),
+        NEXT.fetch_add(1, std::sync::atomic::Ordering::Relaxed)
+    ))
 }

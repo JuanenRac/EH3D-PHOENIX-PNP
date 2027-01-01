@@ -125,6 +125,53 @@ fn a_copy_of_an_earlier_run_is_recovered_or_put_aside_and_never_removed() {
 }
 
 #[test]
+fn the_copy_of_a_window_that_is_open_is_not_offered_to_another() {
+    let dir = scratch("live");
+    let mut first = state(PARTS, FEEDERS);
+    first.keep_recovery_in(&dir);
+    assert!(first.set_feeder_count("F1", 7));
+    first.autosave_tick(0.0);
+    first.autosave_tick(301.0);
+    let copy = first.recovery_folder().unwrap().to_path_buf();
+    let mut second = state(PARTS, FEEDERS);
+    second.keep_recovery_in(&dir);
+    assert_ne!(second.recovery_folder(), Some(copy.as_path()));
+    assert!(second.recovery_offer().is_none());
+    // the first window ends without saving
+    drop(first);
+    second.keep_recovery_in(&dir);
+    assert_eq!(second.recovery_offer(), Some(copy.as_path()));
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
+#[test]
+fn a_lock_that_a_dead_process_left_does_not_stop_the_recovery_and_one_window_takes_a_copy() {
+    let dir = scratch("stale");
+    let mut source = state(PARTS, FEEDERS);
+    assert!(source.set_feeder_count("F1", 7));
+    let tables = source.ws.edited_files();
+    let old = dir.join("run-1-1");
+    std::fs::create_dir_all(&old).unwrap();
+    std::fs::write(old.join(tables[0].0), &tables[0].1).unwrap();
+    // nobody holds this file any more
+    std::fs::write(dir.join("run-1-1.lock"), "").unwrap();
+    let mut a = state(PARTS, FEEDERS);
+    let mut b = state(PARTS, FEEDERS);
+    a.keep_recovery_in(&dir);
+    b.keep_recovery_in(&dir);
+    assert_eq!(b.recovery_offer(), Some(old.as_path()));
+    a.recover_copy();
+    assert!(a.has_unsaved());
+    // asked before the first took it: the second neither loads it nor moves it
+    b.recover_copy();
+    assert!(b.recovery_offer().is_none() && !b.has_unsaved());
+    b.keep_recovery_in(&dir);
+    assert!(b.recovery_offer().is_none());
+    assert!(old.join(tables[0].0).is_file());
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
+#[test]
 fn zero_minutes_keep_no_copy() {
     let dir = scratch("off");
     let mut a = state(PARTS, FEEDERS);
