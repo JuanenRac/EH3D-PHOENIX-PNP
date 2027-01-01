@@ -259,7 +259,6 @@ impl server::Transport for CancelLost {
         path: &str,
         body: Option<&serde_json::Value>,
     ) -> Result<(u16, serde_json::Value), String> {
-        use eh3d_phoenix_pnp::server::Transport as _;
         if path.ends_with("/cancel") && !self.stopped {
             self.cancel = Some(path.to_string());
             return Err("no answer".to_string());
