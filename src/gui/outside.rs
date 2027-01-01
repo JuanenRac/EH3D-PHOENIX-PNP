@@ -51,6 +51,21 @@ impl Seen {
     }
 }
 
+/// What the person is told when a save was not done because a file that is there cannot be read (another program holds it, or it is a folder).
+pub fn unreadable(names: &str, lang: Lang) -> String {
+    let text = match lang {
+        Lang::En => "is there and cannot be read. Nothing was saved; close the program that holds it and save again",
+        Lang::Es => "está ahí y no se puede leer. No se ha guardado nada; cierra el programa que lo tiene abierto y guarda otra vez",
+        Lang::It => "è presente e non può essere letto. Non è stato salvato nulla; chiudi il programma che lo tiene aperto e salva di nuovo",
+        Lang::De => "ist vorhanden und kann nicht gelesen werden. Nichts wurde gespeichert; schließe das Programm, das sie offen hält, und speichere erneut",
+        Lang::Fr => "est présent et ne peut pas être lu. Rien n’a été enregistré ; fermez le programme qui le tient ouvert et enregistrez à nouveau",
+        Lang::Pt => "está lá e não pode ser lido. Nada foi guardado; fecha o programa que o tem aberto e guarda outra vez",
+        Lang::Zh => "已存在但无法读取。未保存任何内容；请关闭占用它的程序后重新保存",
+        Lang::Ja => "は存在しますが読み取れません。何も保存していません。使用中のプログラムを閉じて、もう一度保存してください",
+    };
+    format!("{names}: {text}")
+}
+
 /// What the person is told when a save was not done because of files changed outside.
 pub fn refusal(names: &str, lang: Lang) -> String {
     let text = match lang {

@@ -189,6 +189,15 @@ pub fn resolve(parts: &[Part], feeders: &[Feeder], groups: &Groups) -> Outcome {
     out
 }
 
+/// An angle with up to three decimals and at least one: 90.0, 22.25.
+fn degrees_text(deg: f64) -> String {
+    let mut s = format!("{deg:.3}");
+    while s.ends_with('0') && !s.ends_with(".0") {
+        s.pop();
+    }
+    s
+}
+
 /// The table of parts with the swapped parts given the value and the package of the feeder that serves them, as `reference,value,package,x,y,rotation,side` (the columns that the reader of positions knows).
 pub fn parts_csv(parts: &[Part], outcome: &Outcome) -> String {
     let swapped: BTreeMap<&str, &Swap> = outcome
@@ -203,13 +212,13 @@ pub fn parts_csv(parts: &[Part], outcome: &Outcome) -> String {
             None => (p.value.as_str(), p.package.as_str()),
         };
         out.push_str(&format!(
-            "{},{},{},{:.3},{:.3},{:.1},{}\n",
+            "{},{},{},{:.3},{:.3},{},{}\n",
             csv_field(&p.reference),
             csv_field(value),
             csv_field(package),
             p.x,
             p.y,
-            p.rotation,
+            degrees_text(p.rotation),
             if p.side == crate::parts::Side::Bottom {
                 "bottom"
             } else {

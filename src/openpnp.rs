@@ -81,6 +81,8 @@ pub struct Imported {
     pub parts: Vec<PartRow>,
     pub feeders: Vec<FeederRow>,
     pub findings: Vec<Finding>,
+    /// The feeders the file of the machine has that are switched on, taken or not.
+    pub feeders_in_file: usize,
 }
 
 /// The millimetres in one unit of OpenPnP's lengths; `None` for a unit that is not known.
@@ -298,6 +300,7 @@ impl Imported {
                 self.note("machine", f.line, Severity::Warning, Issue::Disabled(id));
                 continue;
             }
+            self.feeders_in_file += 1;
             if self.feeders.iter().any(|x| x.id == id) {
                 self.note("machine", f.line, Severity::Warning, Issue::DuplicateId(id));
                 continue;

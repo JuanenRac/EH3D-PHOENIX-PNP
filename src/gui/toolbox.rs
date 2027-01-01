@@ -825,8 +825,17 @@ impl Toolbox {
         match self.tool {
             Tool::Camera => match camera_text(&self.camera_text, lang) {
                 Ok((found, _, _)) => {
-                    apply_camera(cfg, &found);
-                    true
+                    let limit = cfg.camera_pattern_max_residual_mm;
+                    if found.max_mm <= limit {
+                        apply_camera(cfg, &found);
+                        true
+                    } else {
+                        self.error = format!(
+                            "a sighting is {:.4} mm from the model, over the {limit} mm that camera_pattern_max_residual_mm allows: look at the sightings",
+                            found.max_mm
+                        );
+                        false
+                    }
                 }
                 Err(e) => {
                     self.error = e;

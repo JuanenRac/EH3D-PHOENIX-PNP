@@ -7,7 +7,7 @@
 // Copyright (C) 2026 JuanenRac (Electro Hobby 3D). GPL-3.0-or-later.
 //! An order is rarely one board: a panel of two designs, three boards of a product, a kit and its spare. Each board has its own bill of materials, and the parts to buy are the sum. This adds the
 //! rows of several bills, each for the number of boards that are wanted, joining the rows that are the same part (the same value once written alike, the same package, the same part number)
-//! and saying which board each part is for, so that the list to buy is made once. The quantity of a row is the number of its references, which is what the board takes; nothing is rounded
+//! and saying which board each part is for, so that the list to buy is made once. The quantity of a row is the number of its references, or the declared quantity when that is larger (the same count as the cost); nothing is rounded
 //! up for spares (`bom-order` does that).
 
 use crate::bom::{normalize_value, Bom};
@@ -84,7 +84,7 @@ pub fn merge(inputs: &[Input]) -> Result<Vec<Line>, PnpError> {
                     0,
                 )
             });
-            e.3 += l.references.len() as u64;
+            e.3 += l.references.len().max(l.quantity.unwrap_or(0)) as u64;
         }
         for (key, (value, package, part_number, n)) in per_board {
             let line = by.entry(key).or_insert_with(|| Line {

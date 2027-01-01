@@ -40,7 +40,9 @@ use eh3d_phoenix_pnp::parts::{
     bottom_table, parse_all, parse_with, take_references, BottomRotation, Part, Side,
 };
 use eh3d_phoenix_pnp::planner::{plan_advanced, AdvancedPlan, Options};
-use eh3d_phoenix_pnp::preflight::{has_errors, preflight, to_text, Check, Severity, Source};
+use eh3d_phoenix_pnp::preflight::{
+    has_errors, has_errors_left, preflight, to_text, Check, Severity, Source,
+};
 use eh3d_phoenix_pnp::preview;
 use eh3d_phoenix_pnp::recipe::{Limits, Recipe};
 use eh3d_phoenix_pnp::report::{self, ReportCheck, ReportInput};
@@ -115,6 +117,56 @@ pub fn write_atomic(out: &str, text: &str) -> Result<(), String> {
             let _ = fs::remove_file(&tmp);
             format!("{out}: {e}")
         })
+}
+
+/// Writes an output of a command. A file that is there and holds something else is kept as a copy beside it, and that is said.
+fn write_output(out: &str, text: &str, lang: Lang) -> Result<(), String> {
+    if let Some(copy) = report::write_keeping(out, text).map_err(|e| e.localized(lang))? {
+        println!(
+            "{}",
+            say(
+                lang,
+                &[
+                    "the {name} that was there is kept as {copy}",
+                    "el {name} que había se conserva como {copy}",
+                    "die vorhandene Datei {name} bleibt als {copy} erhalten",
+                    "le fichier {name} présent est conservé sous {copy}",
+                    "il file {name} che c'era è conservato come {copy}",
+                    "既存の {name} は {copy} として残しました",
+                    "原有的 {name} 已保留为 {copy}",
+                    "o {name} que existia fica guardado como {copy}",
+                ],
+                &[("name", out.to_string()), ("copy", copy)],
+            )
+        );
+    }
+    Ok(())
+}
+
+/// Two outputs of one command are never one file: the second would take the place of the first.
+fn refuse_twice(outputs: &[&String], lang: Lang) -> Result<(), String> {
+    for (i, first) in outputs.iter().enumerate() {
+        if outputs[i + 1..]
+            .iter()
+            .any(|other| eh3d_phoenix_pnp::pathid::same(first, other))
+        {
+            return Err(say(
+                lang,
+                &[
+                    "{name}: the same file is given for two outputs",
+                    "{name}: se ha dado el mismo fichero para dos salidas",
+                    "{name}: dieselbe Datei ist für zwei Ausgaben angegeben",
+                    "{name} : le même fichier est donné pour deux sorties",
+                    "{name}: lo stesso file è indicato per due uscite",
+                    "{name}: 同じファイルが二つの出力に指定されています",
+                    "{name}：两个输出指定了同一个文件",
+                    "{name}: o mesmo ficheiro foi indicado para duas saídas",
+                ],
+                &[("name", first.to_string())],
+            ));
+        }
+    }
+    Ok(())
 }
 
 /// An output file is never one of the files it was made from.
@@ -293,8 +345,8 @@ pub fn common(args: &mut Vec<String>) -> Result<Common, String> {
     })
 }
 
-/// What `load_parts` gives: the parts to mount, how many of the positional words they took (0 for a panel, else 1) and the parts left out as not to be mounted.
-type Loaded = (Vec<Part>, usize, Vec<Part>);
+/// What `load_parts` gives: the parts to mount, how many of the positional words they took (0 for a panel, else 1) and the parts left out as not to be mounted, with the board files that a panel names.
+type Loaded = (Vec<Part>, usize, Vec<Part>, Vec<String>);
 
 /// The parts of the board (or of the panel), with the rotation corrections of the configuration applied; the parts that a column of mounting or `--dnp` leaves out come apart.
 fn load_parts(args: &[String], c: &Common) -> Result<Loaded, String> {
@@ -303,6 +355,7 @@ fn load_parts(args: &[String], c: &Common) -> Result<Loaded, String> {
     let max = c.cfg.max_file_bytes;
     let profile = &c.cfg.profile;
     let left_out: RefCell<Vec<Part>> = RefCell::new(Vec::new());
+    let boards: RefCell<Vec<String>> = RefCell::new(Vec::new());
     let (mut parts, used) = if let Some(panel_path) = &c.panel {
         let panel = Panel::parse(&read_text(panel_path, max)?).map_err(l)?;
         let base = Path::new(panel_path)
@@ -310,7 +363,9 @@ fn load_parts(args: &[String], c: &Common) -> Result<Loaded, String> {
             .map(Path::to_path_buf)
             .unwrap_or_default();
         let load = |file: &str| -> Result<Vec<Part>, String> {
-            let text = read_text(&base.join(file).to_string_lossy(), max)?;
+            let board = base.join(file).to_string_lossy().into_owned();
+            let text = read_text(&board, max)?;
+            boards.borrow_mut().push(board);
             let parsed = parse_all(&text, profile)?;
             left_out.borrow_mut().extend(parsed.dnp);
             Ok(parsed.parts)
@@ -434,7 +489,7 @@ fn load_parts(args: &[String], c: &Common) -> Result<Loaded, String> {
         parts = refined.parts;
     }
     c.cfg.rotation_table().map_err(l)?.apply(&mut parts);
-    Ok((parts, used, dnp))
+    Ok((parts, used, dnp, boards.into_inner()))
 }
 
 struct Prepared {
@@ -458,7 +513,7 @@ fn prepare(mut args: Vec<String>, extra: usize) -> Result<Prepared, String> {
     let loose_seen = flag(&mut args, "--loose-seen")?;
     let used = usize::from(c.panel.is_none());
     finish(&args, used + 1 + extra)?;
-    let (parts, used, dnp) = load_parts(&args, &c)?;
+    let (parts, used, dnp, boards) = load_parts(&args, &c)?;
     let lang = c.lang;
     let feeders_path = args.get(used).ok_or("a file of feeders is needed")?;
     let mut feeders = feeding::from_csv_with(
@@ -467,6 +522,7 @@ fn prepare(mut args: Vec<String>, extra: usize) -> Result<Prepared, String> {
     )
     .map_err(|e| e.localized(lang))?;
     let mut inputs = c.inputs.clone();
+    inputs.extend(boards);
     let mut seen = Seen::default();
     if let Some(file) = &pick_offsets {
         seen.read_offsets(&read_text(file, c.cfg.max_file_bytes)?, &c.cfg, lang)?;
@@ -563,6 +619,30 @@ fn stop_on_errors(p: &Prepared, planned: &Planned, partial: bool) -> Result<(), 
     Ok(())
 }
 
+/// A file of the plan is never written while the plan that would go in it has errors. `--partial` only leaves out the parts that cannot be fed: any other error stays in the plan.
+fn refuse_plan_with_errors(p: &Prepared, planned: &Planned) -> Result<(), String> {
+    if !has_errors_left(&planned.checks, &p.picks) {
+        return Ok(());
+    }
+    let why = say(
+        p.c.lang,
+        &[
+            "the plan has errors that --partial does not leave out: nothing was written",
+            "el plan tiene errores que --partial no deja fuera: no se ha escrito nada",
+            "der Plan hat Fehler, die --partial nicht weglässt: nichts wurde geschrieben",
+            "le plan contient des erreurs que --partial n'écarte pas : rien n'a été écrit",
+            "il piano ha errori che --partial non esclude: non è stato scritto nulla",
+            "計画には --partial で除外できないエラーがあるため、何も書き込んでいません",
+            "计划中有 --partial 无法排除的错误：未写入任何内容",
+            "o plano tem erros que --partial não deixa de fora: nada foi escrito",
+        ],
+        &[],
+    );
+    Err(crate::cmd_nodes::not_passed(
+        PnpError::new(Code::PreflightFailed, why).localized(p.c.lang),
+    ))
+}
+
 /// `order-compare`: the board planned with every order of the places and every way of changing the nozzle tips, side by side, with the fastest of each marked and what it would save over
 /// the configuration. Nothing is written and no configuration is changed.
 pub fn order_compare(args: Vec<String>) -> Result<(), String> {
@@ -606,6 +686,17 @@ pub fn schedule(mut args: Vec<String>) -> Result<(), String> {
     {
         refuse_same_file(&p.inputs, o)?;
     }
+    let outputs: Vec<&String> = [
+        Some(&out),
+        report.as_ref(),
+        gcode.as_ref(),
+        missing.as_ref(),
+        svg.as_ref(),
+    ]
+    .into_iter()
+    .flatten()
+    .collect();
+    refuse_twice(&outputs, p.c.lang)?;
     // the picture is never written over a file: that is told before anything is written, not after
     if let Some(s) = &svg {
         if Path::new(s).exists() {
@@ -613,6 +704,14 @@ pub fn schedule(mut args: Vec<String>) -> Result<(), String> {
         }
     }
     let planned = make_plan(&p)?;
+    // the list of what is missing is wanted most when the plan cannot go on: it is written before the checks stop the command
+    if let Some(m) = &missing {
+        write_output(
+            m,
+            &export::missing_csv(&p.picks, &planned.undefined),
+            p.c.lang,
+        )?;
+    }
     stop_on_errors(&p, &planned, partial)?;
     // with two or more heads the parts are shared out between them and the file also says what each head does
     let heads = if p.c.cfg.heads.len() >= 2 {
@@ -630,6 +729,7 @@ pub fn schedule(mut args: Vec<String>) -> Result<(), String> {
     } else {
         None
     };
+    refuse_plan_with_errors(&p, &planned)?;
     let mut json = planned.plan.to_json();
     if let Some(h) = &heads {
         if let Ok(mut doc) = serde_json::from_str::<serde_json::Value>(&json) {
@@ -637,24 +737,22 @@ pub fn schedule(mut args: Vec<String>) -> Result<(), String> {
             json = serde_json::to_string_pretty(&doc).unwrap_or_default() + "\n";
         }
     }
-    write_atomic(&out, &json)?;
+    write_output(&out, &json, p.c.lang)?;
     if let Some(r) = &report {
         let mut text = export::report(&planned.plan, &p.picks, &planned.undefined);
         text.push_str(&export::dnp_text(&p.dnp));
-        write_atomic(r, &text)?;
+        write_output(r, &text, p.c.lang)?;
     }
     if let Some(g) = &gcode {
-        write_atomic(
+        write_output(
             g,
             &export::gcode_with_runout(
                 &planned.plan,
                 p.c.cfg.nozzle_runout_mm,
                 p.c.cfg.nozzle_runout_deg,
             ),
+            p.c.lang,
         )?;
-    }
-    if let Some(m) = &missing {
-        write_atomic(m, &export::missing_csv(&p.picks, &planned.undefined))?;
     }
     if let Some(s) = &svg {
         report::write_new(s, &preview::svg(&planned.plan, &p.feeders))
@@ -739,6 +837,7 @@ pub fn job_export(mut args: Vec<String>) -> Result<(), String> {
     refuse_same_file(&inputs, &out)?;
     let planned = make_plan(&p)?;
     stop_on_errors(&p, &planned, partial)?;
+    refuse_plan_with_errors(&p, &planned)?;
     let lang = p.c.lang;
     let l = move |e: PnpError| e.localized(lang);
     let text = match &state_path {
@@ -750,7 +849,7 @@ pub fn job_export(mut args: Vec<String>) -> Result<(), String> {
         }
         None => exchange::from_plan(&planned.plan),
     };
-    write_atomic(&out, &text)?;
+    write_output(&out, &text, lang)?;
     println!("wrote {out}");
     Ok(())
 }
@@ -1285,6 +1384,20 @@ pub fn simulate(mut args: Vec<String>) -> Result<(), String> {
     {
         refuse_same_file(&inputs, r)?;
     }
+    let outputs: Vec<&String> = [
+        &state_path,
+        &report_path,
+        &csv_path,
+        &text_path,
+        &html_path,
+        &journal_path,
+        &readings_path,
+        &feeders_path,
+    ]
+    .into_iter()
+    .flatten()
+    .collect();
+    refuse_twice(&outputs, lang)?;
     // the journal, as the page, is never written over a file: that is told before the job runs
     if let Some(j) = &journal_path {
         if Path::new(j).exists() {
@@ -1395,15 +1508,15 @@ pub fn simulate(mut args: Vec<String>) -> Result<(), String> {
         report::write_new(rp, &job.pick_readings_csv()).map_err(l)?;
     }
     if let Some(rp) = &report_path {
-        write_atomic(rp, &report::json(&job, &input))?;
+        write_output(rp, &report::json(&job, &input), lang)?;
     }
     if let Some(cp) = &csv_path {
-        write_atomic(cp, &report::csv(&job, &input))?;
+        write_output(cp, &report::csv(&job, &input), lang)?;
     }
     if text_path.is_some() || html_path.is_some() {
         let work = report::build(&job, &input);
         if let Some(tp) = &text_path {
-            write_atomic(tp, &work.text(lang))?;
+            write_output(tp, &work.text(lang), lang)?;
         }
         if let Some(hp) = &html_path {
             report::write_new(hp, &work.html(lang)).map_err(l)?;
@@ -1530,7 +1643,7 @@ pub fn setup_sheet(mut args: Vec<String>) -> Result<(), String> {
     let c = common(&mut args)?;
     let used = usize::from(c.panel.is_none());
     finish(&args, used + 1)?;
-    let (parts, used, _dnp) = load_parts(&args, &c)?;
+    let (parts, used, _dnp, board_files) = load_parts(&args, &c)?;
     let lang = c.lang;
     let l = move |e: PnpError| e.localized(lang);
     let feeders_path = args
@@ -1570,6 +1683,7 @@ pub fn setup_sheet(mut args: Vec<String>) -> Result<(), String> {
     print!("{}", sheet.text(lang));
     if let Some(out) = &out_path {
         let mut inputs = c.inputs.clone();
+        inputs.extend(board_files);
         inputs.push(feeders_path.clone());
         if c.panel.is_none() {
             inputs.push(args[0].clone());
@@ -1602,7 +1716,7 @@ pub fn run_loadsheet(mut args: Vec<String>) -> Result<(), String> {
     let c = common(&mut args)?;
     let used = usize::from(c.panel.is_none());
     finish(&args, used + 2)?;
-    let (parts, used, dnp) = load_parts(&args, &c)?;
+    let (parts, used, dnp, board_files) = load_parts(&args, &c)?;
     print!("{}", export::dnp_text(&dnp));
     let lang = c.lang;
     let slots_path = args.get(used).ok_or("a file of slots is needed")?;
@@ -1615,15 +1729,19 @@ pub fn run_loadsheet(mut args: Vec<String>) -> Result<(), String> {
     }
     let sheet = loadsheet::assign_slots(&needs, &slots, middle);
     let mut inputs = c.inputs.clone();
+    inputs.extend(board_files);
     if c.panel.is_none() {
         inputs.push(args[0].clone());
     }
     inputs.push(slots_path.clone());
     refuse_same_file(&inputs, out)?;
-    write_atomic(out, &sheet.to_csv())?;
     if let Some(f) = &feeders_out {
         refuse_same_file(&inputs, f)?;
-        write_atomic(f, &sheet.to_feeders_csv())?;
+        refuse_twice(&[out, f], lang)?;
+    }
+    write_output(out, &sheet.to_csv(), lang)?;
+    if let Some(f) = &feeders_out {
+        write_output(f, &sheet.to_feeders_csv(), lang)?;
     }
     println!(
         "{} kinds of part in slots, {} without a slot",

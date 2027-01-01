@@ -35,7 +35,7 @@ use crate::export;
 use crate::feeding::FeederSpec;
 use crate::fiducial;
 use crate::job::{Action, Phase};
-use crate::preflight::Severity;
+use crate::preflight::{Severity, Source};
 use crate::report::{self, ReportCheck, ReportInput};
 use crate::toolvalues;
 use eh3d_view::server_panel::Action as ServerAction;
@@ -246,6 +246,10 @@ pub struct AppState {
     queue_job: Option<QueueJob>,
     /// The output files this window has written, to notice that one was changed outside.
     seen: outside::Seen,
+    /// The changed tables as they were saved last.
+    saved_edits: Vec<(&'static str, String)>,
+    /// The order that was refused because of changes not saved, with the changes as they were: the same order again goes through.
+    discard_asked: Option<(String, Vec<(&'static str, String)>)>,
 }
 
 impl AppState {
@@ -297,6 +301,8 @@ impl AppState {
             tool_job: None,
             queue_job: None,
             seen: outside::Seen::default(),
+            saved_edits: Vec::new(),
+            discard_asked: None,
         }
     }
 
@@ -317,9 +323,55 @@ impl AppState {
         self.ui.theme = theme;
     }
 
+    /// Whether a table was changed in the window and not saved since.
+    pub fn has_unsaved(&self) -> bool {
+        let edited = self.ws.edited_files();
+        !edited.is_empty() && edited != self.saved_edits
+    }
+
+    /// Whether an order that throws the tables away (closing, loading other files or a sample) may go on. With changes not saved it is refused once, and said in the log, which comes
+    /// forward; the same order again, with nothing changed in between, goes through.
+    pub fn may_discard(&mut self, order: &str) -> bool {
+        if !self.has_unsaved() {
+            self.discard_asked = None;
+            return true;
+        }
+        let now = (order.to_string(), self.ws.edited_files());
+        if self.discard_asked.as_ref() == Some(&now) {
+            self.discard_asked = None;
+            return true;
+        }
+        self.discard_asked = Some(now);
+        let said = crate::msg8::say(
+            self.ui.lang,
+            &[
+                "the tables have changes that are not saved: save them, or give the same order again to discard them",
+                "las tablas tienen cambios sin guardar: guárdelos o repita la misma orden para descartarlos",
+                "die Tabellen haben nicht gespeicherte Änderungen: speichern oder denselben Befehl wiederholen, um sie zu verwerfen",
+                "les tableaux ont des changements non enregistrés : enregistrez-les ou redonnez le même ordre pour les abandonner",
+                "le tabelle hanno modifiche non salvate: salvarle o ripetere lo stesso comando per scartarle",
+                "表に未保存の変更があります。保存するか、同じ操作をもう一度行うと破棄します",
+                "表格有未保存的更改：请保存，或再次执行同一操作以放弃更改",
+                "as tabelas têm alterações por guardar: guarde-as ou repita a mesma ordem para as descartar",
+            ],
+            &[],
+        );
+        self.log.warn(said);
+        self.tab = Tab::Log;
+        false
+    }
+
     /// Loads files by their paths, one after the other; each one that fails is told in the log and the others still load. Gives how many were loaded. The plan is made again when
     /// something was loaded and there is enough to plan.
     pub fn load_paths(&mut self, paths: &[PathBuf]) -> usize {
+        let settings_only = paths.iter().all(|p| {
+            super::workspace::file_name(p)
+                .to_ascii_lowercase()
+                .ends_with(".cfg")
+        });
+        if !settings_only && !self.may_discard(&format!("load {paths:?}")) {
+            return 0;
+        }
         let mut loaded = 0;
         // the configuration and the tables first: they say how the parts are read
         let mut order: Vec<&PathBuf> = paths.iter().collect();
@@ -365,6 +417,11 @@ impl AppState {
 
     /// Loads the files of a sample from their text, the same way.
     pub fn load_sample(&mut self, files: &[SampleFile]) -> usize {
+        let names: Vec<(&str, usize)> = files.iter().map(|(n, t)| (n.as_str(), t.len())).collect();
+        if !self.may_discard(&format!("sample {names:?}")) {
+            return 0;
+        }
+        self.saved_edits.clear();
         self.ws.clear();
         self.ws.lang = self.ui.lang;
         self.paths.clear();
@@ -1524,10 +1581,42 @@ impl AppState {
     }
 
     /// Writes the plan, the report and the load sheet (when there are slots) to the output folder. Gives the folder, or what went wrong. An output never goes over a file that was loaded.
+    /// A plan with errors is not saved: the errors are listed in the log and nothing is written.
     pub fn save_outputs(&mut self) -> Result<String, String> {
         let Some(p) = &self.planned else {
             return Err(tr(Text::NoPlan, self.ui.lang).to_string());
         };
+        let errors: Vec<String> = self
+            .problems
+            .iter()
+            .filter(|p| p.severity == Severity::Error)
+            .map(|p| match &p.source {
+                Source::Part(name) | Source::Feeder(name) | Source::Setting(name) => {
+                    format!("{name}: {}", p.line(self.ui.lang))
+                }
+                Source::Board => p.line(self.ui.lang),
+            })
+            .collect();
+        if !errors.is_empty() {
+            let count = errors.len().to_string();
+            for line in errors {
+                self.log.warn(line);
+            }
+            return Err(crate::msg8::say(
+                self.ui.lang,
+                &[
+                    "the plan has {n} errors: nothing was saved; solve them and save again",
+                    "el plan tiene {n} errores: no se ha guardado nada; resuélvalos y vuelva a guardar",
+                    "der Plan hat {n} Fehler: nichts wurde gespeichert; beheben Sie sie und speichern Sie erneut",
+                    "le plan contient {n} erreurs : rien n'a été enregistré ; corrigez-les puis enregistrez à nouveau",
+                    "il piano ha {n} errori: non è stato salvato nulla; risolvili e salva di nuovo",
+                    "計画に {n} 件のエラーがあるため、何も保存していません。解決してからもう一度保存してください",
+                    "计划有 {n} 个错误：未保存任何内容；请解决后重新保存",
+                    "o plano tem {n} erros: nada foi guardado; resolva-os e guarde outra vez",
+                ],
+                &[("n", count)],
+            ));
+        }
         let dir = if self.ui.out_dir.trim().is_empty() {
             PathBuf::from(".")
         } else {
@@ -1547,43 +1636,6 @@ impl AppState {
         }
         let edited = self.ws.edited_files();
         files.extend(edited.iter().map(|(n, t)| (*n, t.clone())));
-        // a plan with errors is saved, and both the files of the plan and the log say that it has them
-        let errors = self
-            .problems
-            .iter()
-            .filter(|p| p.severity == Severity::Error)
-            .count();
-        let warned = (errors > 0).then(|| {
-            crate::msg8::say(
-                self.ui.lang,
-                &[
-                    "WARNING: this plan was saved with {n} errors; do not use it before solving them",
-                    "AVISO: este plan se guardó con {n} errores; no lo use sin resolverlos",
-                    "WARNUNG: dieser Plan wurde mit {n} Fehlern gespeichert; nicht verwenden, bevor sie behoben sind",
-                    "ATTENTION : ce plan a été enregistré avec {n} erreurs ; ne l'utilisez pas avant de les corriger",
-                    "ATTENZIONE: questo piano è stato salvato con {n} errori; non usarlo prima di risolverli",
-                    "警告：この計画は {n} 件のエラーを含んだまま保存されました。解決するまで使用しないでください",
-                    "警告：此计划保存时仍有 {n} 个错误；解决之前请勿使用",
-                    "AVISO: este plano foi guardado com {n} erros; não o use sem os resolver",
-                ],
-                &[("n", errors.to_string())],
-            )
-        });
-        if let Some(said) = &warned {
-            for (name, text) in &mut files {
-                if *name == "report.txt" {
-                    *text = format!("{said}\n\n{text}");
-                } else if *name == "plan.json" {
-                    if let Ok(serde_json::Value::Object(mut plan)) = serde_json::from_str(text) {
-                        plan.insert("errors".to_string(), errors.into());
-                        if let Ok(marked) = serde_json::to_string_pretty(&plan) {
-                            *text = marked + "\n";
-                        }
-                    }
-                }
-            }
-            self.log.warn(said.clone());
-        }
         for (name, _) in &files {
             let target = dir.join(name);
             if self.is_input(&target) {
@@ -1591,6 +1643,20 @@ impl AppState {
                     "{name}: the output file is also an input; choose another folder"
                 ));
             }
+        }
+        // a file that is there and cannot be read cannot be compared or kept: nothing at all is written, so that the plan and its sheets never come from two saves
+        let unreadable: Vec<&str> = files
+            .iter()
+            .map(|(name, _)| *name)
+            .filter(|name| {
+                std::fs::read(dir.join(name))
+                    .is_err_and(|e| e.kind() != std::io::ErrorKind::NotFound)
+            })
+            .collect();
+        if !unreadable.is_empty() {
+            let said = outside::unreadable(&unreadable.join(", "), self.ui.lang);
+            self.log.warn(said.clone());
+            return Err(said);
         }
         // a file that was written before and that another program saved since is not written over without a second save
         let changed: Vec<&str> = files
@@ -1646,17 +1712,27 @@ impl AppState {
                 ],
             ));
         }
+        // every file is written beside first and only then are they all put in place
+        let beside = |name: &str| dir.join(format!("{name}.tmp"));
         for (name, text) in &files {
+            if let Err(e) = std::fs::write(beside(name), text) {
+                for (made, _) in &files {
+                    let _ = std::fs::remove_file(beside(made));
+                }
+                return Err(format!("{name}: {e}"));
+            }
+        }
+        for (name, _) in &files {
             let target = dir.join(name);
-            let tmp = dir.join(format!("{name}.tmp"));
-            std::fs::write(&tmp, text)
-                .and_then(|()| std::fs::rename(&tmp, &target))
-                .map_err(|e| {
-                    let _ = std::fs::remove_file(&tmp);
-                    format!("{name}: {e}")
-                })?;
+            std::fs::rename(beside(name), &target).map_err(|e| {
+                for (made, _) in &files {
+                    let _ = std::fs::remove_file(beside(made));
+                }
+                format!("{name}: {e}")
+            })?;
             self.seen.remember(&target);
         }
+        self.saved_edits = self.ws.edited_files();
         self.log.info(format!(
             "{}: {}",
             tr(Text::Saved, self.ui.lang),
@@ -1691,9 +1767,15 @@ impl AppState {
     /// file loaded they are only in the configuration of this session.
     pub fn server_action(&mut self, action: ServerAction) {
         let lang = self.ui.lang;
+        let key_before = self.ws.cfg.server_station_key.clone();
         let Some(applied) = self.server.start(action, &mut self.ws.cfg) else {
             return;
         };
+        if let Some(said) =
+            super::serverui::station_key_notice(&key_before, &self.ws.cfg.server_station_key, lang)
+        {
+            self.log.warn(said);
+        }
         let Some(path) = self.config_path.clone() else {
             self.log.info(tr(Text::NoConfigToKeep, lang));
             return;

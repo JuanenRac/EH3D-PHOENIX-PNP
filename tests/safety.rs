@@ -215,6 +215,10 @@ fn the_replay_is_written_in_the_eight_languages() {
         let t = replay_text(&r, l);
         assert!(t.contains("timeout") && t.contains("bogus"));
         assert!(!t.contains("{n}") && !t.contains("{w}"));
+        // the answer of the moves is a word of the language too
+        if l != Lang::En {
+            assert!(!t.contains("  yes"), "{l:?}: {t}");
+        }
         seen.insert(t);
     }
     assert_eq!(seen.len(), 8);

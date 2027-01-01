@@ -311,7 +311,7 @@ fn footprint_find_lists_the_names_of_the_table_that_are_the_query() {
 }
 
 #[test]
-fn dfm_check_reports_in_the_language_asked_for_and_exits_with_two_on_a_warning() {
+fn dfm_check_reports_in_the_language_asked_for_and_exits_with_one_on_a_warning() {
     let dir = temp("dfm");
     let features = dir.join("features.csv");
     std::fs::write(&features, FEATURES).unwrap();
@@ -395,7 +395,7 @@ fn dfm_check_takes_its_limits_from_the_settings() {
 }
 
 #[test]
-fn stencil_apertures_gives_the_openings_and_exits_with_two_on_a_warning() {
+fn stencil_apertures_gives_the_openings_and_exits_with_one_on_a_warning() {
     let dir = temp("stencil");
     let features = dir.join("features.csv");
     std::fs::write(&features, FEATURES).unwrap();

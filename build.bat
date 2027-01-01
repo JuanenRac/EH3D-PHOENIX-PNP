@@ -13,6 +13,7 @@ rem PRETTY_RUN_END
 rem Builds EH3D-PHOENIX-PNP (release).
 cd /d "%~dp0"
 set "TARGET_DIR=target"
+set "BUILD_RC=1"
 if defined CARGO_TARGET_DIR set "TARGET_DIR=%CARGO_TARGET_DIR%"
 where cargo >nul 2>nul
 if errorlevel 1 (
@@ -26,6 +27,8 @@ if errorlevel 1 (
 ) else (
     echo.
     echo Build OK: %TARGET_DIR%\release\phoenix-pnp.exe
+    set "BUILD_RC=0"
 )
 :end
 if not defined NOPAUSE pause
+exit /b %BUILD_RC%

@@ -113,6 +113,18 @@ pub fn parse(text: &str) -> Result<Imported, PnpError> {
     let rotation_at = find(&["rotation", "rot", "angle"]);
     let value_at = find(&["val", "value", "comment"]);
     let package_at = find(&["package", "footprint", "pattern"]);
+    // a unit in the name of a column of places that is not known is not taken for millimetres
+    for at in [x_at, y_at] {
+        if header[at].contains('(') && keys[at].1.is_none() {
+            return Err(bad(
+                head_line,
+                format!(
+                    "the unit of the column '{}' is not known (mm, mil or in)",
+                    header[at].trim()
+                ),
+            ));
+        }
+    }
     let dialect = if keys[x_at].0 == "midx" {
         "cpl"
     } else if keys[x_at].0 == "centerx" || keys[x_at].0 == "refx" {

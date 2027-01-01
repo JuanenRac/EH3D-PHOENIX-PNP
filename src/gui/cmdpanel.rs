@@ -536,7 +536,7 @@ impl CmdPanel {
     }
 }
 
-/// The fifteen panels.
+/// The panels of the commands, one for each.
 #[derive(Debug)]
 pub struct CommandBox {
     pub panels: Vec<CmdPanel>,

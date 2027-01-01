@@ -198,6 +198,9 @@ pub fn check(feeders: &[FeederSpec], catalog: Option<&Catalog>, rules: &Rules) -
     }
     if rules.min_gap_mm > 0.0 && feeders.len() <= MAX_FEEDERS {
         clashes(feeders, rules.min_gap_mm, &mut out);
+        if let Some(cat) = catalog {
+            narrow(feeders, cat, rules.min_gap_mm, &mut out);
+        }
     }
     out
 }
@@ -228,6 +231,44 @@ fn clashes(feeders: &[FeederSpec], gap: f64, out: &mut Vec<Finding>) {
                     &feeders[second].base.id,
                     format!(
                         "its pick place is {d:.2} mm from the one of '{}': less than the {gap} mm between feeders",
+                        feeders[first].base.id
+                    ),
+                );
+            }
+        }
+    }
+}
+
+/// Two tape feeders whose pick places are closer than the halves of their tapes together: the tapes do not fit side by side. Only the widths that the table of packages says are used, and
+/// a pair closer than `gap` is left to [`clashes`].
+fn narrow(feeders: &[FeederSpec], catalog: &Catalog, gap: f64, out: &mut Vec<Finding>) {
+    let mut tapes: Vec<(f64, f64, f64, usize)> = feeders
+        .iter()
+        .enumerate()
+        .filter(|(_, f)| f.enabled && matches!(f.kind, FeederKind::Tape))
+        .filter_map(|(i, f)| {
+            let width = catalog.package(&f.base.package)?.tape_mm?;
+            let p = f.pick_point(0);
+            Some((p.0, p.1, width, i))
+        })
+        .collect();
+    tapes.sort_by(|a, b| a.0.total_cmp(&b.0).then(a.1.total_cmp(&b.1)));
+    let widest = tapes.iter().map(|t| t.2).fold(0.0, f64::max);
+    for (n, a) in tapes.iter().enumerate() {
+        for b in tapes.iter().skip(n + 1) {
+            if b.0 - a.0 >= widest {
+                break;
+            }
+            let d = (b.0 - a.0).hypot(b.1 - a.1);
+            let needed = (a.2 + b.2) / 2.0;
+            if d >= gap && d < needed - 1e-9 {
+                let (first, second) = (a.3.min(b.3), a.3.max(b.3));
+                add(
+                    out,
+                    Severity::Warning,
+                    &feeders[second].base.id,
+                    format!(
+                        "its tape does not fit beside the one of '{}': {d:.2} mm apart, and the two tapes need {needed:.1} mm",
                         feeders[first].base.id
                     ),
                 );

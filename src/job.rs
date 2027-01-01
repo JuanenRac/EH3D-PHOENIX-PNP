@@ -1169,19 +1169,18 @@ impl Job {
                 ),
             ));
         }
-        if k == 0 {
-            if !self.mounted {
-                self.machine.mount_tip(&det.tip);
-                self.mounted = true;
-            } else if self.machine.tip() != det.tip {
-                if let Some(changer) = self.cfg.tip_changer {
-                    self.travel(changer)?;
-                }
-                let started = self.machine.now_us();
-                self.machine.change_tip(&det.tip);
-                self.trace.tip_us += self.machine.now_us().saturating_sub(started);
-                self.stats.tip_changes += 1;
+        // at every pick, not only at the first of a batch: the first may have been skipped or put aside before the tip was changed
+        if !self.mounted {
+            self.machine.mount_tip(&det.tip);
+            self.mounted = true;
+        } else if self.machine.tip() != det.tip {
+            if let Some(changer) = self.cfg.tip_changer {
+                self.travel(changer)?;
             }
+            let started = self.machine.now_us();
+            self.machine.change_tip(&det.tip);
+            self.trace.tip_us += self.machine.now_us().saturating_sub(started);
+            self.stats.tip_changes += 1;
         }
         let planned = self.index[&pl.feeder];
         let passed = self.pass_once.take();
@@ -2353,8 +2352,11 @@ impl Job {
             [counts[0], counts[1], counts[2]],
             text_u64(m, "clock_us")?,
         );
-        self.machine.restore(saved_machine, pos, holding, tip);
-        // a state saved before the slack existed, or by a machine without it, starts it again from the side it always starts on
+        if holding.len() != self.machine.nozzle_count() {
+            return Err(state_bad("the parts held do not fit the nozzles"));
+        }
+        // the slack is read before anything is changed: a bad figure leaves the job as it was
+        let mut saved_slack = None;
         if self.machine.has_backlash() {
             if let Some(b) = m.get("backlash") {
                 let side = |i: usize| {
@@ -2377,7 +2379,7 @@ impl Job {
                         .and_then(|t| t.parse::<u64>().ok())
                         .ok_or_else(|| state_bad("a count of the slack is not a number"))
                 };
-                self.machine.restore_backlash(
+                saved_slack = Some((
                     (side(0), side(1)),
                     BacklashStats {
                         short_moves: count("short_moves")?,
@@ -2385,8 +2387,13 @@ impl Job {
                         approaches: count("approaches")?,
                         approach_s: bits("approach_s")?,
                     },
-                );
+                ));
             }
+        }
+        self.machine.restore(saved_machine, pos, holding, tip);
+        // a state saved before the slack existed, or by a machine without it, starts it again from the side it always starts on
+        if let Some((lash, slack)) = saved_slack {
+            self.machine.restore_backlash(lash, slack);
         }
         match align_state {
             Some((counters, camera, corrections)) => {

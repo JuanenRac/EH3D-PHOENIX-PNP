@@ -106,7 +106,23 @@ fn tenths(mm: f64, what: &str) -> Result<String, PnpError> {
             "the {what} {mm} of a chip is a number of millimetres from 0.1 to 9.9"
         )));
     }
-    Ok(format!("{:02}", (mm * 10.0).round() as u32))
+    // a half goes down, as the usual names do: the 1.25 mm of an 0805 is written 12 (CAPC2012)
+    Ok(format!(
+        "{:02}",
+        (mm * 10.0 - 0.5 - 1e-6).ceil().max(1.0) as u32
+    ))
+}
+
+/// The families that names usually have. Another one is written all the same, with a warning from the command.
+const USUAL_FAMILIES: [&str; 30] = [
+    "RESC", "CAPC", "INDC", "LEDC", "DIOC", "FUSC", "BEADC", "RESM", "CAPM", "INDM", "DIOM",
+    "LEDM", "CAPAE", "CAPMP", "XTAL", "OSC", "SOIC", "SOP", "SOT", "SOTFL", "SOD", "SODFL", "PLCC",
+    "SOJ", "QFP", "QFN", "DFN", "SON", "BGA", "LGA",
+];
+
+/// Whether a family is one of the usual ones.
+pub fn family_is_usual(family: &str) -> bool {
+    USUAL_FAMILIES.contains(&family)
 }
 
 fn family_ok(family: &str) -> Result<(), PnpError> {

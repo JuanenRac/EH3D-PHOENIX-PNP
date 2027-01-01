@@ -302,7 +302,14 @@ pub fn replay_text(r: &Replay, lang: Lang) -> String {
             w,
             l.name(),
             num(*s),
-            if *m { "yes" } else { "no" }
+            crate::msg8::pick(
+                lang,
+                if *m {
+                    &["yes", "sí", "ja", "oui", "sì", "はい", "是", "sim"]
+                } else {
+                    &["no", "no", "nein", "non", "no", "いいえ", "否", "não"]
+                },
+            )
         ));
     }
     for (n, w) in &r.unknown {

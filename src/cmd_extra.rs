@@ -300,6 +300,29 @@ pub fn equivalents_cmd(mut args: Vec<String>) -> Result<(), String> {
             "{}: {} {} -> {} ({} {})",
             s.reference, s.value, s.package, s.feeder, s.feeder_value, s.feeder_package
         );
+        if !s.package.eq_ignore_ascii_case(&s.feeder_package) {
+            eprintln!(
+                "{}",
+                say(
+                    lang,
+                    &[
+                        "warning: {reference} is {from} and would go on a {to} part: check that it fits the footprint",
+                        "aviso: {reference} es {from} e iría con una pieza {to}: compruebe que cabe en la huella",
+                        "Warnung: {reference} ist {from} und bekäme ein Teil {to}: prüfen, ob es auf den Footprint passt",
+                        "attention : {reference} est en {from} et recevrait une pièce {to} : vérifiez qu'elle convient à l'empreinte",
+                        "attenzione: {reference} è {from} e riceverebbe un componente {to}: controlla che stia sull'impronta",
+                        "警告：{reference} は {from} ですが {to} の部品になります。フットプリントに合うか確認してください",
+                        "警告：{reference} 为 {from}，将使用 {to} 的元件：请确认能装入焊盘",
+                        "aviso: {reference} é {from} e levaria uma peça {to}: confirme que cabe na pegada",
+                    ],
+                    &[
+                        ("reference", s.reference.clone()),
+                        ("from", s.package.clone()),
+                        ("to", s.feeder_package.clone()),
+                    ],
+                )
+            );
+        }
     }
     let row: [&str; 8] = [
         "{own} parts have a feeder of their own; {swaps} go on a feeder that holds an equivalent part, so {saved} reels are not needed; {missing} have no feeder",

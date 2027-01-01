@@ -86,10 +86,13 @@ fn a_fitted_column_says_the_opposite() {
     let parsed = parse_all(text, &Profile::default()).unwrap();
     assert_eq!(references(&parsed.parts), ["R2", "R3"]);
     assert_eq!(references(&parsed.dnp), ["R1"]);
-    // the column that says "do not mount" wins when a file has both
-    let both = "ref,val,package,x,y,rot,side,fitted,dnp\nR1,10k,R_0603,1,2,0,top,yes,yes\n";
+    // a file with both columns is read by both, and a row where they say the contrary is refused
+    let both = "ref,val,package,x,y,rot,side,fitted,dnp\nR1,10k,R_0603,1,2,0,top,no,yes\n";
     let parsed = parse_all(both, &Profile::default()).unwrap();
     assert_eq!(references(&parsed.dnp), ["R1"]);
+    let contrary = "ref,val,package,x,y,rot,side,fitted,dnp\nR1,10k,R_0603,1,2,0,top,yes,yes\n";
+    let e = parse_all(contrary, &Profile::default()).unwrap_err();
+    assert!(e.starts_with("PHOENIX-PNP-033: row 2: "), "{e}");
 }
 
 #[test]

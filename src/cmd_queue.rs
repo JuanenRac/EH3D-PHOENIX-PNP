@@ -306,7 +306,13 @@ impl Lock {
             .open(&path)
             .map(|_| Lock(path.clone()))
             .map_err(|_| {
-                say(
+                // how long the file has been there tells a run under way from one that was left
+                let age = std::fs::metadata(&path)
+                    .and_then(|m| m.modified())
+                    .ok()
+                    .and_then(|t| t.elapsed().ok())
+                    .map_or_else(String::new, |d| format!(" ({} min)", d.as_secs() / 60));
+                let said = say(
                     lang,
                     &[
                         "{path} exists: another queue-run is under way, or a command stopped without finishing (when none is running, take the file away)",
@@ -319,7 +325,8 @@ impl Lock {
                         "{path} existe: há outro queue-run em curso, ou um comando parou sem terminar (se nenhum estiver a correr, apague o ficheiro)",
                     ],
                     &[("path", path.clone())],
-                )
+                );
+                said + &age
             })
     }
 }

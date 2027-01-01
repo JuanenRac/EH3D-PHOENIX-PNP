@@ -19,12 +19,12 @@ GPL-3.0-or-later - see LICENSE
   <img src="https://img.shields.io/badge/Stack-Rust-DEA584.svg" alt="Rust">
   <img src="https://img.shields.io/badge/Languages-8-00E5FF.svg" alt="Languages">
   <img src="https://img.shields.io/badge/Version-0.3.0-0f6cbd.svg" alt="Version">
-  <img src="https://img.shields.io/badge/Maturity-scaffolding-FFB020.svg" alt="Maturity">
+  <img src="https://img.shields.io/badge/Maturity-functional-FFB020.svg" alt="Maturity">
 </p>
 
 ---
 
-**Verificação de honestidade - o que funciona hoje:** uma biblioteca Rust e um programa de linha de comandos (`phoenix-pnp`) com 2406 testes que correm num computador: lê o ficheiro de posições de uma placa, dá a cada componente o seu alimentador (com prioridades, tabuleiros e tiras), lê as definições da máquina de um ficheiro, planeia a ordem de colocação para uma cabeça de até seis bicos (níveis, pontas de bico, limites de ângulo, tempo dos movimentos, painéis), escreve uma folha de carga e, numa máquina simulada, executa o plano passo a passo com falhas injetadas. Também tem uma janela (compilada com `--features gui`) cuja lógica é testada sem ecrã; o desenho em si não está coberto por testes e, embora o programa tire imagens da sua própria janela (`--shot`), nenhuma pessoa verificou o desenho num ecrã. Pode enviar ordens a um servidor e a nós, mas não foi experimentado numa máquina e não foi verificado com uma coleção de ficheiros reais.
+**Verificação de honestidade - o que funciona hoje:** uma biblioteca Rust e um programa de linha de comandos (`phoenix-pnp`) com 2465 testes que correm num computador: lê o ficheiro de posições de uma placa, dá a cada componente o seu alimentador (com prioridades, tabuleiros e tiras), lê as definições da máquina de um ficheiro, planeia a ordem de colocação para uma cabeça de até seis bicos (níveis, pontas de bico, limites de ângulo, tempo dos movimentos, painéis), escreve uma folha de carga e, numa máquina simulada, executa o plano passo a passo com falhas injetadas. Também tem uma janela (compilada com `--features gui`) cuja lógica é testada sem ecrã; o desenho em si não está coberto por testes e, embora o programa tire imagens da sua própria janela (`--shot`), nenhuma pessoa verificou o desenho num ecrã. Pode enviar ordens a um servidor e a nós, mas não foi experimentado numa máquina e não foi verificado com uma coleção de ficheiros reais.
 
 ---
 
@@ -37,7 +37,7 @@ GPL-3.0-or-later - see LICENSE
 |---|---|
 | Versão | `0.3.0` |
 | Maturidade | Estrutura inicial |
-| Testes | 2406 |
+| Testes | 2465 |
 | Tecnologias | Rust |
 | Em hardware real | Não experimentado: nada disto correu numa máquina |
 
@@ -53,7 +53,7 @@ Cada linha é uma parte deste repositório e a luz diz até onde chega hoje. É 
 |---|---|---|
 | Núcleo | 🟡 | lê o ficheiro de posições de uma placa, dá a cada componente o seu alimentador (prioridade, tabuleiro, tira), planeia a ordem de colocação para uma cabeça de até seis bicos com níveis, pontas de bico, limites de ângulo e o tempo dos movimentos, planeia painéis e escreve a folha de carga; testado num computador com entradas normais e danificadas, não com uma coleção de ficheiros reais. |
 | Linha de comandos | 🟡 | `phoenix-pnp` executa as mesmas funções da biblioteca (`parts`, `check`, `plan`, `schedule`, `preflight`, `simulate`, `loadsheet`, `config-check`, `check-bottom`, `tables-check`, `recipe-check`, `import-centroid`, `vision-test`) e imprime o resultado; cada erro volta como uma mensagem com o seu código `PHOENIX-PNP-NNN` e um código de saída diferente de zero. |
-| Testes | 🟡 | 2406 testes passam (`cargo test`), com casos normais, casos-limite, entradas danificadas e pequenos casos gerados. |
+| Testes | 🟡 | 2465 testes passam (`cargo test`), com casos normais, casos-limite, entradas danificadas e pequenos casos gerados. |
 | Configuração da máquina | 🟡 | um ficheiro `chave = valor` com versão, um validador que indica a linha e os limites de segurança (curso de Z, limites de X e Y, repetições, ângulos do bico); os valores não foram comparados com uma máquina real. |
 | Simulador e trabalho | 🟡 | um relógio virtual, falhas injetadas ao acaso (com semente) ou num sítio escolhido, repetições, as políticas alerta e adiar, alimentadores que se desligam após falhas repetidas, pausa, passo a passo e um estado guardado para retomar; apenas simula, nada moveu uma máquina. |
 | Segurança | 🟡 | Rust seguro e simples (`forbid(unsafe_code)`): nada entra em pânico com os ficheiros recebidos e um valor mau é um erro com o seu motivo; sem revisão independente. |
@@ -102,6 +102,7 @@ Cada linha é uma parte deste repositório e a luz diz até onde chega hoje. É 
 * **Peças colocadas e tempo por alimentador** (`src/job.rs`, `src/feedrep.rs`, `src/report.rs`): o trabalho anota de que alimentador cada bico tirou a sua peça (também quando outro alimentador do tipo assumiu) e conta a peça como colocada a partir desse alimentador, e soma o tempo dos passos que recolheram de cada alimentador (o caminho até ele, o avanço, a recolha e o olhar); o relatório de trabalho, o seu JSON e `simulate --report-feeders` (as colunas `placed` e `busy_s` no fim) mostram-nos, e um trabalho guardado conserva-os.
 * **Vida das pontas dos bicos** (`src/nozzlelife.rs`, `src/cmd_tools.rs`, `src/commands.rs`): `simulate --nozzle-life FICHEIRO` soma o que um trabalho levado até ao fim fez com cada ponta (as peças colocadas e as vezes que foi montada) a um pequeno CSV que a pessoa guarda junto da configuração; um trabalho conta-se uma vez, um ficheiro que não é um registo das pontas nunca é escrito por cima, o ficheiro substituído fica como `FICHEIRO.prev` e as contagens só descem quando `nozzle-life FICHEIRO --reset PONTA` regista que uma ponta foi substituída. `nozzle_life_warn` (por omissão 500000, 0 não avisa) é o número de peças a partir do qual se diz à pessoa para olhar para uma ponta, com `simulate` e `nozzle-life`. Novo código de erro `PHOENIX-PNP-059`.
 * **Que ordem é a mais rápida** (`src/compare.rs`, `src/commands.rs`): `phoenix-pnp order-compare PEÇAS ALIMENTADORES` planeia a mesma placa com cada `order` dos lugares (nearest, part, height_part, pick, tips, none) e cada `tip_strategy` (minimize, as_planned, optimize), e mostra-os lado a lado com os lotes, as trocas de ponta, o percurso da cabeça e os segundos, com a mais rápida de cada lista assinalada, a da configuração assinalada e uma linha que diz quantos segundos pouparia a melhor definição; aceita as opções de `schedule` e não altera nada.
+* **Um plano com erros nunca é guardado** (`src/gui/app.rs`, `src/commands.rs`): a janela lista os erros e não escreve nada. `schedule` e `job-export` também não escrevem o plano; o seu `--partial` só deixa de fora as peças que não se podem alimentar, e a lista de `--missing` continua a ser escrita.
 * **Uma imagem do plano** (`src/preview.rs`, `src/commands.rs`): `phoenix-pnp schedule PEÇAS ALIMENTADORES SAÍDA.json --svg SAÍDA.svg` escreve também o plano como um ficheiro SVG para ver antes de a máquina se mexer, para imprimir ou guardar com o trabalho: os alimentadores, o lugar de cada peça com o número da sua vez e a cor do seu bico, a linha que cada peça segue desde o seu alimentador, o percurso tracejado da cabeça por todo o trabalho e os totais; não tem scripts nem nada de fora, o que se escrever numa referência ou num id é protegido, e uma imagem que existe nunca é escrita por cima.
 * **Calibração da câmara com um padrão** (`src/pattern.rs`, `src/cmd_tools.rs`): `phoenix-pnp camera-pattern FICHEIRO [--pitch MM]` lê os pontos de uma grelha (os cantos interiores de um tabuleiro de xadrez ou os centros de pontos) como `col,row,px,py` (`examples/camera_pattern.csv`) e ajusta o tamanho de um píxel (`camera_units_per_px`) e a distorção radial da lente (`camera_lens_k1`) em conjunto com a rotação, o deslocamento e o espelho da folha na imagem; depois diz quanto os pontos se afastam do modelo com e sem a distorção e qual é o mais distante; as linhas para a configuração são impressas e o código de saída é 1 quando um ponto passa de `camera_pattern_max_residual_mm`. Os pontos distam `camera_pattern_pitch_mm`. A rotação e o desvio da câmara continuam a vir de `camera-calibrate`, que move a cabeça. O separador Ferramentas tem a mesma calibração e recusa pôr na máquina um ajuste acima do limite.
 * **Que fiducial está fora** (`src/fidcheck.rs`, `src/gui/workspace.rs`, `src/gui/tables.rs`): ao usar as marcas medidas de um painel, a janela calcula o resíduo de cada marca (também quando o ajuste é recusado, para se ver porquê), a única marca que, retirada, deixa todas as outras dentro de `fiducial_max_residual_mm`, e a rotação, as escalas e a inclinação face aos seus limites. A tabela de fiduciais assinala com `!` uma marca acima do limite e com `?` a que não concorda, e o painel lista os avisos por palavras (também no registo); `fidcheck::analyze_marks`, `fidcheck::warnings` e `fidcheck::residual_table` dão o mesmo ao comando `fiducial-check` e à ferramenta de verificação de fiduciais.
@@ -503,7 +504,7 @@ A última linha abre a janela; `phoenix-pnp` sem comando também a abre se foi c
 
 ## 🧪 Testes
 
-O conjunto tem 2406 testes (`cargo test`, executados em Windows e Linux na CI). Verificam os casos normais, os casos-limite e as entradas danificadas: ficheiros vazios, lixo e ficheiros cortados nunca provocam um pânico. Pequenos casos gerados (a partir de uma semente fixa, por isso dão os mesmos números em cada execução) verificam que o plano não depende da ordem dos ficheiros, que um percurso nunca fica mais comprido, que um trabalho guardado e retomado em qualquer ponto acaba como o que nunca parou, e que os comprimentos e os ângulos se convertem de ida e volta. A CI também executa `cargo fmt --check`, `cargo clippy` com os avisos como erros e `python -I tools/ci_validate.py`.
+O conjunto tem 2465 testes (`cargo test`, executados em Windows e Linux na CI). Verificam os casos normais, os casos-limite e as entradas danificadas: ficheiros vazios, lixo e ficheiros cortados nunca provocam um pânico. Pequenos casos gerados (a partir de uma semente fixa, por isso dão os mesmos números em cada execução) verificam que o plano não depende da ordem dos ficheiros, que um percurso nunca fica mais comprido, que um trabalho guardado e retomado em qualquer ponto acaba como o que nunca parou, e que os comprimentos e os ângulos se convertem de ida e volta. A CI também executa `cargo fmt --check`, `cargo clippy` com os avisos como erros e `python -I tools/ci_validate.py`.
 
 ## 🏗️ Compilação e publicação
 
@@ -794,6 +795,7 @@ EH3D-PHOENIX-PNP/
 │   ├── nozzles.rs                               testes da comparação de bocais: as linhas, o mais rápido, o ganho, as cabeças de fora, o comando
 │   ├── nozzleview.rs                            testes do estado de cada bico no diário, na torre de sinal e no separador Trabalho
 │   ├── openpnp.rs                               testes do leitor XML e da importação OpenPnP: limites, unidades, avisos, ficheiros danificados
+│   ├── outputs.rs                               testes do que os comandos fazem com ficheiros já existentes, do que dizem e de uma saída fechada
 │   ├── panel.rs                                 testes dos painéis e dos seus fiduciais
 │   ├── panelcomp.rs                             testes da composição de um painel: calhas, sobreposições, distâncias, ficheiro estável
 │   ├── panelize.rs                              testes do painel de uma grelha de placas e de panelize

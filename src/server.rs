@@ -456,6 +456,9 @@ pub fn error_text(status: u16, body: &Value) -> String {
 }
 
 /// The place of a language in a row of eight texts (en, es, de, fr, it, ja, zh, pt).
+/// How many questions in a row may be lost before a job is left unfollowed.
+const FOLLOW_LOST: u32 = 5;
+
 fn lang_index(lang: sc::Lang) -> usize {
     match lang {
         sc::Lang::En => 0,
@@ -1390,7 +1393,8 @@ impl<T: Transport> Remote<T> {
         match self.order(id, Order::Cancel) {
             Ok(_) => Ok(None),
             Err(why) => Err(format!(
-                "the server did not take the cancel of the job {id}: {why}"
+                "the server did not take the cancel of the job {id}: {why}\n{}",
+                self.still_running(id)
             )),
         }
     }
@@ -1521,13 +1525,59 @@ impl<T: Transport> Remote<T> {
         let mut last = self.job(id)?;
         seen(&last);
         let mut polls = 1;
+        let mut lost = 0;
         while !last.finished() && polls < max_polls {
             wait();
-            last = self.job(id)?;
-            seen(&last);
             polls += 1;
+            match self.job(id) {
+                Ok(job) => {
+                    lost = 0;
+                    last = job;
+                    seen(&last);
+                }
+                Err(e) => {
+                    lost += 1;
+                    if lost >= FOLLOW_LOST || polls >= max_polls {
+                        return Err(format!("{e}\n{}", self.still_running(id)));
+                    }
+                }
+            }
         }
         Ok(last)
+    }
+
+    /// Asks for a job until it is in `wanted` or over, at most `polls` more times; `first` is what the order answered. Returns the last answer.
+    pub fn settle(
+        &mut self,
+        first: JobInfo,
+        wanted: &str,
+        polls: u32,
+        wait: &mut dyn FnMut(),
+    ) -> Result<JobInfo, String> {
+        let mut last = first;
+        for _ in 0..polls {
+            if last.state == wanted || last.finished() {
+                break;
+            }
+            wait();
+            last = self.job(&last.id)?;
+        }
+        Ok(last)
+    }
+
+    /// What is said of a job that is left unfollowed.
+    pub fn still_running(&self, id: &str) -> String {
+        const SAID: [&str; 8] = [
+            "job {id} may still be running: look with server-status {id}",
+            "el trabajo {id} puede seguir en marcha: mírelo con server-status {id}",
+            "Auftrag {id} läuft möglicherweise noch: mit server-status {id} prüfen",
+            "le travail {id} est peut-être toujours en cours : voir avec server-status {id}",
+            "il lavoro {id} può essere ancora in corso: controllare con server-status {id}",
+            "ジョブ {id} はまだ実行中の可能性があります。server-status {id} で確認してください",
+            "作业 {id} 可能仍在运行：请用 server-status {id} 查看",
+            "o trabalho {id} pode continuar em curso: veja com server-status {id}",
+        ];
+        SAID[lang_index(self.lang)].replace("{id}", id)
     }
 }
 

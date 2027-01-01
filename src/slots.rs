@@ -250,6 +250,9 @@ impl Slots {
             out.push_str(
                 "look at each tape before it is moved: the table does not say how wide a slot is\n",
             );
+            out.push_str(
+                "check the rotation column of each moved feeder: a tape that goes to a bank facing the other way is turned by 180 degrees and the new table keeps the old angle\n",
+            );
         }
         out
     }

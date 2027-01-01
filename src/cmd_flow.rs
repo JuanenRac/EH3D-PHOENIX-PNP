@@ -78,8 +78,52 @@ struct Tables {
     inputs: Vec<String>,
 }
 
+/// Takes the marks of the board out of a table of parts, as the commands that plan do, and says which on the error output (the output of these commands may be a table).
+pub(crate) fn set_marks_aside(parts: &mut Vec<Part>, cfg: &MachineConfig) {
+    let marks = eh3d_phoenix_pnp::marks::take_fiducial_parts(
+        parts,
+        &cfg.fiducial_words,
+        &cfg.fiducial_refs,
+    );
+    if !marks.is_empty() {
+        let names: Vec<&str> = marks.iter().map(|p| p.reference.as_str()).collect();
+        eprintln!(
+            "fiducial parts: {} are marks of their boards and are not placed ({})",
+            names.len(),
+            names.join(", ")
+        );
+    }
+}
+
+/// Says on the error output which parts a column of mounting leaves out.
+pub(crate) fn say_left_out(dnp: &[Part], lang: Lang) {
+    if dnp.is_empty() {
+        return;
+    }
+    let names: Vec<&str> = dnp.iter().map(|p| p.reference.as_str()).collect();
+    eprintln!(
+        "{}",
+        eh3d_phoenix_pnp::msg8::say(
+            lang,
+            &[
+                "not to be mounted, left out: {names}",
+                "no se montan, quedan fuera: {names}",
+                "nicht zu bestücken, weggelassen: {names}",
+                "à ne pas monter, laissés de côté : {names}",
+                "da non montare, esclusi: {names}",
+                "実装対象外のため除外：{names}",
+                "不贴装，已排除：{names}",
+                "não são para montar, ficam de fora: {names}",
+            ],
+            &[("names", names.join(", "))],
+        )
+    );
+}
+
 fn tables(cfg: &MachineConfig, parts_path: &str, feeders_path: &str) -> Result<Tables, String> {
-    let parsed = parse_all(&read_text(parts_path, cfg.max_file_bytes)?, &cfg.profile)?;
+    let mut parsed = parse_all(&read_text(parts_path, cfg.max_file_bytes)?, &cfg.profile)?;
+    set_marks_aside(&mut parsed.parts, cfg);
+    say_left_out(&parsed.dnp, cfg.language);
     let feeders =
         feeding::from_csv_with(&read_text(feeders_path, cfg.max_file_bytes)?, cfg.tray_fill)
             .map_err(|e| e.localized(cfg.language))?;
@@ -581,6 +625,9 @@ pub fn bom_merge(mut args: Vec<String>) -> Result<(), String> {
             .map_or_else(|| path.clone(), |s| s.to_string_lossy().into_owned());
         let bom = Bom::parse(&read_text(&path, cfg.max_file_bytes)?, max_rows)
             .map_err(|e| e.localized(lang))?;
+        for note in bom.quantity_notes() {
+            eprintln!("{path}: {note}");
+        }
         inputs.push(bommerge::Input { name, boards, bom });
         paths.push(path);
     }

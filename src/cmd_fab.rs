@@ -261,7 +261,27 @@ pub fn ipc_name(mut args: Vec<String>) -> Result<(), String> {
             shape,
             density,
         };
-        println!("{}", made.name().map_err(|e| e.localized(lang))?);
+        let name = made.name().map_err(|e| e.localized(lang))?;
+        if !ipcname::family_is_usual(&made.family) {
+            eprintln!(
+                "{}",
+                eh3d_phoenix_pnp::msg8::say(
+                    lang,
+                    &[
+                        "warning: '{family}' is not a usual family of names; check the spelling",
+                        "aviso: '{family}' no es una familia habitual de nombres; revise cómo está escrita",
+                        "Warnung: '{family}' ist keine übliche Namensfamilie; Schreibweise prüfen",
+                        "attention : '{family}' n'est pas une famille de noms habituelle ; vérifiez l'orthographe",
+                        "avviso: '{family}' non è una famiglia di nomi usuale; controllare come è scritta",
+                        "警告：'{family}' は一般的な名前のファミリーではありません。綴りを確認してください",
+                        "警告：'{family}' 不是常用的名称系列；请检查拼写",
+                        "aviso: '{family}' não é uma família habitual de nomes; verifique a escrita",
+                    ],
+                    &[("family", made.family.clone())],
+                )
+            );
+        }
+        println!("{name}");
         return Ok(());
     }
     finish(&args, 1000)?;

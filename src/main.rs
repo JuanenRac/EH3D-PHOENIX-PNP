@@ -7,6 +7,20 @@
 // Copyright (C) 2026 JuanenRac (Electro Hobby 3D). GPL-3.0-or-later.
 #![forbid(unsafe_code)]
 
+/// `println!` and `print!` for every command: a reader that closes the output (`| head`) ends the writing, and the command goes on to the end instead of stopping in the middle of a board.
+macro_rules! println {
+    ($($arg:tt)*) => {{
+        use std::io::Write as _;
+        let _ = writeln!(std::io::stdout(), $($arg)*);
+    }};
+}
+macro_rules! print {
+    ($($arg:tt)*) => {{
+        use std::io::Write as _;
+        let _ = write!(std::io::stdout(), $($arg)*);
+    }};
+}
+
 mod cli_args;
 mod cmd_drive;
 mod cmd_extra;
@@ -107,7 +121,7 @@ const HELP: &str = "phoenix-pnp: pick and place assembly
   phoenix-pnp safety-replay EVENTS [--profile F] [--config F] [--lang CODE]   replays events (success, retry, timeout, error, mismatch, vacuum, limit, ack) against the rules that only slow the machine down after a trouble; exits with 1 when it ends held or stopped
   phoenix-pnp homing-repeat PROFILE [--runs N] [--seed S] [--jitter MM] [--max-spread MM] [--config F] [--lang CODE]   homes a simulated machine N times and says how far apart the places it lands at are; exits with 1 over the limit
   phoenix-pnp bringup PROFILE [--fault ...] [--seed S] [--config F] [--lang CODE]   the steps of a first start on a simulated controller (connect, home, position, each actuator, a square) with PASS or FAIL for each; exits with 1 on a FAIL
-  phoenix-pnp import-openpnp [--machine F] [--packages F] [--parts F] [--out-dir D] [--config F] [--lang CODE]   reads, and never writes to, the configuration files of OpenPnP (the machine with its feeders, the packages, the parts) into the tables of this program with the units in millimetres; every field it cannot map is told with its file and line; exits with 1 when a row could not be read
+  phoenix-pnp import-openpnp [--machine F] [--packages F] [--parts F] [--out-dir D] [--require-all] [--config F] [--lang CODE]   reads, and never writes to, the configuration files of OpenPnP (the machine with its feeders, the packages, the parts) into the tables of this program with the units in millimetres; every field it cannot map is told with its file and line; exits with 1 when a row could not be read
   phoenix-pnp assist PARTS [--feeders F] [--order reel|reference] [--process pnp|manual|FILE] [--answers F] [--resume F] [--out F] [--config F] [--lang CODE]   the guided manual mode: the parts of the board one after the other (a reel at a time), where each goes and how it is turned; with --process the walk goes phase by phase (load, place a side, oven, solder, inspect: a file of `phase = NAME | task, task` lines or one of the two presets) and the tasks that are not placing wait for `done`; the person types the reference when it is placed (skip, back, quit); writes a checklist; no machine is involved
   phoenix-pnp align-iterate [--error X,Y] [--noise MM] [--scale K] [--seed S] [--blind N] [--max-step MM] [--tolerance MM] [--iterations N] [--gain G] [--config F] [--lang CODE]   looks, moves a part of what it saw and looks again against a camera that is made up, with a cap on every step; exits with 1 when the head does not align
   phoenix-pnp vacuum-calibrate READINGS [--out F] [--config F] [--lang CODE]   the thresholds of the vacuum (vacuum_pick_min_kpa, vacuum_release_max_kpa) from readings state,kpa (free, held, released), a margin inside the gap; exits with 1 when the readings overlap

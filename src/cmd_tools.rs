@@ -585,6 +585,9 @@ pub fn bom_order(mut args: Vec<String>) -> Result<(), String> {
     let path = args.first().ok_or("bom-order needs a BOM")?.clone();
     let l = |e: PnpError| e.localized(lang);
     let bom = Bom::parse(&read_text(&path, cfg.max_file_bytes)?, cfg.max_parts).map_err(l)?;
+    for note in bom.quantity_notes() {
+        eprintln!("{note}");
+    }
     let skipped: Vec<String> = match &parts_path {
         Some(p) => parse_all(&read_text(p, cfg.max_file_bytes)?, &cfg.profile)?
             .dnp

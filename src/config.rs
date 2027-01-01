@@ -1336,10 +1336,16 @@ impl Default for MachineConfig {
 /// A text of the server settings: no control character, at most `max` characters; empty is allowed (the setting is not given).
 fn server_text(line: usize, key: &str, v: &str, max: usize) -> Result<String, PnpError> {
     if v.chars().count() > max || v.chars().any(char::is_control) {
+        // a secret is never written out: the message says only which key and why
+        let shown = if key.ends_with("token") || key.ends_with("key") {
+            "***"
+        } else {
+            v
+        };
         return Err(bad(
             line,
             key,
-            v,
+            shown,
             &format!("a text of up to {max} characters with no control character"),
         ));
     }

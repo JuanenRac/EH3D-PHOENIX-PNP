@@ -5,14 +5,17 @@
 // =============================================================================
 //! What the window must not guess, lose or keep showing as current. The window is used without a screen.
 
+use eh3d_phoenix_pnp::config::MachineConfig;
 use eh3d_phoenix_pnp::error::Lang;
 use eh3d_phoenix_pnp::gui::app::AppState;
 use eh3d_phoenix_pnp::gui::problems::{self, Fix};
-use eh3d_phoenix_pnp::gui::settings::UiSettings;
-use eh3d_phoenix_pnp::gui::toolbox::Tool;
+use eh3d_phoenix_pnp::gui::serverui::{station_key_notice, status_machine_words};
+use eh3d_phoenix_pnp::gui::settings::{load_from, save_to, UiSettings};
+use eh3d_phoenix_pnp::gui::toolbox::{Tool, Toolbox};
 use eh3d_phoenix_pnp::gui::toolmore::server_machine_run;
 use eh3d_phoenix_pnp::gui::workspace::Workspace;
 use eh3d_phoenix_pnp::parts::Side;
+use eh3d_phoenix_pnp::server::Mode;
 use std::sync::atomic::AtomicBool;
 
 const PARTS: &str = "ref,val,package,x,y,rot,side\nR1,10k,R,10,10,0,top\nR2,10k,R,20,10,90,top\nD1,LED,L,30,10,0,bottom\n";
@@ -93,19 +96,19 @@ fn what_the_server_already_did_is_told_when_a_later_line_fails() {
 }
 
 #[test]
-fn a_plan_that_is_saved_with_errors_says_so() {
+fn a_plan_with_errors_is_not_saved() {
     let mut a = state(
         "ref,val,package,x,y,rot,side\nR1,10k,R,10,10,0,top\nR2,10k,R,20,10,0,top\n",
         "id,value,package,x,y,count\nF1,10k,R,-20,10,1\n",
     );
     let out = std::env::temp_dir().join(format!("phoenix_pnp_errors_{}", std::process::id()));
     let _ = std::fs::remove_dir_all(&out);
-    std::fs::create_dir_all(&out).unwrap();
     a.ui.out_dir = out.display().to_string();
-    a.save_outputs().unwrap();
-    let report = std::fs::read_to_string(out.join("report.txt")).unwrap();
-    assert!(report.starts_with("WARNING"), "{report}");
-    let _ = std::fs::remove_dir_all(&out);
+    let why = a.save_outputs().unwrap_err();
+    assert!(why.contains("nothing was saved"), "{why}");
+    // the errors are listed, and not even the folder is made
+    assert!(a.log.entries().iter().any(|e| e.text.contains("F1")));
+    assert!(!out.exists());
 }
 
 #[test]
@@ -122,4 +125,106 @@ fn a_plan_of_another_program_is_copied_before_it_is_replaced() {
     assert_eq!(kept, "the plan of somebody else");
     assert!(!out.join("plan.json.2.bak").exists());
     let _ = std::fs::remove_dir_all(&out);
+}
+
+#[test]
+fn changes_that_are_not_saved_take_a_second_order_to_be_thrown_away() {
+    let mut a = state(PARTS, FEEDERS);
+    assert!(a.set_feeder_count("F1", 7));
+    let other = [
+        ("p.csv".to_string(), PARTS.to_string()),
+        ("f.csv".to_string(), FEEDERS.to_string()),
+    ];
+    assert_eq!(a.load_sample(&other), 0);
+    assert_eq!(a.ws.feeders[0].base.count, 7);
+    assert_eq!(a.load_sample(&other), 2);
+    assert_eq!(a.ws.feeders[0].base.count, 10);
+}
+
+#[test]
+fn another_table_of_feeders_does_not_forget_the_edited_packages() {
+    let mut a = state(PARTS, FEEDERS);
+    assert!(a.add_package("R"));
+    a.ws.load_text("feeders.csv", FEEDERS).unwrap();
+    assert!(a
+        .ws
+        .edited_files()
+        .iter()
+        .any(|(name, _)| *name == "packages_edited.csv"));
+}
+
+#[test]
+fn a_station_key_that_is_typed_is_said_not_to_be_kept() {
+    assert!(station_key_notice("", "eh3dst_abc", Lang::En).is_some());
+    assert!(station_key_notice("eh3dst_abc", "eh3dst_abc", Lang::En).is_none());
+    assert!(station_key_notice("eh3dst_abc", "", Lang::En).is_none());
+}
+
+#[test]
+fn window_settings_that_cannot_be_read_are_set_aside_and_not_written_over() {
+    let dir = std::env::temp_dir().join(format!("phoenix_pnp_window_cfg_{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&dir);
+    std::fs::create_dir_all(&dir).unwrap();
+    let path = dir.join("window.cfg");
+    std::fs::write(&path, [0xff, 0xfe, 0x00, 0xff]).unwrap();
+    assert!(!save_to(&path, &UiSettings::default()));
+    assert_eq!(std::fs::read(&path).unwrap(), [0xff, 0xfe, 0x00, 0xff]);
+    let (_, aside) = load_from(&path);
+    assert_eq!(
+        std::fs::read(aside.unwrap()).unwrap(),
+        [0xff, 0xfe, 0x00, 0xff]
+    );
+    assert!(save_to(&path, &UiSettings::default()));
+    let _ = std::fs::remove_dir_all(dir);
+}
+
+#[test]
+fn a_camera_fit_that_is_far_off_is_not_applied() {
+    let mut cfg = MachineConfig::default();
+    let mut tools = Toolbox::new(&cfg);
+    tools.tool = Tool::Camera;
+    tools.camera_text = "px,py,x_mm,y_mm\n-110,-80,-2,-1.6\n110,-80,2.4,-1.6\n110,80,2.4,1.6\n-110,80,-2,1.6\n0,0,1.5,1.0\n".to_string();
+    let before = cfg.clone();
+    assert!(!tools.apply(&mut cfg, Lang::En));
+    assert!(cfg == before);
+}
+
+#[test]
+fn nothing_is_written_when_one_of_the_files_cannot_be_read() {
+    let mut a = state(PARTS, FEEDERS);
+    let out = std::env::temp_dir().join(format!("phoenix_pnp_held_{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&out);
+    std::fs::create_dir_all(out.join("report.txt")).unwrap();
+    std::fs::write(out.join("plan.json"), "the plan before").unwrap();
+    a.ui.out_dir = out.display().to_string();
+    let why = a.save_outputs().unwrap_err();
+    assert!(why.contains("report.txt"), "{why}");
+    assert_eq!(
+        std::fs::read_to_string(out.join("plan.json")).unwrap(),
+        "the plan before"
+    );
+    let _ = std::fs::remove_dir_all(&out);
+}
+
+#[test]
+fn the_status_bar_says_when_the_server_tools_act_on_a_machine() {
+    let local = status_machine_words(Mode::Local, Lang::En);
+    let server = status_machine_words(Mode::Server, Lang::En);
+    assert!(local.contains("Simulator only"), "{local}");
+    assert!(server.contains("machine of the server"), "{server}");
+}
+
+#[test]
+fn an_angle_field_of_the_window_does_not_change_what_it_only_shows() {
+    let window = include_str!("../src/gui/window.rs");
+    let fields: Vec<usize> = window
+        .match_indices(".range(0.0..=360.0)")
+        .map(|(at, _)| at)
+        .collect();
+    assert!(fields.len() >= 3, "{}", fields.len());
+    for at in fields {
+        let after: String = window[at..].chars().take(120).collect();
+        assert!(after.contains("clamp_existing_to_range(false)"), "{after}");
+    }
+    assert!(!window.contains(".range(0.0..=359"));
 }

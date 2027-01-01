@@ -51,6 +51,20 @@ pub fn has_errors(checks: &[Check]) -> bool {
     checks.iter().any(|c| c.severity == Severity::Error)
 }
 
+const NO_FEEDER: &str = "no feeder holds this part";
+
+/// Whether an error is left once the parts that no feeder holds and the feeders that run short are set aside. Those are what a partial plan leaves out; any other error is still in it.
+pub fn has_errors_left(checks: &[Check], picks: &Picks) -> bool {
+    checks
+        .iter()
+        .filter(|c| c.severity == Severity::Error)
+        .any(|c| match &c.source {
+            Source::Part(r) => c.message != NO_FEEDER || !picks.without_feeder.contains(r),
+            Source::Feeder(id) => !picks.short.iter().any(|(short, _)| short == id),
+            _ => true,
+        })
+}
+
 /// The findings for the parts of `side`, with the feeders chosen for them and, when there is one, the plan. The list is in a fixed order: the errors first.
 pub fn preflight(
     parts: &[Part],
@@ -80,7 +94,7 @@ pub fn preflight(
         add(
             Severity::Error,
             Source::Part(r.clone()),
-            "no feeder holds this part".to_string(),
+            NO_FEEDER.to_string(),
         );
     }
     for (id, n) in &picks.short {

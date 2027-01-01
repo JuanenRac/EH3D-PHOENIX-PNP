@@ -284,19 +284,11 @@ pub fn read_file(path: &str, max_bytes: u64) -> Result<NozzleLife, PnpError> {
     NozzleLife::parse(&text).map_err(|e| bad(format!("{path}: {}", e.detail)))
 }
 
-/// Writes the record: the file it replaces is copied to `PATH.prev`, the new text is written to `PATH.tmp` and moved into place.
+/// Writes the record: the new text is written to a temporary file of this process, the file it replaces is copied to `PATH.prev` when it is a good one, and the temporary file is moved
+/// into place.
 pub fn write_file(path: &str, life: &NozzleLife) -> Result<(), PnpError> {
-    let p = Path::new(path);
-    if p.exists() {
-        std::fs::copy(p, format!("{path}.prev")).map_err(|e| bad(format!("{path}.prev: {e}")))?;
-    }
-    let tmp = format!("{path}.tmp");
-    std::fs::write(&tmp, life.to_csv())
-        .and_then(|()| std::fs::rename(&tmp, p))
-        .map_err(|e| {
-            let _ = std::fs::remove_file(&tmp);
-            bad(format!("{path}: {e}"))
-        })
+    crate::queue::write_keeping_prev(path, &life.to_csv(), &|old| NozzleLife::parse(old).is_ok())
+        .map_err(bad)
 }
 
 /// Adds the uses of the job `job_id` (see [`uses_of_job`]) to the record at `path`. Gives the record as it is after, or `None` when that job was the last one added and so is not

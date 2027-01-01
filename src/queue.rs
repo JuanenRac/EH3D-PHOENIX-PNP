@@ -749,17 +749,28 @@ pub fn read_file(path: &str, max_bytes: u64) -> Result<Queue, PnpError> {
     Queue::parse(&text).map_err(|e| bad(format!("{path}: {}", e.detail)))
 }
 
-/// Writes the queue: the file it replaces is copied to `PATH.prev`, the new text is written to `PATH.tmp` and moved into place.
+/// Writes the queue: the new text is written to a temporary file of this process, the file it replaces is copied to `PATH.prev` when it is a good one, and the temporary file is moved
+/// into place.
 pub fn write_file(path: &str, queue: &Queue) -> Result<(), PnpError> {
+    write_keeping_prev(path, &queue.to_text(), &|old| Queue::parse(old).is_ok()).map_err(bad)
+}
+
+/// Writes `text` at `path` through a temporary file named after the process. The copy at `PATH.prev` is made only once the new text is on disk, and only of a file that `good` accepts,
+/// so that neither a save that fails nor a damaged file takes the place of a good copy.
+pub(crate) fn write_keeping_prev(
+    path: &str,
+    text: &str,
+    good: &dyn Fn(&str) -> bool,
+) -> Result<(), String> {
     let p = Path::new(path);
-    if p.exists() {
-        std::fs::copy(p, format!("{path}.prev")).map_err(|e| bad(format!("{path}.prev: {e}")))?;
+    let tmp = format!("{path}.{}.tmp", std::process::id());
+    let failed = |what: &str, e: std::io::Error| {
+        let _ = std::fs::remove_file(&tmp);
+        format!("{what}: {e}")
+    };
+    std::fs::write(&tmp, text).map_err(|e| failed(path, e))?;
+    if std::fs::read_to_string(p).is_ok_and(|old| good(&old)) {
+        std::fs::copy(p, format!("{path}.prev")).map_err(|e| failed(&format!("{path}.prev"), e))?;
     }
-    let tmp = format!("{path}.tmp");
-    std::fs::write(&tmp, queue.to_text())
-        .and_then(|()| std::fs::rename(&tmp, p))
-        .map_err(|e| {
-            let _ = std::fs::remove_file(&tmp);
-            bad(format!("{path}: {e}"))
-        })
+    std::fs::rename(&tmp, p).map_err(|e| failed(path, e))
 }

@@ -106,6 +106,10 @@ F2,100n,C,-200,10,50,S1
         text.contains("look at each tape before it is moved"),
         "{text}"
     );
+    assert!(
+        text.contains("check the rotation column of each moved feeder"),
+        "{text}"
+    );
 }
 
 #[test]

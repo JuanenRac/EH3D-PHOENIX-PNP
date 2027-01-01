@@ -56,7 +56,11 @@ pub fn exit_code(message: &str) -> u8 {
         "(usage:",
         "(see help)",
     ];
-    if !CHECK_FAILED.load(Ordering::SeqCst) && USAGE.iter().any(|m| message.contains(m)) {
+    // an error that carries a code of the program is about the data, whatever words it uses
+    if !CHECK_FAILED.load(Ordering::SeqCst)
+        && !message.contains("PHOENIX-PNP-")
+        && USAGE.iter().any(|m| message.contains(m))
+    {
         2
     } else {
         1
@@ -1248,5 +1252,19 @@ pub fn node_job(mut args: Vec<String>) -> Result<(), String> {
                 ],
             ))
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::exit_code;
+
+    #[test]
+    fn an_error_about_the_data_is_not_taken_for_a_wrong_use_by_its_words() {
+        assert_eq!(
+            exit_code("PHOENIX-PNP-020: line 3: the table needs a column"),
+            1
+        );
+        assert_eq!(exit_code("--out needs a value"), 2);
     }
 }
