@@ -941,3 +941,76 @@ fn server_send_says_what_goes_to_the_machine_before_it_sends() {
         text(&o.stderr)
     );
 }
+
+#[test]
+fn check_plan_and_parts_read_the_table_with_the_columns_of_the_settings() {
+    let dir = temp("one_reader");
+    let parts = dir.join("board.csv");
+    std::fs::write(
+        &parts,
+        "ref,val,package,x,y,rot,side,skipme\nR1,10k,R_0603,10,10,0,top,\nR2,47k,R_0603,20,10,0,top,yes\n",
+    )
+    .unwrap();
+    let feeders = dir.join("feeders.csv");
+    std::fs::write(
+        &feeders,
+        "id,value,package,x,y,count\nF1,10k,R_0603,-20,10,10\n",
+    )
+    .unwrap();
+    let cfg = dir.join("machine.cfg");
+    std::fs::write(&cfg, "header_dnp = skipme\n").unwrap();
+    let (p, f, c) = (
+        parts.to_str().unwrap(),
+        feeders.to_str().unwrap(),
+        cfg.to_str().unwrap(),
+    );
+    let o = run(&["check", p, f, "--config", c]);
+    let said = format!("{}{}", text(&o.stdout), text(&o.stderr));
+    assert!(o.status.success(), "{said}");
+    assert!(said.contains("R2"), "{said}");
+    let plan = dir.join("plan.json");
+    let o = run(&["plan", p, f, plan.to_str().unwrap(), "--config", c]);
+    assert!(o.status.success(), "{}", text(&o.stderr));
+    assert!(!std::fs::read_to_string(&plan).unwrap().contains("R2"));
+    let o = run(&["parts", p, "--config", c]);
+    assert!(o.status.success(), "{}", text(&o.stderr));
+    assert!(!text(&o.stdout).contains("R2"), "{}", text(&o.stdout));
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
+#[test]
+fn a_mark_of_the_board_needs_no_feeder_in_check_and_in_stock() {
+    let dir = temp("marks_need_no_feeder");
+    let parts = dir.join("board.pos");
+    std::fs::write(
+        &parts,
+        "ref,val,package,x,y,rot,side\nR1,10k,R_0603,10,10,0,top\nFID1,mark,Fiducial,1,1,0,top\n",
+    )
+    .unwrap();
+    let feeders = dir.join("feeders.csv");
+    std::fs::write(
+        &feeders,
+        "id,value,package,x,y,count\nF1,10k,R_0603,-20,10,10\n",
+    )
+    .unwrap();
+    for command in ["check", "stock"] {
+        let o = run(&[command, parts.to_str().unwrap(), feeders.to_str().unwrap()]);
+        let said = format!("{}{}", text(&o.stdout), text(&o.stderr));
+        assert!(o.status.success(), "{command}: {said}");
+        assert!(said.contains("FID1"), "{command}: {said}");
+    }
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
+#[test]
+fn the_feeders_of_the_controller_board_stand_side_by_side() {
+    let o = run(&[
+        "feeder-check",
+        "examples/devboard/feeders.csv",
+        "--packages",
+        "examples/devboard/packages.csv",
+    ]);
+    let said = format!("{}{}", text(&o.stdout), text(&o.stderr));
+    assert!(o.status.success(), "{said}");
+    assert!(!said.contains("does not fit beside"), "{said}");
+}

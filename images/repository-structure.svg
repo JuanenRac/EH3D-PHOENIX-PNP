@@ -1132,7 +1132,7 @@
 <text x="586.81" y="10255" font-family="'Segoe UI','Noto Sans','Noto Sans CJK SC','Microsoft YaHei','Yu Gothic','Helvetica Neue',Helvetica,Arial,sans-serif" font-size="12.8" font-weight="400" fill="#8A97A6" text-anchor="start">a sample to try the program with</text>
 <line x1="392" y1="10263" x2="1118" y2="10263" stroke="#1A2430" stroke-width="1"/>
 <text x="392" y="10282" font-family="'JetBrains Mono','Cascadia Code','SFMono-Regular',Consolas,'Liberation Mono',monospace" font-size="14.5" font-weight="600" fill="#E6EDF3" text-anchor="start">feeders_drag.csv</text>
-<text x="586.81" y="10282" font-family="'Segoe UI','Noto Sans','Noto Sans CJK SC','Microsoft YaHei','Yu Gothic','Helvetica Neue',Helvetica,Arial,sans-serif" font-size="12.8" font-weight="400" fill="#8A97A6" text-anchor="start">feeders with strips of 2, 3 and 4 mm and a tray, for drag-plan</text>
+<text x="586.81" y="10282" font-family="'Segoe UI','Noto Sans','Noto Sans CJK SC','Microsoft YaHei','Yu Gothic','Helvetica Neue',Helvetica,Arial,sans-serif" font-size="12.8" font-weight="400" fill="#8A97A6" text-anchor="start">feeders with strips of 2 and 4 mm and a tray, for drag-plan</text>
 <line x1="392" y1="10290" x2="1118" y2="10290" stroke="#1A2430" stroke-width="1"/>
 <text x="392" y="10309" font-family="'JetBrains Mono','Cascadia Code','SFMono-Regular',Consolas,'Liberation Mono',monospace" font-size="14.5" font-weight="600" fill="#E6EDF3" text-anchor="start">feeders_kinds.csv</text>
 <text x="586.81" y="10309" font-family="'Segoe UI','Noto Sans','Noto Sans CJK SC','Microsoft YaHei','Yu Gothic','Helvetica Neue',Helvetica,Arial,sans-serif" font-size="12.8" font-weight="400" fill="#8A97A6" text-anchor="start">feeders of every kind: tape, strip, tray and one switched off</text>
