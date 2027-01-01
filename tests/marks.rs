@@ -393,3 +393,14 @@ fn the_words_and_the_prefixes_of_the_marks_are_settings() {
         Code::ConfigBadValue
     );
 }
+
+#[test]
+fn a_word_of_a_mark_is_taken_as_a_word_and_not_as_a_piece_of_a_longer_one() {
+    let words = vec!["fid".to_string(), "fiducial".to_string()];
+    let is = |row: &str| is_fiducial_part(&one(row), &words, &[]);
+    assert!(is("X1,FID_1mm,x,0,0,0,top"));
+    assert!(is("X1,x,Fiducial_1mm_Mask2mm,0,0,0,top"));
+    assert!(is("X1,fiducials,x,0,0,0,top"));
+    assert!(!is("X1,fidelity,x,0,0,0,top"));
+    assert!(!is("X1,x,CONFIDENT-8,0,0,0,top"));
+}

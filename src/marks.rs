@@ -63,7 +63,20 @@ pub fn is_fiducial_part(part: &Part, words: &[String], refs: &[String]) -> bool 
     let package = part.package.to_ascii_lowercase();
     words
         .iter()
-        .any(|w| !w.is_empty() && (value.contains(w.as_str()) || package.contains(w.as_str())))
+        .any(|w| holds_word(&value, w) || holds_word(&package, w))
+}
+
+/// Whether `word` is in `text` as a word of its own (also in the plural with an `s`) and not as a piece of a longer one: what stands before and after it is not a letter. A short word
+/// such as `fid` takes `FID_1mm` and leaves `fidelity` alone.
+fn holds_word(text: &str, word: &str) -> bool {
+    !word.is_empty()
+        && text.match_indices(word).any(|(at, _)| {
+            let before = text[..at].chars().next_back();
+            let rest = &text[at + word.len()..];
+            let rest = rest.strip_prefix('s').unwrap_or(rest);
+            !before.is_some_and(char::is_alphabetic)
+                && !rest.chars().next().is_some_and(char::is_alphabetic)
+        })
 }
 
 /// Takes the parts that are marks out of the list and gives them back, in the order they had.
