@@ -15,7 +15,7 @@ use eh3d_phoenix_pnp::fidcheck::Policy as FiducialCheck;
 use eh3d_phoenix_pnp::gcodedriver::{DriverProfile, Target};
 use eh3d_phoenix_pnp::gcodesim::{Faults, GcodeSim, Link, SimLink};
 use eh3d_phoenix_pnp::job::{Action, Job, Phase};
-use eh3d_phoenix_pnp::model::Machine;
+use eh3d_phoenix_pnp::model::Nozzle;
 use eh3d_phoenix_pnp::nodelink::{LinkError, NodeLink};
 use eh3d_phoenix_pnp::nodesim::{SimFeeders, SimHead};
 use eh3d_phoenix_pnp::parts::{from_csv, Part, Side};
