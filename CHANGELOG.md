@@ -21,7 +21,8 @@ All notable changes to this project are documented here.
 
 ### Added
 
-- **A recovery copy of the tables that are not saved:** every `autosave_minutes` (5; 0 writes none) the window writes the changed tables apart, in `recovery/` beside `window.cfg`, and never over the files they came from. The copy goes away when the tables are saved or given up. One that a crash or a power cut left is not written over: the window says in eight languages where it is, and its files are loaded like any table. Tested without a screen.
+- **A question about a recovery copy:** when a copy of an earlier run is found, the window asks whether to recover its tables or to discard it. A recovered table is not saved until you save it; a discarded copy is moved to `recovery-discarded`, not removed. Eight languages. Not seen on a screen by a person.
+- **A recovery copy of the tables that are not saved:** every `autosave_minutes` (5; 0 writes none) the window writes the changed tables apart, in `recovery/` beside `window.cfg`, and never over the files they came from. The copy goes away when the tables are saved or given up. One that a crash or a power cut left is not written over: the window asks about it (see above). Tested without a screen.
 
 ### Changed
 

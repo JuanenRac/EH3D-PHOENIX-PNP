@@ -5,7 +5,8 @@
 // =============================================================================
 //! The recovery copy of the tables that were changed and not saved. Every `autosave_minutes` of the window settings (5; 0 writes none) the changed tables are written apart, in
 //! `recovery/<run>/` beside the settings of the window; the files of the person are never written by this. The copy of a run goes away when its tables are saved or given up. A copy that
-//! is left from an earlier run (a crash, a power cut) is never written over: the window says where it is, and its files are loaded like any table.
+//! is left from an earlier run (a crash, a power cut) is never written over: the window asks whether to recover it or to discard it, and a discarded copy is put aside in
+//! `recovery-discarded/`, not removed.
 
 use std::path::{Path, PathBuf};
 
@@ -23,7 +24,12 @@ pub struct Recovery {
     since: Option<f64>,
     /// What the copy of this run holds.
     written: Tables,
+    /// The copies of earlier runs that wait for an answer, the newest last.
+    pub offers: Vec<PathBuf>,
 }
+
+/// The names of the files of a copy, the table of packages first.
+pub const NAMES: [&str; 2] = ["packages_edited.csv", "feeders_edited.csv"];
 
 impl Recovery {
     pub fn new(folder: PathBuf) -> Recovery {
@@ -31,6 +37,24 @@ impl Recovery {
             folder: Some(folder),
             ..Recovery::default()
         }
+    }
+
+    /// The copy that is to be asked about now.
+    pub fn offer(&self) -> Option<&Path> {
+        self.offers.last().map(PathBuf::as_path)
+    }
+
+    /// The copy in `folder` was recovered: it is the copy of this run from now on, and goes when its tables are saved or given up.
+    pub fn adopt(&mut self, folder: PathBuf) {
+        self.forget();
+        self.written = NAMES
+            .iter()
+            .filter_map(|name| {
+                let text = std::fs::read_to_string(folder.join(name)).ok()?;
+                Some((*name, text))
+            })
+            .collect();
+        self.folder = Some(folder);
     }
 
     /// Where this run writes its copy.
@@ -98,6 +122,22 @@ pub fn left_over(root: &Path) -> Vec<PathBuf> {
         .collect();
     found.sort();
     found
+}
+
+/// Puts a discarded copy aside, in `recovery-discarded/` beside the folder of the copies, where nothing is written over. Gives where it is.
+pub fn set_aside(folder: &Path) -> std::io::Result<PathBuf> {
+    let root = folder.parent().unwrap_or(folder);
+    let aside = root.with_file_name("recovery-discarded");
+    std::fs::create_dir_all(&aside)?;
+    let name = folder.file_name().unwrap_or_default().to_string_lossy();
+    let mut to = aside.join(name.as_ref());
+    let mut n = 2;
+    while to.exists() {
+        to = aside.join(format!("{name}-{n}"));
+        n += 1;
+    }
+    std::fs::rename(folder, &to)?;
+    Ok(to)
 }
 
 /// The folder of a run that starts now: no other run has it.

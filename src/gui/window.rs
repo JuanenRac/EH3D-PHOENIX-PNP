@@ -4555,6 +4555,83 @@ impl PnpWindow {
     }
 }
 
+impl PnpApp {
+    /// The question about a copy that an earlier run left: recover it or discard it. It stays until it is answered and does not block the window.
+    fn recovery_window(&mut self, ctx: &egui::Context) {
+        let Some(folder) = self.s.recovery_offer().map(std::path::Path::to_path_buf) else {
+            return;
+        };
+        let lang = self.s.lang();
+        let word = |row: &[&'static str; 8]| {
+            crate::msg8::say(lang, row, &[("folder", folder.display().to_string())])
+        };
+        let (mut recover, mut discard) = (false, false);
+        egui::Window::new(word(&[
+            "Recovery copy",
+            "Copia de recuperación",
+            "Sicherungskopie",
+            "Copie de secours",
+            "Copia di recupero",
+            "復旧コピー",
+            "恢复副本",
+            "Cópia de recuperação",
+        ]))
+        .id(egui::Id::unique("recovery_offer"))
+        .order(egui::Order::Foreground)
+        .collapsible(false)
+        .resizable(false)
+        .anchor(egui::Align2::CENTER_CENTER, Vec2::ZERO)
+        .show(ctx, |ui| {
+            ui.set_max_width(440.0);
+            ui.add(
+                egui::Label::new(word(&[
+                    "Tables that were not saved are in {folder}. Recover them? No file of yours changes until you save.",
+                    "Hay tablas sin guardar en {folder}. ¿Recuperarlas? Ningún fichero suyo cambia hasta que guarde.",
+                    "In {folder} liegen nicht gespeicherte Tabellen. Wiederherstellen? Bis zum Speichern ändert sich keine Ihrer Dateien.",
+                    "Des tableaux non enregistrés se trouvent dans {folder}. Les récupérer ? Aucun de vos fichiers ne change avant l'enregistrement.",
+                    "In {folder} ci sono tabelle non salvate. Recuperarle? Nessun vostro file cambia finché non salvate.",
+                    "{folder} に保存していない表があります。復元しますか? 保存するまで、あなたのファイルは変わりません。",
+                    "{folder} 中有未保存的表格。要恢复吗？保存之前，您的文件不会改变。",
+                    "Há tabelas por guardar em {folder}. Recuperá-las? Nenhum ficheiro seu muda enquanto não guardar.",
+                ]))
+                .wrap(),
+            );
+            ui.add_space(8.0);
+            ui.horizontal_wrapped(|ui| {
+                recover = ui
+                    .button(word(&[
+                        "Recover",
+                        "Recuperar",
+                        "Wiederherstellen",
+                        "Récupérer",
+                        "Recupera",
+                        "復元",
+                        "恢复",
+                        "Recuperar",
+                    ]))
+                    .clicked();
+                discard = ui
+                    .button(word(&[
+                        "Discard (the copy is kept aside)",
+                        "Descartar (la copia se aparta)",
+                        "Verwerfen (die Kopie wird beiseitegelegt)",
+                        "Écarter (la copie est mise de côté)",
+                        "Scarta (la copia viene messa da parte)",
+                        "使わない（コピーは別に残します）",
+                        "丢弃（副本另行保留）",
+                        "Descartar (a cópia fica à parte)",
+                    ]))
+                    .clicked();
+            });
+        });
+        if recover {
+            self.s.recover_copy();
+        } else if discard {
+            self.s.discard_copy();
+        }
+    }
+}
+
 impl eframe::App for PnpWindow {
     fn ui(&mut self, ui: &mut egui::Ui, _frame: &mut eframe::Frame) {
         let ctx = ui.ctx().clone();
@@ -4615,6 +4692,7 @@ impl eframe::App for PnpWindow {
         app.notyet_window(&ctx);
         app.browser_window(&ctx);
         app.error_window(&ctx);
+        app.recovery_window(&ctx);
         app.stop_button(&ctx);
         // an answer of a node that is on its way is taken by a later frame
         if app.s.bench.busy() {
@@ -5264,6 +5342,27 @@ mod tests {
                 app.stop_slot
             );
         }
+    }
+
+    #[test]
+    fn the_question_about_a_recovery_copy_is_drawn_in_every_language_and_waits() {
+        let root = std::env::temp_dir().join(format!("eh3d_pnp_offer_{}", std::process::id()));
+        let old = root.join("recovery").join("run-1-1");
+        std::fs::create_dir_all(&old).unwrap();
+        std::fs::write(old.join("feeders_edited.csv"), "from before").unwrap();
+        let mut app = PnpApp::new(UiSettings::default(), &[]);
+        app.s.keep_recovery_in(&root.join("recovery"));
+        let ctx = egui::Context::default();
+        for lang in Lang::ALL {
+            app.s.set_lang(lang);
+            ctx.run_ui(egui::RawInput::default(), |ui| {
+                let inner = ui.ctx().clone();
+                app.recovery_window(&inner);
+            })
+            .drop_without_applying_deltas();
+            assert_eq!(app.s.recovery_offer(), Some(old.as_path()), "{lang:?}");
+        }
+        let _ = std::fs::remove_dir_all(&root);
     }
 
     #[test]

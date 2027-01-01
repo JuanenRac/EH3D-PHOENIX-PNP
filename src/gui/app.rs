@@ -368,26 +368,76 @@ impl AppState {
         false
     }
 
-    /// Keeps recovery copies under `root` from now on, and says where the copies that earlier runs left are. Nothing of them is changed.
+    /// Keeps recovery copies under `root` from now on; the copies that earlier runs left there are asked about. Nothing of them is changed.
     pub fn keep_recovery_in(&mut self, root: &Path) {
-        for folder in recovery::left_over(root) {
-            let said = crate::msg8::say(
-                self.ui.lang,
-                &[
-                    "a recovery copy of tables that were not saved is in {folder}: load its files to get the changes back, then delete the folder",
-                    "hay una copia de recuperación de tablas sin guardar en {folder}: cargue sus ficheros para recuperar los cambios y borre después la carpeta",
-                    "eine Sicherungskopie nicht gespeicherter Tabellen liegt in {folder}: die Dateien laden, um die Änderungen zurückzuholen, danach den Ordner löschen",
-                    "une copie de secours de tableaux non enregistrés se trouve dans {folder} : chargez ses fichiers pour retrouver les changements, puis supprimez le dossier",
-                    "in {folder} c'è una copia di recupero di tabelle non salvate: caricarne i file per riavere le modifiche, poi eliminare la cartella",
-                    "未保存の表の復旧コピーが {folder} にあります。ファイルを読み込むと変更を戻せます。その後フォルダーを削除してください",
-                    "{folder} 中有未保存表格的恢复副本：加载其中的文件即可找回更改，然后删除该文件夹",
-                    "há uma cópia de recuperação de tabelas por guardar em {folder}: carregue os seus ficheiros para recuperar as alterações e apague depois a pasta",
-                ],
-                &[("folder", folder.display().to_string())],
-            );
-            self.log.warn(said);
-        }
+        let offers = recovery::left_over(root);
         self.recovery = Recovery::new(recovery::run_folder(root));
+        self.recovery.offers = offers;
+    }
+
+    /// The copy of an earlier run that is to be asked about.
+    pub fn recovery_offer(&self) -> Option<&Path> {
+        self.recovery.offer()
+    }
+
+    /// Takes the tables of the offered copy into the window. They are not saved until the person saves them. With changes that are not saved the order is given twice, as for any load.
+    pub fn recover_copy(&mut self) {
+        let Some(folder) = self.recovery.offer().map(Path::to_path_buf) else {
+            return;
+        };
+        let files: Vec<PathBuf> = recovery::NAMES
+            .iter()
+            .map(|name| folder.join(name))
+            .filter(|p| p.is_file())
+            .collect();
+        if !self.may_discard(&format!("recover {folder:?}")) {
+            return;
+        }
+        let loaded = self.load_paths(&files);
+        self.recovery.offers.pop();
+        if loaded == files.len() && loaded > 0 {
+            let packages = files.iter().any(|p| p.ends_with(recovery::NAMES[0]));
+            self.ws.mark_recovered(packages);
+            self.recovery.adopt(folder);
+        }
+    }
+
+    /// The offered copy is not wanted: it is put aside, not removed.
+    pub fn discard_copy(&mut self) {
+        let Some(folder) = self.recovery.offers.pop() else {
+            return;
+        };
+        let lang = self.ui.lang;
+        let (row, place): (&[&str; 8], String) = match recovery::set_aside(&folder) {
+            Ok(to) => (
+                &[
+                    "the recovery copy was put aside in {place}",
+                    "la copia de recuperación se ha apartado en {place}",
+                    "die Sicherungskopie wurde in {place} beiseitegelegt",
+                    "la copie de secours a été mise de côté dans {place}",
+                    "la copia di recupero è stata messa da parte in {place}",
+                    "復旧コピーは {place} に移しました",
+                    "恢复副本已另行保留在 {place}",
+                    "a cópia de recuperação ficou à parte em {place}",
+                ],
+                to.display().to_string(),
+            ),
+            Err(e) => (
+                &[
+                    "the recovery copy could not be put aside and stays where it is: {place}",
+                    "no se ha podido apartar la copia de recuperación y sigue donde estaba: {place}",
+                    "die Sicherungskopie konnte nicht beiseitegelegt werden und bleibt, wo sie ist: {place}",
+                    "la copie de secours n'a pas pu être mise de côté et reste en place : {place}",
+                    "non è stato possibile mettere da parte la copia di recupero, che resta dov'è: {place}",
+                    "復旧コピーを移せなかったため、そのままです: {place}",
+                    "无法移开恢复副本，它仍在原处：{place}",
+                    "não foi possível pôr de parte a cópia de recuperação, que fica onde está: {place}",
+                ],
+                format!("{}: {e}", folder.display()),
+            ),
+        };
+        let said = crate::msg8::say(lang, row, &[("place", place)]);
+        self.log.warn(said);
     }
 
     /// Writes the recovery copy when it is due (`autosave_minutes`), or takes it away when nothing is unsaved. `now_s` is the clock of the window in seconds.

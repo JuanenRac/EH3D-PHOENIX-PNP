@@ -91,6 +91,40 @@ fn the_copy_of_an_earlier_run_is_said_and_never_touched() {
 }
 
 #[test]
+fn a_copy_of_an_earlier_run_is_recovered_or_put_aside_and_never_removed() {
+    let dir = scratch("offer");
+    let copies = dir.join("recovery");
+    let mut first = state(PARTS, FEEDERS);
+    assert!(first.set_feeder_count("F1", 7));
+    let tables = first.ws.edited_files();
+    for run in ["run-1-1", "run-2-1"] {
+        std::fs::create_dir_all(copies.join(run)).unwrap();
+        std::fs::write(copies.join(run).join(tables[0].0), &tables[0].1).unwrap();
+    }
+    let mut a = state(PARTS, FEEDERS);
+    a.keep_recovery_in(&copies);
+    // the newest is asked about first
+    assert_eq!(a.recovery_offer(), Some(copies.join("run-2-1").as_path()));
+    a.discard_copy();
+    let aside = dir.join("recovery-discarded").join("run-2-1");
+    assert_eq!(
+        std::fs::read_to_string(aside.join(tables[0].0)).unwrap(),
+        tables[0].1
+    );
+    assert_eq!(a.recovery_offer(), Some(copies.join("run-1-1").as_path()));
+    assert!(!a.has_unsaved());
+    a.recover_copy();
+    assert!(a.recovery_offer().is_none());
+    assert!(a.has_unsaved());
+    assert_eq!(a.ws.edited_files()[0], tables[0]);
+    // the recovered copy is the one of this run now: it stays while the tables are not saved
+    assert_eq!(a.recovery_folder(), Some(copies.join("run-1-1").as_path()));
+    a.autosave_tick(0.0);
+    assert!(copies.join("run-1-1").join(tables[0].0).is_file());
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
+#[test]
 fn zero_minutes_keep_no_copy() {
     let dir = scratch("off");
     let mut a = state(PARTS, FEEDERS);

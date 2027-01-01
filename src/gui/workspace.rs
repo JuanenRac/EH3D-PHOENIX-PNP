@@ -834,6 +834,12 @@ impl Workspace {
         self.edited = true;
     }
 
+    /// Tables that were taken from a recovery copy are not saved: they count as changed in the window.
+    pub fn mark_recovered(&mut self, packages: bool) {
+        self.edited = true;
+        self.packages_changed |= packages;
+    }
+
     /// The tables as they are now, when they were changed in the window: the file names and their texts.
     pub fn edited_files(&self) -> Vec<(&'static str, String)> {
         if !self.edited {
