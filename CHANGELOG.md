@@ -24,6 +24,7 @@ All notable changes to this project are documented here.
 - **A question about a recovery copy:** when a copy of an earlier run is found, the window asks whether to recover its tables or to discard it. A recovered table is not saved until you save it; a discarded copy is moved to `recovery-discarded`, not removed. Eight languages. Not seen on a screen by a person.
 - **A recovery copy of the tables that are not saved:** every `autosave_minutes` (5; 0 writes none) the window writes the changed tables apart, in `recovery/` beside `window.cfg`, and never over the files they came from. The copy goes away when the tables are saved or given up. One that a crash or a power cut left is not written over: the window asks about it (see above). Tested without a screen.
 - **A second window no longer offers the copy of one that is open:** a window holds a lock file (`<copy>.lock`) of its recovery copy while it runs, and a copy that one window has recovered is not loaded or moved by another. The system lets the lock go when the process ends, so the lock file of a program that died stops nothing. Tested without a screen.
+- **Recover with tables that are not saved:** the second order now loads the copy. The load asked again as another order, refused it and dropped the question until the next start. Tested without a screen.
 
 ### Changed
 

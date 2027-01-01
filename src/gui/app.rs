@@ -398,7 +398,8 @@ impl AppState {
         if !self.may_discard(&format!("recover {folder:?}")) {
             return;
         }
-        let loaded = self.load_paths(&files);
+        // already asked: a second question, as another order, would refuse the load and drop the offer
+        let loaded = self.load_now(&files);
         self.recovery.offers.pop();
         if loaded == files.len() && loaded > 0 {
             let packages = files.iter().any(|p| p.ends_with(recovery::NAMES[0]));
@@ -494,6 +495,11 @@ impl AppState {
         if !settings_only && !self.may_discard(&format!("load {paths:?}")) {
             return 0;
         }
+        self.load_now(paths)
+    }
+
+    /// The load itself, once whatever it throws away has been asked about.
+    fn load_now(&mut self, paths: &[PathBuf]) -> usize {
         let mut loaded = 0;
         // the configuration and the tables first: they say how the parts are read
         let mut order: Vec<&PathBuf> = paths.iter().collect();

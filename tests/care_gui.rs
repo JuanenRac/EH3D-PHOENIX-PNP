@@ -125,6 +125,30 @@ fn a_copy_of_an_earlier_run_is_recovered_or_put_aside_and_never_removed() {
 }
 
 #[test]
+fn a_copy_is_recovered_over_tables_that_are_not_saved_at_the_second_order() {
+    let dir = scratch("over");
+    let mut first = state(PARTS, FEEDERS);
+    assert!(first.set_feeder_count("F1", 7));
+    let tables = first.ws.edited_files();
+    let old = dir.join("run-1-1");
+    std::fs::create_dir_all(&old).unwrap();
+    std::fs::write(old.join(tables[0].0), &tables[0].1).unwrap();
+    let mut a = state(PARTS, FEEDERS);
+    a.keep_recovery_in(&dir);
+    assert!(a.set_feeder_count("F1", 3));
+    // refused once: nothing is loaded and the copy is still asked about
+    a.recover_copy();
+    assert_eq!(a.ws.feeders[0].base.count, 3);
+    assert_eq!(a.recovery_offer(), Some(old.as_path()));
+    a.recover_copy();
+    assert_eq!(a.ws.feeders[0].base.count, 7);
+    assert!(a.has_unsaved());
+    assert!(a.recovery_offer().is_none());
+    assert_eq!(a.recovery_folder(), Some(old.as_path()));
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
+#[test]
 fn the_copy_of_a_window_that_is_open_is_not_offered_to_another() {
     let dir = scratch("live");
     let mut first = state(PARTS, FEEDERS);
