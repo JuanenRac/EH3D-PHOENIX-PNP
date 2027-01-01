@@ -31,6 +31,78 @@ fn state(parts: &str, feeders: &str) -> AppState {
     a
 }
 
+fn scratch(name: &str) -> std::path::PathBuf {
+    let dir = std::env::temp_dir().join(format!("phoenix_pnp_keep_{name}_{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&dir);
+    std::fs::create_dir_all(&dir).unwrap();
+    dir
+}
+
+#[test]
+fn a_file_with_the_name_of_a_side_file_is_not_written_over_when_settings_are_saved() {
+    let dir = scratch("side");
+    let cfg = dir.join("window.cfg");
+    let mine = dir.join("window.tmp");
+    std::fs::write(&mine, "mine").unwrap();
+    assert!(save_to(&cfg, &UiSettings::default()));
+    assert_eq!(std::fs::read_to_string(&mine).unwrap(), "mine");
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
+#[test]
+fn the_unsaved_tables_are_copied_apart_after_the_minutes_and_the_copy_goes_with_them() {
+    let dir = scratch("autosave");
+    let mut a = state(PARTS, FEEDERS);
+    a.keep_recovery_in(&dir);
+    let copy = a.recovery_folder().unwrap().join("feeders_edited.csv");
+    assert!(a.set_feeder_count("F1", 7));
+    a.autosave_tick(0.0);
+    a.autosave_tick(299.0);
+    assert!(!copy.exists());
+    a.autosave_tick(300.0);
+    let text = std::fs::read_to_string(&copy).unwrap();
+    assert_eq!(Some(&text), a.ws.edited_files().first().map(|f| &f.1));
+    // giving the changes up takes the second order, and the copy goes with them
+    assert!(!a.may_discard("quit"));
+    assert!(copy.exists());
+    assert!(a.may_discard("quit"));
+    assert!(!copy.exists());
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
+#[test]
+fn the_copy_of_an_earlier_run_is_said_and_never_touched() {
+    let dir = scratch("leftover");
+    let old = dir.join("run-1-1");
+    std::fs::create_dir_all(&old).unwrap();
+    std::fs::write(old.join("feeders_edited.csv"), "from before").unwrap();
+    let mut a = state(PARTS, FEEDERS);
+    a.keep_recovery_in(&dir);
+    assert_ne!(a.recovery_folder(), Some(old.as_path()));
+    assert!(a.set_feeder_count("F1", 7));
+    a.autosave_tick(0.0);
+    a.autosave_tick(301.0);
+    assert!(a.may_discard("quit") || a.may_discard("quit"));
+    assert_eq!(
+        std::fs::read_to_string(old.join("feeders_edited.csv")).unwrap(),
+        "from before"
+    );
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
+#[test]
+fn zero_minutes_keep_no_copy() {
+    let dir = scratch("off");
+    let mut a = state(PARTS, FEEDERS);
+    a.ui.autosave_minutes = 0;
+    a.keep_recovery_in(&dir);
+    assert!(a.set_feeder_count("F1", 7));
+    a.autosave_tick(0.0);
+    a.autosave_tick(10_000.0);
+    assert!(!a.recovery_folder().unwrap().exists());
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
 #[test]
 fn the_width_of_the_board_is_never_guessed_from_the_parts() {
     let mut a = state(PARTS, FEEDERS);

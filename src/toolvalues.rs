@@ -161,13 +161,6 @@ pub fn keep_lines(path: &Path, lines: &[(&str, String)]) -> Result<(), PnpError>
         .map_err(|_| PnpError::new(Code::DriverError, format!("{shown} is not text in UTF-8")))?;
     let text = text.strip_prefix('\u{feff}').unwrap_or(&text);
     let merged = merge_lines(text, lines)?;
-    let mut tmp = path.as_os_str().to_os_string();
-    tmp.push(".tmp");
-    let tmp = std::path::PathBuf::from(tmp);
-    std::fs::write(&tmp, merged.as_bytes())
-        .and_then(|()| std::fs::rename(&tmp, path))
-        .map_err(|e| {
-            let _ = std::fs::remove_file(&tmp);
-            PnpError::new(Code::DriverError, format!("{shown}: {e}"))
-        })
+    crate::safewrite::replace(path, merged.as_bytes())
+        .map_err(|e| PnpError::new(Code::DriverError, format!("{shown}: {e}")))
 }

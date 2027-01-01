@@ -1424,8 +1424,11 @@ pub fn write_new(path: &str, text: &str) -> Result<(), PnpError> {
             }
         })?;
     file.write_all(text.as_bytes())
-        .and_then(|()| file.flush())
-        .map_err(|e| PnpError::new(Code::DriverError, format!("{path}: {e}")))
+        .and_then(|()| file.sync_all())
+        .map_err(|e| {
+            let _ = std::fs::remove_file(path);
+            PnpError::new(Code::DriverError, format!("{path}: {e}"))
+        })
 }
 
 /// Writes `text` to `path`, beside and renamed, so that a failure leaves the old file whole. A file that is there and holds something else is first copied to `<path>.bak` (then
@@ -1453,13 +1456,7 @@ pub fn write_keeping(path: &str, text: &str) -> Result<Option<String>, PnpError>
         Err(e) if e.kind() == std::io::ErrorKind::NotFound => None,
         Err(e) => return Err(fail(e)),
     };
-    let tmp = format!("{path}.{}.tmp", std::process::id());
-    std::fs::write(&tmp, text)
-        .and_then(|()| std::fs::rename(&tmp, path))
-        .map_err(|e| {
-            let _ = std::fs::remove_file(&tmp);
-            fail(e)
-        })?;
+    crate::safewrite::replace(path, text.as_bytes()).map_err(fail)?;
     Ok(kept)
 }
 

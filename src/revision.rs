@@ -97,16 +97,6 @@ pub fn replace(path: &str, expected: &str, text: &str, max_bytes: u64) -> Result
         ));
     }
     let target = Path::new(path);
-    let name = target
-        .file_name()
-        .map(|n| n.to_string_lossy().into_owned())
-        .unwrap_or_default();
-    let temp = target.with_file_name(format!(".{name}.{}.tmp", std::process::id()));
-    let result =
-        std::fs::write(&temp, text.as_bytes()).and_then(|()| std::fs::rename(&temp, target));
-    if let Err(e) = result {
-        let _ = std::fs::remove_file(&temp);
-        return Err(failed(path, e));
-    }
+    crate::safewrite::replace(target, text.as_bytes()).map_err(|e| failed(path, e))?;
     Ok(token_of(text))
 }

@@ -54,6 +54,8 @@ pub struct UiSettings {
     pub keys: String,
     /// The seconds a command of the panels of the driver and the assistants may run before it is stopped.
     pub command_timeout_s: u16,
+    /// The minutes after which the changed tables that are not saved are written apart as a recovery copy (`autosave_minutes`, 5; 0 writes none).
+    pub autosave_minutes: u32,
     /// Whether a window that was left far outside the screen is brought back when the program starts (`keep_window_on_screen`, on by default).
     pub keep_window_on_screen: bool,
     /// Whether Esc is also read while the window is in the background (`global_stop_key`, OFF by default: it uses the keyboard hook of the system, which sees every key of every program).
@@ -118,6 +120,9 @@ pub const MAX_PANEL_BYTES: usize = 4096;
 pub const MIN_COMMAND_SECONDS: u16 = 5;
 pub const MAX_COMMAND_SECONDS: u16 = 600;
 pub const DEFAULT_COMMAND_SECONDS: u16 = 60;
+/// The minutes between the recovery copies of the changed tables, as it starts, and the most that may be set.
+pub const DEFAULT_AUTOSAVE_MINUTES: u32 = 5;
+pub const MAX_AUTOSAVE_MINUTES: u32 = 1440;
 
 /// The narrowest and the widest a column can be made.
 pub const MIN_COLUMN: u16 = 30;
@@ -139,6 +144,7 @@ impl Default for UiSettings {
             panel: String::new(),
             keys: String::new(),
             command_timeout_s: DEFAULT_COMMAND_SECONDS,
+            autosave_minutes: DEFAULT_AUTOSAVE_MINUTES,
             keep_window_on_screen: true,
             global_stop_key: false,
         }
@@ -231,6 +237,11 @@ impl UiSettings {
                     }
                 }
                 "guide_seen" => s.guide_seen = flag(v).unwrap_or(s.guide_seen),
+                "autosave_minutes" => {
+                    if let Ok(n) = v.parse::<u32>() {
+                        s.autosave_minutes = n.min(MAX_AUTOSAVE_MINUTES);
+                    }
+                }
                 "keep_window_on_screen" => {
                     s.keep_window_on_screen = flag(v).unwrap_or(s.keep_window_on_screen)
                 }
@@ -306,7 +317,7 @@ impl UiSettings {
             widths.push_str(&format!("col_{k} = {w}\n"));
         }
         format!(
-            "# EH3D-PHOENIX-PNP window settings\nlanguage = {}\ntheme = {}\nlayer_parts = {}\nlayer_feeders = {}\nlayer_path = {}\nlayer_polarity = {}\nout_dir = {}\nguide_seen = {}\nbrowse_dir = {}\ncommand_timeout_s = {}\nkeep_window_on_screen = {}\nglobal_stop_key = {}\n{widths}{}{}{}",
+            "# EH3D-PHOENIX-PNP window settings\nlanguage = {}\ntheme = {}\nlayer_parts = {}\nlayer_feeders = {}\nlayer_path = {}\nlayer_polarity = {}\nout_dir = {}\nguide_seen = {}\nbrowse_dir = {}\ncommand_timeout_s = {}\nkeep_window_on_screen = {}\nglobal_stop_key = {}\nautosave_minutes = {}\n{widths}{}{}{}",
             self.lang.code(),
             self.theme.key(),
             word(self.layers.parts),
@@ -319,6 +330,7 @@ impl UiSettings {
             self.command_timeout_s,
             word(self.keep_window_on_screen),
             word(self.global_stop_key),
+            self.autosave_minutes,
             self.dock,
             self.panel,
             self.keys,
@@ -349,6 +361,11 @@ fn env_path() -> Option<PathBuf> {
         std::env::var("XDG_CONFIG_HOME").ok().as_deref(),
         std::env::var("HOME").ok().as_deref(),
     )
+}
+
+/// The folder of the recovery copies, beside the settings of the window.
+pub fn recovery_root() -> Option<PathBuf> {
+    env_path().and_then(|p| p.parent().map(|d| d.join(super::recovery::FOLDER)))
 }
 
 /// Writes a message beside the settings, in `last_error.txt`: the program of the window has no console to print an error on. Gives whether it could be written.
@@ -418,13 +435,10 @@ pub fn save_to(path: &Path, s: &UiSettings) -> bool {
             return false;
         }
     }
-    let tmp = path.with_extension("tmp");
     let text = match std::fs::read_to_string(path) {
         Ok(on_disk) => keep_hand_lines(s, &on_disk).to_text(),
         Err(e) if e.kind() == std::io::ErrorKind::NotFound => s.to_text(),
         Err(_) => return false,
     };
-    std::fs::write(&tmp, text)
-        .and_then(|()| std::fs::rename(&tmp, path))
-        .is_ok()
+    crate::safewrite::replace(path, text.as_bytes()).is_ok()
 }

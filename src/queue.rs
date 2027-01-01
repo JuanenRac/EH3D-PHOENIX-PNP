@@ -763,14 +763,14 @@ pub(crate) fn write_keeping_prev(
     good: &dyn Fn(&str) -> bool,
 ) -> Result<(), String> {
     let p = Path::new(path);
-    let tmp = format!("{path}.{}.tmp", std::process::id());
-    let failed = |what: &str, e: std::io::Error| {
-        let _ = std::fs::remove_file(&tmp);
-        format!("{what}: {e}")
-    };
-    std::fs::write(&tmp, text).map_err(|e| failed(path, e))?;
-    if std::fs::read_to_string(p).is_ok_and(|old| good(&old)) {
-        std::fs::copy(p, format!("{path}.prev")).map_err(|e| failed(&format!("{path}.prev"), e))?;
+    let failed = |what: &str, e: std::io::Error| format!("{what}: {e}");
+    let new = crate::safewrite::stage(p, text.as_bytes()).map_err(|e| failed(path, e))?;
+    if let Ok(old) = std::fs::read_to_string(p) {
+        if good(&old) {
+            // whole too: a full disk must not leave half of the copy of the last good one
+            let prev = format!("{path}.prev");
+            crate::safewrite::replace(&prev, old.as_bytes()).map_err(|e| failed(&prev, e))?;
+        }
     }
-    std::fs::rename(&tmp, p).map_err(|e| failed(path, e))
+    new.commit().map_err(|e| failed(path, e))
 }

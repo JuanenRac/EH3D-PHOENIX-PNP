@@ -48,7 +48,6 @@ use eh3d_phoenix_pnp::parts::{parse_all, Part, Side};
 use eh3d_phoenix_pnp::plan::{plan, Settings};
 use eh3d_phoenix_pnp::seen::Seen;
 use std::env;
-use std::fs;
 use std::process::ExitCode;
 
 const HELP: &str = "phoenix-pnp: pick and place assembly
@@ -482,13 +481,8 @@ fn run(mut args: Vec<String>) -> Result<(), String> {
             seen.take_loose(&mut p.placements, &specs, true)
                 .map_err(|e| e.to_string())?;
             // written beside and renamed, so that a failure leaves the old plan whole
-            let tmp = format!("{out}.tmp");
-            fs::write(&tmp, p.to_json())
-                .and_then(|()| fs::rename(&tmp, out))
-                .map_err(|e| {
-                    let _ = fs::remove_file(&tmp);
-                    format!("{out}: {e}")
-                })?;
+            eh3d_phoenix_pnp::safewrite::replace(out, p.to_json().as_bytes())
+                .map_err(|e| format!("{out}: {e}"))?;
             println!(
                 "{} parts in {} batches, {:.0} mm of travel, about {:.0} s",
                 p.placements.len(),

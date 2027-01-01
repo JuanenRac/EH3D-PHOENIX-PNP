@@ -4565,6 +4565,11 @@ impl eframe::App for PnpWindow {
             app.stop_key(&ctx);
             super::rowsui::jog_keys(&ctx, &mut app.s);
             app.begin_frame(&ctx);
+            app.s.autosave_tick(ctx.input(|i| i.time));
+            // an idle window draws no frame: one is asked for while there is something a copy is due for
+            if app.s.has_unsaved() && app.s.ui.autosave_minutes > 0 {
+                ctx.request_repaint_after(std::time::Duration::from_secs(30));
+            }
             // closing with changes of the tables that are not saved takes a second order
             if ctx.input(|i| i.viewport().close_requested()) && !app.s.may_discard("quit") {
                 ctx.send_viewport_cmd(egui::ViewportCommand::CancelClose);
@@ -4658,6 +4663,9 @@ pub fn run(paths: &[PathBuf]) -> eframe::Result {
         Box::new(move |cc| {
             install_fonts(&cc.egui_ctx);
             let mut window = PnpWindow::new(ui_settings, &paths);
+            if let Some(root) = settings::recovery_root() {
+                window.app.borrow_mut().s.keep_recovery_in(&root);
+            }
             // nothing is asked while the notice is off
             window.app.borrow_mut().notice.start();
             // the list of recent projects lives in the folder of the user

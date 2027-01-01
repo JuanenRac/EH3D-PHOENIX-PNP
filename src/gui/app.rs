@@ -18,6 +18,7 @@ use super::nodeview::Bench;
 use super::outside;
 use super::problems::{self, Fix, Problem};
 use super::queuetab::QueueTab;
+use super::recovery::{self, Recovery};
 use super::samples::SampleFile;
 use super::serverui::ServerUi;
 use super::session::Session;
@@ -248,6 +249,8 @@ pub struct AppState {
     seen: outside::Seen,
     /// The changed tables as they were saved last.
     saved_edits: Vec<(&'static str, String)>,
+    /// The recovery copy of the changed tables; keeps none until the window gives it a folder.
+    recovery: Recovery,
     /// The order that was refused because of changes not saved, with the changes as they were: the same order again goes through.
     discard_asked: Option<(String, Vec<(&'static str, String)>)>,
 }
@@ -302,6 +305,7 @@ impl AppState {
             queue_job: None,
             seen: outside::Seen::default(),
             saved_edits: Vec::new(),
+            recovery: Recovery::default(),
             discard_asked: None,
         }
     }
@@ -334,11 +338,14 @@ impl AppState {
     pub fn may_discard(&mut self, order: &str) -> bool {
         if !self.has_unsaved() {
             self.discard_asked = None;
+            self.recovery.forget();
             return true;
         }
         let now = (order.to_string(), self.ws.edited_files());
         if self.discard_asked.as_ref() == Some(&now) {
             self.discard_asked = None;
+            // given up by a second order: the copy goes with the changes
+            self.recovery.forget();
             return true;
         }
         self.discard_asked = Some(now);
@@ -359,6 +366,62 @@ impl AppState {
         self.log.warn(said);
         self.tab = Tab::Log;
         false
+    }
+
+    /// Keeps recovery copies under `root` from now on, and says where the copies that earlier runs left are. Nothing of them is changed.
+    pub fn keep_recovery_in(&mut self, root: &Path) {
+        for folder in recovery::left_over(root) {
+            let said = crate::msg8::say(
+                self.ui.lang,
+                &[
+                    "a recovery copy of tables that were not saved is in {folder}: load its files to get the changes back, then delete the folder",
+                    "hay una copia de recuperación de tablas sin guardar en {folder}: cargue sus ficheros para recuperar los cambios y borre después la carpeta",
+                    "eine Sicherungskopie nicht gespeicherter Tabellen liegt in {folder}: die Dateien laden, um die Änderungen zurückzuholen, danach den Ordner löschen",
+                    "une copie de secours de tableaux non enregistrés se trouve dans {folder} : chargez ses fichiers pour retrouver les changements, puis supprimez le dossier",
+                    "in {folder} c'è una copia di recupero di tabelle non salvate: caricarne i file per riavere le modifiche, poi eliminare la cartella",
+                    "未保存の表の復旧コピーが {folder} にあります。ファイルを読み込むと変更を戻せます。その後フォルダーを削除してください",
+                    "{folder} 中有未保存表格的恢复副本：加载其中的文件即可找回更改，然后删除该文件夹",
+                    "há uma cópia de recuperação de tabelas por guardar em {folder}: carregue os seus ficheiros para recuperar as alterações e apague depois a pasta",
+                ],
+                &[("folder", folder.display().to_string())],
+            );
+            self.log.warn(said);
+        }
+        self.recovery = Recovery::new(recovery::run_folder(root));
+    }
+
+    /// Writes the recovery copy when it is due (`autosave_minutes`), or takes it away when nothing is unsaved. `now_s` is the clock of the window in seconds.
+    pub fn autosave_tick(&mut self, now_s: f64) {
+        let unsaved = if self.has_unsaved() {
+            self.ws.edited_files()
+        } else {
+            Vec::new()
+        };
+        if let Err(why) = self
+            .recovery
+            .tick(now_s, self.ui.autosave_minutes, &unsaved)
+        {
+            let said = crate::msg8::say(
+                self.ui.lang,
+                &[
+                    "the recovery copy could not be written: {why}",
+                    "no se ha podido escribir la copia de recuperación: {why}",
+                    "die Sicherungskopie konnte nicht geschrieben werden: {why}",
+                    "la copie de secours n'a pas pu être écrite : {why}",
+                    "non è stato possibile scrivere la copia di recupero: {why}",
+                    "復旧コピーを書き込めませんでした: {why}",
+                    "无法写入恢复副本：{why}",
+                    "não foi possível escrever a cópia de recuperação: {why}",
+                ],
+                &[("why", why)],
+            );
+            self.log.warn(said);
+        }
+    }
+
+    /// The folder this run writes its recovery copy in.
+    pub fn recovery_folder(&self) -> Option<&Path> {
+        self.recovery.folder()
     }
 
     /// Loads files by their paths, one after the other; each one that fails is told in the log and the others still load. Gives how many were loaded. The plan is made again when
@@ -1713,24 +1776,16 @@ impl AppState {
             ));
         }
         // every file is written beside first and only then are they all put in place
-        let beside = |name: &str| dir.join(format!("{name}.tmp"));
+        // one that is not put in place takes its side file away when it is dropped
+        let mut staged = Vec::with_capacity(files.len());
         for (name, text) in &files {
-            if let Err(e) = std::fs::write(beside(name), text) {
-                for (made, _) in &files {
-                    let _ = std::fs::remove_file(beside(made));
-                }
-                return Err(format!("{name}: {e}"));
-            }
+            let new = crate::safewrite::stage(dir.join(name), text.as_bytes())
+                .map_err(|e| format!("{name}: {e}"))?;
+            staged.push((*name, new));
         }
-        for (name, _) in &files {
-            let target = dir.join(name);
-            std::fs::rename(beside(name), &target).map_err(|e| {
-                for (made, _) in &files {
-                    let _ = std::fs::remove_file(beside(made));
-                }
-                format!("{name}: {e}")
-            })?;
-            self.seen.remember(&target);
+        for (name, new) in staged {
+            new.commit().map_err(|e| format!("{name}: {e}"))?;
+            self.seen.remember(&dir.join(name));
         }
         self.saved_edits = self.ws.edited_files();
         self.log.info(format!(

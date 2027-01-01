@@ -887,5 +887,10 @@ fn a_latin1_file_is_refused_a_fractional_nozzle_count_is_refused_and_no_temporar
     assert!(String::from_utf8_lossy(&frac.stderr).contains("whole number"));
     assert!(cli(&["plan", p, f, o]).status.success());
     assert!(out.exists() && !dir.join("plan.json.tmp").exists());
+    // a file of the person with that name is not the side file of a save
+    let mine = dir.join("plan.json.tmp");
+    std::fs::write(&mine, "mine").unwrap();
+    assert!(cli(&["plan", p, f, o]).status.success());
+    assert_eq!(std::fs::read_to_string(&mine).unwrap(), "mine");
     let _ = std::fs::remove_dir_all(&dir);
 }

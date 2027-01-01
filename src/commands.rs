@@ -110,13 +110,7 @@ pub fn notice_lines(lang: Lang) -> String {
 
 /// Writes beside and renames, so that a failure leaves the old file whole.
 pub fn write_atomic(out: &str, text: &str) -> Result<(), String> {
-    let tmp = format!("{out}.tmp");
-    fs::write(&tmp, text)
-        .and_then(|()| fs::rename(&tmp, out))
-        .map_err(|e| {
-            let _ = fs::remove_file(&tmp);
-            format!("{out}: {e}")
-        })
+    eh3d_phoenix_pnp::safewrite::replace(out, text.as_bytes()).map_err(|e| format!("{out}: {e}"))
 }
 
 /// Writes an output of a command. A file that is there and holds something else is kept as a copy beside it, and that is said.

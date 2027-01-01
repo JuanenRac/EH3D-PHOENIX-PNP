@@ -10,6 +10,7 @@ All notable changes to this project are documented here.
 - A table of parts with both a "do not mount" column and a "mount" column is now read by both, and a row where they say the contrary is refused.
 - The IPC name of an 0805 chip is now `CAPC2012...` (a half of a tenth goes down), a quantity of the BOM larger than its references is now bought, and `dfm-check` measures the free ring of a mark to the edge of pads and holes, so it may report more.
 - In the window, closing or loading other files with changes of the tables not saved takes the same order twice.
+- The window writes a recovery copy of the tables that are not saved every 5 minutes (`autosave_minutes` in `window.cfg`, 0 writes none).
 - A file that `schedule`, `simulate` (its reports), `loadsheet` or `job-export` would replace and that holds something else is first copied to `<name>.bak`; the same file cannot be given for two outputs, and a board file that a panel names is never an output.
 - With a Klipper profile the stop order now shuts Klipper down (`M112`), and Klipper has to be restarted before connecting again. Simulator only.
 - A script that looks at the exit code: an error about the data that carries a `PHOENIX-PNP` code ends with 1, where some ended with 2 (a wrong use of the command line).
@@ -18,8 +19,13 @@ All notable changes to this project are documented here.
 - An answer of a node with a good status that says `"ok": false` is now a refusal.
 - `check`, `plan` and `stock` no longer ask a feeder for the marks of the board: they are set aside and named, as in the other commands that plan.
 
+### Added
+
+- **A recovery copy of the tables that are not saved:** every `autosave_minutes` (5; 0 writes none) the window writes the changed tables apart, in `recovery/` beside `window.cfg`, and never over the files they came from. The copy goes away when the tables are saved or given up. One that a crash or a power cut left is not written over: the window says in eight languages where it is, and its files are loaded like any table. Tested without a screen.
+
 ### Changed
 
+- **A save replaces a file whole:** plans, states, queues, reports, tables and the window settings are written beside, flushed to the disk and only then put in place, under a name that no file of yours has (a file `<name>.tmp` of yours was written over). A new file that a full disk cuts is taken away.
 - **`parts`, `check` and `plan` read the table with the settings:** they take `--config` (own column names and words, marks of the board) and `--lang`, as the rest of the commands.
 - **Examples that look like real tapes:** the feeders of `examples/devboard/` stand as far apart as their tapes need, and the strip of `examples/feeders_drag.csv` with a pocket pitch of 3 mm now has 2 mm.
 

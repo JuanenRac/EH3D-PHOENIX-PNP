@@ -25,6 +25,7 @@ mod notice;
 pub mod outside;
 pub mod problems;
 pub mod queuetab;
+pub mod recovery;
 pub mod ribbon;
 #[cfg(feature = "gui")]
 pub mod ribbonui;
