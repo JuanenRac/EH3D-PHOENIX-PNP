@@ -736,7 +736,9 @@ fn reject_report_writes_the_table_and_tells_a_reference_that_is_not_on_the_board
         1
     );
     let bad = write(&dir, "bad.csv", "part,why\nR1,x\n");
-    assert_eq!(code(&run(&["reject-report", BOARD, FEEDERS, p(&bad)])), 2);
+    let o = run(&["reject-report", BOARD, FEEDERS, p(&bad)]);
+    assert_eq!(code(&o), 1, "{}", err(&o));
+    assert!(err(&o).contains("PHOENIX-PNP-"), "{}", err(&o));
     let _ = std::fs::remove_dir_all(&dir);
 }
 

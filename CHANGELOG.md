@@ -12,6 +12,7 @@ All notable changes to this project are documented here.
 - In the window, closing or loading other files with changes of the tables not saved takes the same order twice.
 - A file that `schedule`, `simulate` (its reports), `loadsheet` or `job-export` would replace and that holds something else is first copied to `<name>.bak`; the same file cannot be given for two outputs, and a board file that a panel names is never an output.
 - With a Klipper profile the stop order now shuts Klipper down (`M112`), and Klipper has to be restarted before connecting again. Simulator only.
+- A script that looks at the exit code: an error about the data that carries a `PHOENIX-PNP` code ends with 1, where some ended with 2 (a wrong use of the command line).
 - A plan with errors is no longer saved: the window used to save it with a warning inside, and `schedule` and `job-export` used to write it with `--partial` even when a place was outside the travel.
 
 ### Changed

@@ -1422,7 +1422,9 @@ fn a_table_of_lots_with_a_feeder_missing_stops_the_job_and_a_whole_one_lets_it_t
     let bad = dir.join("bad.csv");
     std::fs::write(&bad, "nothing,here\n1,2\n").unwrap();
     let (o, work) = job_with_feeders("toolpath-hash", EXAMPLE_FEEDERS, &["--lots", p(&bad)]);
-    assert_eq!(o.status.code(), Some(2), "{}", out(&o));
+    assert_eq!(o.status.code(), Some(1), "{}", out(&o));
+    let err = String::from_utf8_lossy(&o.stderr).into_owned();
+    assert!(!err.contains("PHOENIX-PNP-070"), "{err}");
     let _ = std::fs::remove_dir_all(&work);
     let _ = std::fs::remove_dir_all(&dir);
 }
