@@ -1829,3 +1829,35 @@ fn the_feed_word_is_taken_off_only_when_it_is_the_one_the_controller_has() {
     assert_eq!(without_repeated_feed("G1 XF Fx", &mut last), "G1 XF Fx");
     assert_eq!(last.as_deref(), Some("F900"));
 }
+
+#[test]
+fn an_error_on_any_line_of_a_job_leaves_other_outputs_off_too() {
+    let text = MARLIN
+        .replacen(
+            "actuator = blow | M42 P6 S255 | M42 P6 S0",
+            "actuator = blow | M42 P6 S255 | M42 P6 S0\nactuator = vibrate | M42 P9 S255 | M42 P9 S0",
+            1,
+        )
+        .replacen("safe_stop = M84", "safe_stop = M42 P9 S0\nsafe_stop = M84", 1);
+    let p = DriverProfile::parse(&text).unwrap();
+    assert_eq!(p.actuators.len(), 3);
+    let mut stopped = 0;
+    for line in 1..=60 {
+        let faults = Faults {
+            error_at: Some((line, "boom".into())),
+            ..Faults::default()
+        };
+        let mut s = session(&p, faults);
+        if s.connect().is_ok() && s.home().is_ok() {
+            let _ = s.set_actuator("vibrate", true);
+            let _ = s.run_placements(&[placement("R1", (-20.0, 10.0), (10.0, 20.0), 0.0)]);
+        }
+        if s.is_halted() {
+            stopped += 1;
+            for pin in [5, 6, 9] {
+                assert_ne!(s.link.sim.pin(pin), Some(255), "line {line}, pin {pin}");
+            }
+        }
+    }
+    assert!(stopped > 5, "{stopped}");
+}

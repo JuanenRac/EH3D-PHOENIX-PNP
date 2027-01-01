@@ -183,6 +183,16 @@ fn named_field(ui: &mut egui::Ui, name: &str, text: &mut String, width: f32) {
     ui.add(egui::TextEdit::singleline(text).desired_width(width));
 }
 
+/// The field of an angle in degrees, from 0 to 360. Only what the person drags or types changes it: a value that is only shown is left as it is, also `359.5`.
+fn angle_field(ui: &mut egui::Ui, angle: &mut f64) {
+    ui.add(
+        egui::DragValue::new(angle)
+            .range(0.0..=360.0)
+            .clamp_existing_to_range(false)
+            .speed(1.0),
+    );
+}
+
 /// A cell of a table: a text in a box of a fixed width.
 fn cell(ui: &mut egui::Ui, w: f32, text: impl Into<RichText>) {
     ui.add_sized([w, ROW_H - 2.0], egui::Label::new(text.into()).truncate());
@@ -2728,12 +2738,7 @@ impl PnpApp {
                 match &mut spec.kind {
                     FeederKind::Tape | FeederKind::Tube | FeederKind::Bulk => {
                         ui.label(tr(Text::ColRot, lang));
-                        ui.add(
-                            egui::DragValue::new(&mut spec.tape_rotation)
-                                .range(0.0..=360.0)
-                                .clamp_existing_to_range(false)
-                                .speed(1.0),
-                        );
+                        angle_field(ui, &mut spec.tape_rotation);
                     }
                     FeederKind::Tray {
                         cols,
@@ -2751,11 +2756,7 @@ impl PnpApp {
                         ui.label(tr(Text::ColPitchY, lang));
                         ui.add(egui::DragValue::new(pitch_y).speed(0.1).max_decimals(3));
                         ui.label(tr(Text::ColRot, lang));
-                        ui.add(
-                            egui::DragValue::new(rotation)
-                                .range(0.0..=360.0)
-                                .clamp_existing_to_range(false),
-                        );
+                        angle_field(ui, rotation);
                         ui.label(tr(Text::ColFill, lang));
                         let fills = [
                             (TrayFill::Rows, Text::FillRows),
@@ -2778,11 +2779,7 @@ impl PnpApp {
                         ui.label(tr(Text::ColPitch, lang));
                         ui.add(egui::DragValue::new(pitch).speed(0.1).max_decimals(3));
                         ui.label(tr(Text::ColRot, lang));
-                        ui.add(
-                            egui::DragValue::new(rotation)
-                                .range(0.0..=360.0)
-                                .clamp_existing_to_range(false),
-                        );
+                        angle_field(ui, rotation);
                     }
                 }
                 if ui.button(tr(Text::DeleteRow, lang)).clicked() {
@@ -4880,6 +4877,23 @@ pub fn take_picture(args: &[String]) -> u8 {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// Drawing an angle field does not change an angle between 359 and 360 degrees.
+    #[test]
+    fn an_angle_field_leaves_what_it_only_shows() {
+        let ctx = egui::Context::default();
+        let mut angles = [359.5_f64, 0.0, 360.0, 12.345_678];
+        let before = angles;
+        for _ in 0..3 {
+            ctx.run_ui(egui::RawInput::default(), |ui| {
+                for a in &mut angles {
+                    angle_field(ui, a);
+                }
+            })
+            .drop_without_applying_deltas();
+        }
+        assert_eq!(angles, before);
+    }
 
     /// Draws in a screen of this size, with no window, and gives every text that was painted with its place and the part of the screen it could use.
     fn painted(size: Vec2, mut draw: impl FnMut(&mut egui::Ui)) -> Vec<(String, Rect, Rect)> {

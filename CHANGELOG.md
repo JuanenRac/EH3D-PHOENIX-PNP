@@ -14,6 +14,8 @@ All notable changes to this project are documented here.
 - With a Klipper profile the stop order now shuts Klipper down (`M112`), and Klipper has to be restarted before connecting again. Simulator only.
 - A script that looks at the exit code: an error about the data that carries a `PHOENIX-PNP` code ends with 1, where some ended with 2 (a wrong use of the command line).
 - A plan with errors is no longer saved: the window used to save it with a warning inside, and `schedule` and `job-export` used to write it with `--partial` even when a place was outside the travel.
+- A word of `fiducial_words` now has to be a word of its own in the value or the package: `FID_1mm` is still a mark, `FiducialMark` no longer is (it is then a part with no feeder and is listed as such). Add that name to `fiducial_words` if a library uses it.
+- An answer of a node with a good status that says `"ok": false` is now a refusal.
 
 ### Changed
 
@@ -22,6 +24,9 @@ All notable changes to this project are documented here.
 
 ### Fixed
 
+- **A job resumed with a feeder that was moved says so:** the saved state keeps where each feeder picks, and `simulate` warns, in eight languages, naming the ones that moved. The job goes on; a state saved before says nothing.
+- **Before a job goes to the server:** `server-send` says how many parts of each side go, how many have no feeder and which slot has which feeder.
+- **What is read and shown:** `import-centroid` warns when the table has no column for the side; a node that answers `"ok": false` is not taken to have done what was asked; a word such as `fid` no longer takes `fidelity` for a mark; the angle fields of the feeders of the window leave a value they only show as it is.
 - **Nothing typed in the window is thrown away unasked:** closing, loading files or a sample with changes not saved is refused once, in eight languages; loading another table of feeders no longer forgets the edited packages; window settings that cannot be read are renamed aside instead of replaced; a station key typed in the server panel is said to last only until the window is closed; the simple fit of the camera has the same error limit as the others.
 - **Safety:** a stop that the second link to a node loses is sent again within a fifth of a second; `server-job --pause` and `--cancel` fail unless the job gets there; following a job survives a few lost answers and says that it may still be running; `driver-run` and `bringup` say when the motors may not have been released; a secret that is refused is no longer written in the error.
 - **What is read:** an unknown unit of a column of places is refused; the marks of a board are set aside in `assist`, `lot-trace`, `split-job`, `failure-odds` and the other commands of the workshop; a saved job with another number of nozzles is refused before anything changes; the tip is checked at every pick.

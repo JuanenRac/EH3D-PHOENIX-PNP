@@ -216,15 +216,63 @@ fn the_status_bar_says_when_the_server_tools_act_on_a_machine() {
 
 #[test]
 fn an_angle_field_of_the_window_does_not_change_what_it_only_shows() {
+    // what the field does is tried where it is drawn (`gui::window`, feature `gui`); here: the three kinds of feeder use that one field
     let window = include_str!("../src/gui/window.rs");
+    assert!(window.matches("angle_field(ui, ").count() >= 3);
     let fields: Vec<usize> = window
         .match_indices(".range(0.0..=360.0)")
         .map(|(at, _)| at)
         .collect();
-    assert!(fields.len() >= 3, "{}", fields.len());
+    assert!(!fields.is_empty());
     for at in fields {
         let after: String = window[at..].chars().take(120).collect();
         assert!(after.contains("clamp_existing_to_range(false)"), "{after}");
     }
     assert!(!window.contains(".range(0.0..=359"));
+}
+
+#[test]
+fn the_window_refuses_measured_marks_for_the_bottom_side() {
+    let examples = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("examples");
+    let mut ws = Workspace::new(Lang::En);
+    ws.load_path(&examples.join("panel.json")).unwrap();
+    ws.load_path(&examples.join("feeders.csv")).unwrap();
+    ws.set_measured(vec![
+        ("f1".to_string(), -5.0, -5.0),
+        ("f2".to_string(), 105.0, -5.0),
+    ])
+    .unwrap();
+    assert!(ws.fit.is_some(), "{:?}", ws.fit_error);
+    ws.options.side = Side::Bottom;
+    ws.options.board_width_mm = Some(100.0);
+    let e = ws.make_plan().map(|_| ()).unwrap_err();
+    assert_eq!(e.code, eh3d_phoenix_pnp::error::Code::FiducialBad);
+}
+
+#[test]
+fn the_window_mirrors_the_bottom_side_about_the_width_that_was_given() {
+    // two parts underneath at unequal margins: a width guessed from the parts would not give these places
+    let parts = "ref,val,package,x,y,rot,side\nD1,LED,L,30,10,0,bottom\nD2,LED,L,90,10,0,bottom\n";
+    let mut a = state(parts, FEEDERS);
+    a.ws.options.side = Side::Bottom;
+    a.ws.options.board_width_mm = Some(100.0);
+    let places = |a: &AppState| -> Vec<(String, f64)> {
+        let planned = a.ws.make_plan().unwrap();
+        let mut out: Vec<(String, f64)> = planned
+            .plan
+            .plan
+            .placements
+            .iter()
+            .map(|p| (p.reference.clone(), p.x))
+            .collect();
+        out.sort_by(|a, b| a.0.cmp(&b.0));
+        out
+    };
+    assert_eq!(
+        places(&a),
+        [("D1".to_string(), 70.0), ("D2".to_string(), 10.0)]
+    );
+    // leaving a part of the end out does not move the other one
+    a.ws.excluded.insert("D2".to_string());
+    assert_eq!(places(&a), [("D1".to_string(), 70.0)]);
 }
