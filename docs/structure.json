@@ -4752,14 +4752,14 @@
         {
           "name": "feeders_drag.csv",
           "desc": {
-            "en": "feeders with strips of 2, 3 and 4 mm and a tray, for drag-plan",
-            "es": "una tabla de alimentadores con tiras de 2, 3 y 4 mm y una bandeja, para drag-plan y equivalents",
-            "de": "eine Zuführungstabelle mit Streifen von 2, 3 und 4 mm und einem Tray, für drag-plan und equivalents",
-            "fr": "une table d'alimentateurs avec des bandes de 2, 3 et 4 mm et un plateau, pour drag-plan et equivalents",
-            "it": "una tabella di feeder con strisce da 2, 3 e 4 mm e un vassoio, per drag-plan e equivalents",
-            "ja": "2・3・4 mm のストリップとトレイを持つフィーダー表（drag-plan と equivalents 用）",
-            "zh": "含 2、3、4 mm 料带和一个托盘的供料器表，供 drag-plan 和 equivalents 使用",
-            "pt": "uma tabela de alimentadores com tiras de 2, 3 e 4 mm e um tabuleiro, para drag-plan e equivalents"
+            "en": "feeders with strips of 2 and 4 mm and a tray, for drag-plan",
+            "es": "una tabla de alimentadores con tiras de 2 y 4 mm y una bandeja, para drag-plan y equivalents",
+            "de": "eine Zuführungstabelle mit Streifen von 2 und 4 mm und einem Tray, für drag-plan und equivalents",
+            "fr": "une table d'alimentateurs avec des bandes de 2 et 4 mm et un plateau, pour drag-plan et equivalents",
+            "it": "una tabella di feeder con strisce da 2 e 4 mm e un vassoio, per drag-plan e equivalents",
+            "ja": "2・4 mm のストリップとトレイを持つフィーダー表（drag-plan と equivalents 用）",
+            "zh": "含 2、4 mm 料带和一个托盘的供料器表，供 drag-plan 和 equivalents 使用",
+            "pt": "uma tabela de alimentadores com tiras de 2 e 4 mm e um tabuleiro, para drag-plan e equivalents"
           }
         },
         {

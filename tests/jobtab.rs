@@ -522,3 +522,29 @@ fn the_picture_mode_chooses_a_view_a_panel_a_tool_and_what_is_held_open() {
         assert!(parse_window_args(&args(wrong), 1).is_err(), "{wrong:?}");
     }
 }
+
+#[test]
+fn start_and_one_step_go_on_after_the_limit_of_faults() {
+    const FAULTS: &str = "error_policy = defer\nfault_action = alert\npick_retries = 0\nsim_pick_fail_rate = 1\nfault_window = 5\nfault_limit = 2\ngui_steps_per_s = 2\n";
+    let stopped = || {
+        let mut a = app(FAULTS);
+        a.start();
+        for _ in 0..40 {
+            a.tick(0.5);
+        }
+        assert_eq!(a.session.phase(), Some(Phase::Stopped));
+        assert_eq!(
+            a.session.last_error().map(|e| e.code),
+            Some(Code::FeederFaultWindow)
+        );
+        a
+    };
+    let mut a = stopped();
+    a.start();
+    a.tick(0.5);
+    assert_eq!(a.session.phase(), Some(Phase::Ready));
+    assert!(a.session.is_running());
+    let mut a = stopped();
+    a.step();
+    assert_eq!(a.session.phase(), Some(Phase::Paused));
+}

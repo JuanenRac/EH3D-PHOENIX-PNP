@@ -693,7 +693,8 @@ pub fn stock(mut args: Vec<String>) -> Result<(), String> {
         _ => return Err("stock needs a table of parts and a table of feeders".into()),
     };
     let l = |e: PnpError| e.localized(lang);
-    let parsed = parse_all(&read_text(&parts_path, cfg.max_file_bytes)?, &cfg.profile)?;
+    let mut parsed = parse_all(&read_text(&parts_path, cfg.max_file_bytes)?, &cfg.profile)?;
+    crate::cmd_flow::set_marks_aside(&mut parsed.parts, &cfg);
     let feeders = feeding::from_csv_with(
         &read_text(&feeders_path, cfg.max_file_bytes)?,
         cfg.tray_fill,

@@ -16,8 +16,12 @@ All notable changes to this project are documented here.
 - A plan with errors is no longer saved: the window used to save it with a warning inside, and `schedule` and `job-export` used to write it with `--partial` even when a place was outside the travel.
 - A word of `fiducial_words` now has to be a word of its own in the value or the package: `FID_1mm` is still a mark, `FiducialMark` no longer is (it is then a part with no feeder and is listed as such). Add that name to `fiducial_words` if a library uses it.
 - An answer of a node with a good status that says `"ok": false` is now a refusal.
+- `check`, `plan` and `stock` no longer ask a feeder for the marks of the board: they are set aside and named, as in the other commands that plan.
 
 ### Changed
+
+- **`parts`, `check` and `plan` read the table with the settings:** they take `--config` (own column names and words, marks of the board) and `--lang`, as the rest of the commands.
+- **Examples that look like real tapes:** the feeders of `examples/devboard/` stand as far apart as their tapes need, and the strip of `examples/feeders_drag.csv` with a pocket pitch of 3 mm now has 2 mm.
 
 - **A plan with errors is not saved:** the window lists the errors in the log and writes nothing, in eight languages. In `schedule` and `job-export`, `--partial` still leaves out the parts that cannot be fed, and any other error (the travel of X, Y or Z) now stops the command with no plan written; the list of `--missing` is still written.
 - **The stop button on Klipper is the emergency stop:** Klipper has no `M410`, so the move under way used to end first; now the stop order sends `emergency_stop` (`M112`), as the emergency order does, and both say in eight languages to restart Klipper (`FIRMWARE_RESTART`). `safe_stop` is not sent after it. A Klipper profile that names a `quick_stop` of its own keeps it, and other controllers still stop with `M410`. Tried on the simulator only.

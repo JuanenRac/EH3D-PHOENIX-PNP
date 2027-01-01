@@ -149,7 +149,7 @@ fn only_the_strips_of_a_table_are_looked_at_and_the_table_lists_them() {
     assert_eq!((p.rows.len(), p.refused.len(), p.other), (3, 0, 1));
     assert_eq!(
         csv(&p),
-        "feeder,pocket_pitch_mm,stroke_mm,holes_per_stroke,picks_per_stroke,strokes\nF1,2,4,1,2,50\nF2,4,4,1,1,40\nF3,3,12,3,4,15\n"
+        "feeder,pocket_pitch_mm,stroke_mm,holes_per_stroke,picks_per_stroke,strokes\nF1,2,4,1,2,50\nF2,4,4,1,1,40\nF3,2,4,1,2,30\n"
     );
     // the holes of another tape: every strip fits in a stroke of 12 mm or none does
     let tight = plan(&specs, 4.0, 1);
@@ -175,7 +175,7 @@ fn the_command_ends_with_1_when_a_strip_cannot_be_dragged() {
         String::from_utf8_lossy(&o.stdout)
     );
     let text = String::from_utf8_lossy(&o.stdout).into_owned();
-    assert!(text.contains("F3: pockets 3 mm apart, a stroke of 12 mm (3 holes) serves 4 picks, 15 strokes for the tape"), "{text}");
+    assert!(text.contains("F3: pockets 2 mm apart, a stroke of 4 mm (1 holes) serves 2 picks, 30 strokes for the tape"), "{text}");
     assert!(
         text.contains("3 strips can be dragged, 0 cannot; 1 feeders are not strips"),
         "{text}"
@@ -186,7 +186,7 @@ fn the_command_ends_with_1_when_a_strip_cannot_be_dragged() {
     let dir = std::env::temp_dir().join(format!("phoenix_pnp_drag_{}", std::process::id()));
     std::fs::create_dir_all(&dir).unwrap();
     let cfg = dir.join("machine.cfg");
-    std::fs::write(&cfg, "drag_max_picks_per_stroke = 2\n").unwrap();
+    std::fs::write(&cfg, "drag_max_picks_per_stroke = 1\n").unwrap();
     let o = run(&[
         "drag-plan",
         "examples/feeders_drag.csv",
@@ -200,7 +200,7 @@ fn the_command_ends_with_1_when_a_strip_cannot_be_dragged() {
         String::from_utf8_lossy(&o.stdout)
     );
     assert!(String::from_utf8_lossy(&o.stdout)
-        .contains("F3: a pitch of 3 mm needs a stroke of 12 mm for 4 picks"));
+        .contains("F3: a pitch of 2 mm needs a stroke of 4 mm for 2 picks"));
     // the table, written once
     let table = dir.join("drag.csv");
     let args = [

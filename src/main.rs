@@ -41,9 +41,10 @@ mod commands;
 use cli_args::{finish, flag, num, switch};
 use eh3d_phoenix_pnp::bom::normalize_value;
 use eh3d_phoenix_pnp::config::MachineConfig;
+use eh3d_phoenix_pnp::error::Lang;
 use eh3d_phoenix_pnp::feeders::{assign, assign_side, Feeder};
 use eh3d_phoenix_pnp::feeding::{self, FeederKind, FeederSpec};
-use eh3d_phoenix_pnp::parts::{parse_all, Part, Profile, Side};
+use eh3d_phoenix_pnp::parts::{parse_all, Part, Side};
 use eh3d_phoenix_pnp::plan::{plan, Settings};
 use eh3d_phoenix_pnp::seen::Seen;
 use std::env;
@@ -55,9 +56,9 @@ const HELP: &str = "phoenix-pnp: pick and place assembly
   phoenix-pnp [gui [FILES...]]                 the window, with the files loaded (built with --features gui; run with no command it opens too)
   phoenix-pnp gui [FILES...] --shot OUT.png [--size WxH] [--theme phoenix|light|contrast] [--wait N] [--lang CODE] [--window TAB] [--steps N] [--open FILE] [--replace]   a picture of the window with the files loaded, on the tab TAB (job, parts, packages, feeders, panels, boards, loadsheet, machine, problems or log) after N steps of the simulated job (built with --features gui)
   phoenix-pnp project list|save|import|open|take|extract FILE.eh3d ...   the work kept in the branch pnp of an .eh3d project: save [--parts F] [--bom F] [--feeders F] [--config F]; import SOURCE --kind parts|bom|feeders [--format F] [--map M]; take BRANCH NAME [--kind K]; list [--json]; open [--into DIR]; extract BRANCH DIR; exits with 1 when something is out of date or wrong
-  phoenix-pnp parts PARTS [--side top|bottom]  the parts of a position file (KiCad .pos or CSV) in millimetres
-  phoenix-pnp check PARTS FEEDERS [--pick-offsets F --config F] [--loose-seen F]   which parts have no feeder and which feeders will run out
-  phoenix-pnp plan PARTS FEEDERS OUT.json [--nozzles 2] [--side top|bottom] [--board-width MM] [--origin-x MM] [--speed MM_S] [--partial] [--pick-offsets F --config F] [--loose-seen F]
+  phoenix-pnp parts PARTS [--side top|bottom] [--config F] [--lang CODE]  the parts of a position file (KiCad .pos or CSV) in millimetres
+  phoenix-pnp check PARTS FEEDERS [--config F] [--lang CODE] [--pick-offsets F] [--loose-seen F]   which parts have no feeder and which feeders will run out
+  phoenix-pnp plan PARTS FEEDERS OUT.json [--nozzles 2] [--side top|bottom] [--board-width MM] [--origin-x MM] [--speed MM_S] [--partial] [--config F] [--lang CODE] [--pick-offsets F] [--loose-seen F]
 
   phoenix-pnp schedule PARTS FEEDERS OUT.json [OPTIONS] [--report-text F] [--gcode F] [--missing F] [--svg F] [--partial]
   phoenix-pnp preflight PARTS FEEDERS [OPTIONS]            the checks before a job, without writing anything
@@ -220,13 +221,12 @@ fn read(path: &str) -> Result<String, String> {
     commands::read_text(path, MachineConfig::default().max_file_bytes)
 }
 
-/// The parts to mount of a position file. The ones a column of mounting leaves out are named on the error output, so that nobody looks for them in vain.
-fn read_parts(path: &str) -> Result<Vec<Part>, String> {
-    let parsed = parse_all(&read(path)?, &Profile::default())?;
-    if !parsed.dnp.is_empty() {
-        let names: Vec<&str> = parsed.dnp.iter().map(|p| p.reference.as_str()).collect();
-        eprintln!("not to be mounted, left out: {}", names.join(", "));
-    }
+/// The parts to mount of a position file, read with the columns and words of the settings. The ones a column of mounting leaves out are named on the error output, so that nobody
+/// looks for them in vain.
+fn read_parts(path: &str, cfg: &MachineConfig, lang: Lang) -> Result<Vec<Part>, String> {
+    let text = commands::read_text(path, cfg.max_file_bytes)?;
+    let parsed = parse_all(&text, &cfg.profile)?;
+    cmd_flow::say_left_out(&parsed.dnp, lang);
     Ok(parsed.parts)
 }
 
@@ -372,8 +372,10 @@ fn run(mut args: Vec<String>) -> Result<(), String> {
                 Some("bottom") => Some(Side::Bottom),
                 Some(other) => return Err(format!("--side '{other}' is not top or bottom")),
             };
+            let (lang, cfg) = cmd_tools::language_and_config(&mut args)?;
             finish(&args, 1)?;
-            for p in read_parts(args.first().ok_or("parts needs a file")?)? {
+            let path = args.first().ok_or("parts needs a file")?;
+            for p in read_parts(path, &cfg, lang)? {
                 if side.is_some_and(|s| s != p.side) {
                     continue;
                 }
@@ -410,21 +412,16 @@ fn run(mut args: Vec<String>) -> Result<(), String> {
                 s.origin_x_mm = num(&v, "--origin-x")?;
             }
             let partial = switch(&mut args, "--partial");
-            // what was seen of the feeders needs the settings that allow it: --config and --lang are read only with it
-            let (seen, seen_files) = if args
-                .iter()
-                .any(|a| a == "--pick-offsets" || a == "--loose-seen")
-            {
-                let (lang, cfg) = cmd_tools::language_and_config(&mut args)?;
-                cmd_drive::job_seen(&mut args, &cfg, lang)?
-            } else {
-                Default::default()
-            };
+            let (lang, cfg) = cmd_tools::language_and_config(&mut args)?;
+            // what was seen of the feeders needs the settings that allow it
+            let (seen, seen_files): (Seen, Vec<String>) =
+                cmd_drive::job_seen(&mut args, &cfg, lang)?;
             if args.len() < 2 {
                 return Err(format!("{cmd} needs the parts and the feeders"));
             }
             finish(&args, if cmd == "check" { 2 } else { 3 })?;
-            let parts = read_parts(&args[0])?;
+            let mut parts = read_parts(&args[0], &cfg, lang)?;
+            cmd_flow::set_marks_aside(&mut parts, &cfg);
             let specs = feeders_of(
                 &read(&args[1])?,
                 &parts,
